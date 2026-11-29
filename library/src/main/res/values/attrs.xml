@@ -17,4 +17,6 @@
     <declare-styleable name="ScrimInsetsView">
         <attr name="obaInsetForeground" format="reference|color"/>
     </declare-styleable>
+    <attr name="appPopupOverlay" format="reference"/>
+    <attr name="appToolbarBackground" format="reference|color"/>
 </resources>

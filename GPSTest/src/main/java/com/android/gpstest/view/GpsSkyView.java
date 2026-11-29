@@ -94,16 +94,21 @@ public class GpsSkyView extends View {
 
         int textColor;
         int backgroundColor;
+        int inactiveBackgroundColor;
+        int horizonStrokeColor;
         int satStrokeColorUsed;
-        if (Application.Companion.getPrefs().getBoolean(mContext.getString(R.string.pref_key_dark_theme), false)) {
-            // Dark theme
+        boolean isDarkTheme = Application.Companion.getPrefs().getBoolean(mContext.getString(R.string.pref_key_dark_theme), false);
+        if (isDarkTheme) {
             textColor = getResources().getColor(android.R.color.secondary_text_dark);
-            backgroundColor = ContextCompat.getColor(context, R.color.navdrawer_background_dark);
+            backgroundColor = ContextCompat.getColor(context, R.color.dark_surface);
+            inactiveBackgroundColor = Color.parseColor("#2A2A2A");
+            horizonStrokeColor = Color.parseColor("#AAAAAA");
             satStrokeColorUsed = getResources().getColor(android.R.color.darker_gray);
         } else {
-            // Light theme
             textColor = getResources().getColor(R.color.body_text_2_light);
             backgroundColor = Color.WHITE;
+            inactiveBackgroundColor = Color.LTGRAY;
+            horizonStrokeColor = Color.BLACK;
             satStrokeColorUsed = Color.BLACK;
         }
 
@@ -113,12 +118,12 @@ public class GpsSkyView extends View {
         mHorizonActiveFillPaint.setAntiAlias(true);
 
         mHorizonInactiveFillPaint = new Paint();
-        mHorizonInactiveFillPaint.setColor(Color.LTGRAY);
+        mHorizonInactiveFillPaint.setColor(inactiveBackgroundColor);
         mHorizonInactiveFillPaint.setStyle(Paint.Style.FILL);
         mHorizonInactiveFillPaint.setAntiAlias(true);
 
         mHorizonStrokePaint = new Paint();
-        mHorizonStrokePaint.setColor(Color.BLACK);
+        mHorizonStrokePaint.setColor(horizonStrokeColor);
         mHorizonStrokePaint.setStyle(Paint.Style.STROKE);
         mHorizonStrokePaint.setStrokeWidth(2.0f);
         mHorizonStrokePaint.setAntiAlias(true);
@@ -152,13 +157,13 @@ public class GpsSkyView extends View {
                 ContextCompat.getColor(mContext, R.color.green)};
 
         mNorthPaint = new Paint();
-        mNorthPaint.setColor(Color.BLACK);
+        mNorthPaint.setColor(isDarkTheme ? Color.RED : horizonStrokeColor);
         mNorthPaint.setStyle(Paint.Style.STROKE);
         mNorthPaint.setStrokeWidth(4.0f);
         mNorthPaint.setAntiAlias(true);
 
         mNorthFillPaint = new Paint();
-        mNorthFillPaint.setColor(Color.GRAY);
+        mNorthFillPaint.setColor(isDarkTheme ? Color.RED : Color.GRAY);
         mNorthFillPaint.setStyle(Paint.Style.FILL);
         mNorthFillPaint.setStrokeWidth(4.0f);
         mNorthFillPaint.setAntiAlias(true);

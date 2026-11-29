@@ -40,6 +40,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.DrawableCompat
@@ -304,6 +305,15 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
     }
 
     private fun maybeRecreateApp() {
+        val currentDarkTheme = darkTheme(app, prefs)
+        if (this.useDarkTheme != currentDarkTheme) {
+            this.useDarkTheme = currentDarkTheme
+            AppCompatDelegate.setDefaultNightMode(
+                if (currentDarkTheme) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+            )
+            recreate()
+            return
+        }
         // If the set language has changed since we created the Activity (e.g., returning from Settings), recreate App
         if (prefs.contains(getString(R.string.pref_key_language))) {
             val currentLanguage = PreferenceUtils.getString(getString(R.string.pref_key_language), prefs)

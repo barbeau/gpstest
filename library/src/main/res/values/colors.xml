@@ -21,9 +21,18 @@
     <color name="colorPrimaryLight">#C5CAE9</color>
     <color name="colorAccent">#757de8</color>
 
+    <!-- Dark Theme Surfaces -->
+    <color name="dark_background">#121212</color>
+    <color name="dark_surface">#1E1E1E</color>
+    <color name="dark_toolbar">#1B1B1B</color>
+    <color name="dark_status_bar">#000000</color>
+    <color name="dark_primary">#8C9EFF</color>
+
     <!-- Navigation Drawer (Shared for Light and Dark Themes) -->
     <color name="navdrawer_text_color_selected">@color/colorPrimary</color>
     <color name="navdrawer_icon_tint_selected">@color/colorPrimary</color>
+    <color name="navdrawer_text_color_selected_dark">@color/colorPrimaryLight</color>
+    <color name="navdrawer_icon_tint_selected_dark">@color/colorPrimaryLight</color>
 
     <!-- Navigation Drawer (Light Theme) -->
     <color name="navdrawer_background_light">@android:color/white</color>
@@ -32,10 +41,10 @@
     <color name="navdrawer_background_color_selected_light">#11000000</color>
 
     <!-- Navigation Drawer (Dark Theme) -->
-    <color name="navdrawer_background_dark">@color/cardview_dark_background</color>
+    <color name="navdrawer_background_dark">@color/dark_surface</color>
     <color name="navdrawer_text_color_dark">@color/body_text_1_dark</color>
-    <color name="navdrawer_icon_tint_dark">#888</color>
-    <color name="navdrawer_background_color_selected_dark">#99000000</color>
+    <color name="navdrawer_icon_tint_dark">#B0B0B0</color>
+    <color name="navdrawer_background_color_selected_dark">#33FFFFFF</color>
 
     <!-- Text colors -->
     <color name="body_text_1_light">#de000000</color>

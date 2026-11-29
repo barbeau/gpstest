@@ -47,6 +47,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.widget.Toolbar
 import androidx.core.app.ActivityCompat
 import androidx.core.view.ViewCompat
@@ -151,8 +152,11 @@ class Preferences : PreferenceActivity(), OnSharedPreferenceChangeListener {
         // Check Dark Theme
         chkDarkTheme = findPreference(getString(R.string.pref_key_dark_theme)) as CheckBoxPreference
         chkDarkTheme?.onPreferenceChangeListener =
-            OnPreferenceChangeListener { _: Preference?, _: Any? ->
-                // Destroy and recreate Activity
+            OnPreferenceChangeListener { _: Preference?, newValue: Any? ->
+                val dark = (newValue as? Boolean) ?: false
+                AppCompatDelegate.setDefaultNightMode(
+                    if (dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+                )
                 recreate()
                 true
             }
