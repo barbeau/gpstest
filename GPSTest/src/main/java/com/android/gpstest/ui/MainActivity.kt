@@ -912,7 +912,9 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
                 swipeDownX = ev.rawX
                 swipeDownY = ev.rawY
                 swipeMultiTouch = false
-                val toolbarBottom = binding.toolbar.height + binding.toolbar.top
+                val toolbarLocation = IntArray(2)
+                binding.toolbar.getLocationOnScreen(toolbarLocation)
+                val toolbarBottom = toolbarLocation[1] + binding.toolbar.height
                 val leftBezelPx = 24f * density
                 swipeTracking = swipeDownY > toolbarBottom && swipeDownX > leftBezelPx
                 if (swipeTracking) {
