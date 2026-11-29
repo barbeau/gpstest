@@ -139,7 +139,7 @@ public class GpsSkyView extends View {
         mSatelliteFillPaint.setAntiAlias(true);
 
         mSatelliteStrokePaint = new Paint();
-        mSatelliteStrokePaint.setColor(Color.BLACK);
+        mSatelliteStrokePaint.setColor(isDarkTheme ? Color.parseColor("#B0B0B0") : Color.BLACK);
         mSatelliteStrokePaint.setStyle(Paint.Style.STROKE);
         mSatelliteStrokePaint.setStrokeWidth(2.0f);
         mSatelliteStrokePaint.setAntiAlias(true);
@@ -176,7 +176,7 @@ public class GpsSkyView extends View {
         mPrnIdPaint.setAntiAlias(true);
 
         mNotInViewPaint = new Paint();
-        mNotInViewPaint.setColor(ContextCompat.getColor(context, R.color.not_in_view_sat));
+        mNotInViewPaint.setColor(isDarkTheme ? Color.parseColor("#33FFFFFF") : ContextCompat.getColor(context, R.color.not_in_view_sat));
         mNotInViewPaint.setStyle(Paint.Style.FILL);
         mNotInViewPaint.setStrokeWidth(4.0f);
         mNotInViewPaint.setAntiAlias(true);

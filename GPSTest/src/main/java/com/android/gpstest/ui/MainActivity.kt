@@ -172,9 +172,16 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
 
         // Set the default values from the XML file if this is the first execution of the app
         PreferenceManager.setDefaultValues(this, R.xml.preferences, false)
-        initialLanguage = PreferenceUtils.getString(getString(R.string.pref_key_language), prefs)
-        initialMinTimeMillis = minTimeMillis(app, prefs)
-        initialMinDistance = minDistance(app, prefs)
+        if (savedInstanceState != null) {
+            initialLanguage = savedInstanceState.getString(KEY_INITIAL_LANGUAGE)
+                ?: PreferenceUtils.getString(getString(R.string.pref_key_language), prefs)
+            initialMinTimeMillis = savedInstanceState.getLong(KEY_INITIAL_MIN_TIME, minTimeMillis(app, prefs))
+            initialMinDistance = savedInstanceState.getFloat(KEY_INITIAL_MIN_DISTANCE, minDistance(app, prefs))
+        } else {
+            initialLanguage = PreferenceUtils.getString(getString(R.string.pref_key_language), prefs)
+            initialMinTimeMillis = minTimeMillis(app, prefs)
+            initialMinDistance = minDistance(app, prefs)
+        }
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         val view = binding.root
@@ -219,6 +226,13 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
 
         benchmarkController?.setBackInterceptListener { updateBackCallback() }
         updateBackCallback()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_INITIAL_LANGUAGE, initialLanguage)
+        initialMinTimeMillis?.let { outState.putLong(KEY_INITIAL_MIN_TIME, it) }
+        initialMinDistance?.let { outState.putFloat(KEY_INITIAL_MIN_DISTANCE, it) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -954,5 +968,8 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
     companion object {
         private const val TAG = "GpsTestActivity"
         private const val SECONDS_TO_MILLISECONDS = 1000
+        private const val KEY_INITIAL_LANGUAGE = "key_initial_language"
+        private const val KEY_INITIAL_MIN_TIME = "key_initial_min_time"
+        private const val KEY_INITIAL_MIN_DISTANCE = "key_initial_min_distance"
     }
 }

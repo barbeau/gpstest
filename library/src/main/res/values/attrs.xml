@@ -19,4 +19,5 @@
     </declare-styleable>
     <attr name="appPopupOverlay" format="reference"/>
     <attr name="appToolbarBackground" format="reference|color"/>
+    <attr name="skyLegendBorderColor" format="reference|color"/>
 </resources>

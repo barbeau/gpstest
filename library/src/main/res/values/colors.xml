@@ -27,6 +27,7 @@
     <color name="dark_toolbar">#1B1B1B</color>
     <color name="dark_status_bar">#000000</color>
     <color name="dark_primary">#8C9EFF</color>
+    <color name="sky_legend_border_dark">#66FFFFFF</color>
 
     <!-- Navigation Drawer (Shared for Light and Dark Themes) -->
     <color name="navdrawer_text_color_selected">@color/colorPrimary</color>

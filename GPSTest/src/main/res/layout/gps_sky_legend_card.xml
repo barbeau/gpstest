@@ -61,7 +61,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <ImageView
                     android:id="@+id/legend_flag_usa"
@@ -69,7 +69,7 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light"
+                    android:background="?attr/skyLegendBorderColor"
                     android:padding="1dp"
                     app:srcCompat="@drawable/ic_flag_usa"
                     android:contentDescription="@string/usa_flag"/>
@@ -80,7 +80,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <TextView
                     android:id="@+id/sky_navstar"
@@ -109,7 +109,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <ImageView
                     android:id="@+id/legend_flag_russia"
@@ -117,7 +117,7 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light"
+                    android:background="?attr/skyLegendBorderColor"
                     android:padding="1dp"
                     app:srcCompat="@drawable/ic_flag_russia"
                     android:contentDescription="@string/russia_flag"/>
@@ -128,7 +128,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <TextView
                     android:id="@+id/sky_glonass_text"
@@ -157,7 +157,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <ImageView
                     android:id="@+id/legend_flag_galileo"
@@ -165,7 +165,7 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light"
+                    android:background="?attr/skyLegendBorderColor"
                     android:padding="1dp"
                     app:srcCompat="@drawable/ic_flag_european_union"
                     android:contentDescription="@string/eu_flag"/>
@@ -176,7 +176,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <TextView
                     android:id="@+id/sky_galileo_text"
@@ -205,7 +205,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <ImageView
                     android:id="@+id/legend_flag_china"
@@ -213,7 +213,7 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light"
+                    android:background="?attr/skyLegendBorderColor"
                     android:padding="1dp"
                     app:srcCompat="@drawable/ic_flag_china"
                     android:contentDescription="@string/china_flag"/>
@@ -224,7 +224,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <TextView
                     android:id="@+id/sky_beidou_text"
@@ -253,7 +253,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <ImageView
                     android:id="@+id/legend_flag_japan"
@@ -261,7 +261,7 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light"
+                    android:background="?attr/skyLegendBorderColor"
                     android:padding="1dp"
                     app:srcCompat="@drawable/ic_flag_japan"
                     android:contentDescription="@string/japan_flag"/>
@@ -272,7 +272,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <TextView
                     android:id="@+id/sky_japan_text"
@@ -301,7 +301,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <ImageView
                     android:id="@+id/legend_flag_irnss"
@@ -309,7 +309,7 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light"
+                    android:background="?attr/skyLegendBorderColor"
                     android:padding="1dp"
                     app:srcCompat="@drawable/ic_flag_india"
                     android:contentDescription="@string/india_flag"/>
@@ -320,7 +320,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <TextView
                     android:id="@+id/sky_irnss_text"
@@ -369,7 +369,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <ImageView
                     android:id="@+id/legend_flag_waas"
@@ -377,7 +377,7 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light"
+                    android:background="?attr/skyLegendBorderColor"
                     android:padding="1dp"
                     app:srcCompat="@drawable/ic_flag_usa"
                     android:contentDescription="@string/usa_flag"/>
@@ -388,7 +388,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <TextView
                     android:id="@+id/sky_waas_text"
@@ -417,7 +417,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <ImageView
                     android:id="@+id/legend_flag_egnos"
@@ -425,7 +425,7 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light"
+                    android:background="?attr/skyLegendBorderColor"
                     android:padding="1dp"
                     app:srcCompat="@drawable/ic_flag_european_union"
                     android:contentDescription="@string/eu_flag"/>
@@ -436,7 +436,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <TextView
                     android:id="@+id/sky_egnos_text"
@@ -465,7 +465,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <ImageView
                     android:id="@+id/legend_flag_gagan"
@@ -473,7 +473,7 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light"
+                    android:background="?attr/skyLegendBorderColor"
                     android:padding="1dp"
                     app:srcCompat="@drawable/ic_flag_india"
                     android:contentDescription="@string/india_flag"/>
@@ -484,7 +484,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <TextView
                     android:id="@+id/sky_gagan_text"
@@ -513,7 +513,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <ImageView
                     android:id="@+id/legend_flag_msas"
@@ -521,7 +521,7 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light"
+                    android:background="?attr/skyLegendBorderColor"
                     android:padding="1dp"
                     app:srcCompat="@drawable/ic_flag_japan"
                     android:contentDescription="@string/japan_flag"/>
@@ -532,7 +532,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <TextView
                     android:id="@+id/sky_msas_text"
@@ -561,7 +561,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <ImageView
                     android:id="@+id/legend_flag_sdcm"
@@ -569,7 +569,7 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light"
+                    android:background="?attr/skyLegendBorderColor"
                     android:padding="1dp"
                     app:srcCompat="@drawable/ic_flag_russia"
                     android:contentDescription="@string/russia_flag"/>
@@ -580,7 +580,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <TextView
                     android:id="@+id/sky_sdcm_text"
@@ -609,7 +609,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <ImageView
                     android:id="@+id/legend_flag_snas_5"
@@ -617,7 +617,7 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light"
+                    android:background="?attr/skyLegendBorderColor"
                     android:padding="1dp"
                     app:srcCompat="@drawable/ic_flag_china"
                     android:contentDescription="@string/china_flag"/>
@@ -628,7 +628,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <TextView
                     android:id="@+id/sky_astra_5b_text"
@@ -657,7 +657,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <ImageView
                     android:id="@+id/legend_flag_saccsa"
@@ -665,7 +665,7 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light"
+                    android:background="?attr/skyLegendBorderColor"
                     android:padding="1dp"
                     app:srcCompat="@drawable/ic_flag_icao"
                     android:contentDescription="@string/icao_flag"/>
@@ -676,7 +676,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <TextView
                     android:id="@+id/sky_saccsa_text"
@@ -705,7 +705,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <ImageView
                     android:id="@+id/legend_flag_southpan"
@@ -713,7 +713,7 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light"
+                    android:background="?attr/skyLegendBorderColor"
                     android:padding="1dp"
                     app:srcCompat="@drawable/ic_flag_southpan"
                     android:contentDescription="@string/southpan_flag"/>
@@ -724,7 +724,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <TextView
                     android:id="@+id/sky_southpan_text"
@@ -774,7 +774,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <TextView
                     android:id="@+id/sky_not_in_view_text"
@@ -803,7 +803,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <TextView
                     android:id="@+id/sky_in_view_text"
@@ -832,7 +832,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <TextView
                     android:id="@+id/sky_used_in_fix_text"
@@ -861,7 +861,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <TextView
                     android:id="@+id/sky_osnma_authenticated_text"
@@ -889,7 +889,7 @@
                     android:layout_height="1dp"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
-                    android:background="@color/body_text_2_light" />
+                    android:background="?attr/skyLegendBorderColor" />
 
                 <TextView
                     android:id="@+id/sky_osnma_failed_text"

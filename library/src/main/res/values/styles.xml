@@ -22,6 +22,7 @@
         <item name="colorAccent">@color/colorAccent</item>
         <item name="appPopupOverlay">@style/AppTheme.PopupOverlay</item>
         <item name="appToolbarBackground">@color/colorPrimary</item>
+        <item name="skyLegendBorderColor">@color/body_text_2_light</item>
     </style>
     <style name="AppTheme.Dark" parent="Theme.MaterialComponents">
         <item name="colorPrimary">@color/dark_primary</item>
@@ -29,6 +30,7 @@
         <item name="colorOnPrimary">@android:color/black</item>
         <item name="colorAccent">@color/colorAccent</item>
         <item name="appToolbarBackground">@color/dark_toolbar</item>
+        <item name="skyLegendBorderColor">@color/sky_legend_border_dark</item>
         <item name="android:windowBackground">@color/dark_background</item>
         <item name="android:colorBackground">@color/dark_background</item>
         <item name="android:colorBackgroundFloating">@color/dark_surface</item>
