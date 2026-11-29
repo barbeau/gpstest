@@ -225,5 +225,10 @@
             android:summary="@string/pref_tilt_map_with_sensors_summary"
             android:dependency="@string/pref_key_rotate_map_with_compass"
             android:defaultValue="true" />
+        <CheckBoxPreference
+            android:key="@string/pref_key_china_gcj02_correction"
+            android:title="@string/pref_china_gcj02_correction_title"
+            android:summary="@string/pref_china_gcj02_correction_summary"
+            android:defaultValue="true" />
     </PreferenceCategory>
 </PreferenceScreen>

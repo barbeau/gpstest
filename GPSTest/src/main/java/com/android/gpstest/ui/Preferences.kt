@@ -183,16 +183,19 @@ class Preferences : PreferenceActivity(), OnSharedPreferenceChangeListener {
             mMapCategory.removePreference(checkBoxTiltMap)
         }
 
-        // Remove preference for setting map type if needed
+        // Remove preference for setting map type and GCJ-02 correction if needed
         if (BuildConfig.FLAVOR != "google") {
-            // We don't have tilt info or it's the OSM Droid flavor, so remove this preference
-            val checkBoxMapType = findPreference(
-                getString(R.string.pref_key_map_type)
-            ) as ListPreference
             val mMapCategory = findPreference(
                 getString(R.string.pref_key_map_category)
             ) as PreferenceCategory
-            mMapCategory.removePreference(checkBoxMapType)
+            val checkBoxMapType = findPreference(getString(R.string.pref_key_map_type))
+            if (checkBoxMapType != null) {
+                mMapCategory.removePreference(checkBoxMapType)
+            }
+            val checkBoxGcj02 = findPreference(getString(R.string.pref_key_china_gcj02_correction))
+            if (checkBoxGcj02 != null) {
+                mMapCategory.removePreference(checkBoxGcj02)
+            }
         }
 
         // Disable preferences for antenna info logging if it's not supported

@@ -307,4 +307,6 @@
     <!-- Help -->
     <string name="title_help">帮助</string>
 
-    </resources>
+        <string name="pref_china_gcj02_correction_title">中国大陆 Google 地图坐标纠偏</string>
+    <string name="pref_china_gcj02_correction_summary">当位置在中国大陆境内时，自动对 Google 地图进行 WGS-84 / GCJ-02 双向纠偏</string>
+</resources>

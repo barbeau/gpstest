@@ -671,4 +671,6 @@
     <string name="osnma_import_public_key">public key PKID %1$d</string>
     <string name="osnma_import_failed">Couldn\'t import OSNMA file: %1$s</string>
     <string name="osnma_keys_cleared">OSNMA keys deleted</string>
+    <string name="pref_china_gcj02_correction_title">China GCJ-02 offset correction</string>
+    <string name="pref_china_gcj02_correction_summary">Automatically convert WGS-84/GCJ-02 coordinates on Google Maps in mainland China</string>
 </resources>

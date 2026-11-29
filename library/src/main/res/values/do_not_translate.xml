@@ -84,6 +84,7 @@
 
     <string name="pref_key_map_category">map_category</string>
     <string name="pref_key_map_type">map_type</string>
+    <string name="pref_key_china_gcj02_correction">china_gcj02_correction</string>
     <string name="pref_key_tilt_map_with_sensors">tilt_map</string>
     <string name="pref_key_rotate_map_with_compass">rotate_map</string>
 

@@ -41,6 +41,7 @@ import com.android.gpstest.map.MapConstants
 import com.android.gpstest.map.MapViewModelController
 import com.android.gpstest.map.MapViewModelController.MapInterface
 import com.android.gpstest.map.OnMapClickListener
+import com.android.gpstest.util.CoordinateTransformUtils
 import com.android.gpstest.util.MapUtils
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
@@ -91,6 +92,8 @@ class MapFragment : SupportMapFragment(), View.OnClickListener, LocationSource,
     private var errorLine: Polyline? = null
     private var lastLocation: Location? = null
     private var pathLines: MutableList<Polyline> = ArrayList()
+    private var rawPathSegments: MutableList<Pair<Location, Location>> = ArrayList()
+    private var gcj02CorrectionEnabled: Boolean = true
     var mapController: MapViewModelController? = null
 
     // Repository of location data that the service will observe, injected via Hilt
@@ -112,6 +115,7 @@ class MapFragment : SupportMapFragment(), View.OnClickListener, LocationSource,
         val v = super.onCreateView(inflater, container, savedInstanceState)
 
         lastLocation = null
+        gcj02CorrectionEnabled = isGcj02CorrectionEnabledInPrefs()
 
         Application.prefs.registerOnSharedPreferenceChangeListener(trackingListener)
 
@@ -266,10 +270,11 @@ class MapFragment : SupportMapFragment(), View.OnClickListener, LocationSource,
     }
 
     private fun onLocationChanged(loc: Location) {
-        // Update real-time location on map
-        listener?.onLocationChanged(loc)
+        // Update real-time location on map (shifted to GCJ-02 in Mainland China if enabled)
+        val displayLoc = toGoogleLocation(loc)
+        listener?.onLocationChanged(displayLoc)
 
-        val latLng = LatLng(loc.latitude, loc.longitude)
+        val latLng = LatLng(displayLoc.latitude, displayLoc.longitude)
         this.latLng = latLng
         val googleMap = map
         if (googleMap != null) {
@@ -292,8 +297,8 @@ class MapFragment : SupportMapFragment(), View.OnClickListener, LocationSource,
             gotFix = true
             if (mapController!!.mode == MapConstants.MODE_ACCURACY && !mapController!!.allowGroundTruthChange() && mapController!!.groundTruthLocation != null) {
                 // Draw error line between ground truth and calculated position
-                val gt = MapUtils.makeLatLng(mapController!!.groundTruthLocation)
-                val current = MapUtils.makeLatLng(loc)
+                val gt = toGoogleLatLng(mapController!!.groundTruthLocation)
+                val current = toGoogleLatLng(loc)
                 if (errorLine == null) {
                     errorLine = googleMap.addPolyline(
                         PolylineOptions()
@@ -391,25 +396,20 @@ class MapFragment : SupportMapFragment(), View.OnClickListener, LocationSource,
     override fun onMapClick(latLng: LatLng) {
         lastMapTouchTime = System.currentTimeMillis()
         if (mapController!!.mode != MapConstants.MODE_ACCURACY || !mapController!!.allowGroundTruthChange()) {
-            // Don't allow changes to the ground truth location, so don't pass taps to listener
             return
         }
+        val wgsLocation = fromGoogleLatLngToWgs84(latLng)
         if (map != null) {
-            addGroundTruthMarker(MapUtils.makeLocation(latLng))
+            addGroundTruthMarker(wgsLocation)
         }
-        if (onMapClickListener != null) {
-            val location = Location("OnMapClick")
-            location.latitude = latLng.latitude
-            location.longitude = latLng.longitude
-            onMapClickListener!!.onMapClick(location)
-        }
+        onMapClickListener?.onMapClick(wgsLocation)
     }
 
     override fun addGroundTruthMarker(location: Location) {
         if (map == null) {
             return
         }
-        val latLng = MapUtils.makeLatLng(location)
+        val latLng = toGoogleLatLng(location)
         if (groundTruthMarker == null) {
             groundTruthMarker = map!!.addMarker(
                 MarkerOptions()
@@ -439,8 +439,89 @@ class MapFragment : SupportMapFragment(), View.OnClickListener, LocationSource,
         onMapClickListener = listener
     }
 
+    private fun isGcj02CorrectionEnabledInPrefs(): Boolean {
+        return prefs.getBoolean(getString(R.string.pref_key_china_gcj02_correction), true)
+    }
+
+    private fun toGoogleLatLng(lat: Double, lon: Double): LatLng {
+        return if (gcj02CorrectionEnabled) {
+            val (gLat, gLon) = CoordinateTransformUtils.wgs84ToGcj02(lat, lon)
+            LatLng(gLat, gLon)
+        } else {
+            LatLng(lat, lon)
+        }
+    }
+
+    private fun toGoogleLatLng(loc: Location): LatLng =
+        toGoogleLatLng(loc.latitude, loc.longitude)
+
+    private fun toGoogleLocation(loc: Location): Location {
+        return if (gcj02CorrectionEnabled) {
+            CoordinateTransformUtils.wgs84ToGcj02Location(loc)
+        } else {
+            loc
+        }
+    }
+
+    private fun fromGoogleLatLngToWgs84(latLng: LatLng): Location {
+        val (wLat, wLon) = if (gcj02CorrectionEnabled) {
+            CoordinateTransformUtils.gcj02ToWgs84(latLng.latitude, latLng.longitude)
+        } else {
+            Pair(latLng.latitude, latLng.longitude)
+        }
+        return Location("OnMapClick").apply {
+            latitude = wLat
+            longitude = wLon
+        }
+    }
+
+    private fun refreshGoogleMapOverlaysForCoordinateMode() {
+        val googleMap = map ?: return
+        val currentLoc = lastLocation
+        if (currentLoc != null) {
+            val displayLoc = toGoogleLocation(currentLoc)
+            listener?.onLocationChanged(displayLoc)
+            val displayLatLng = LatLng(displayLoc.latitude, displayLoc.longitude)
+            this.latLng = displayLatLng
+            val zoom = googleMap.cameraPosition.zoom
+            googleMap.moveCamera(CameraUpdateFactory.newLatLngZoom(displayLatLng, zoom))
+        }
+        val gtLoc = mapController?.groundTruthLocation
+        if (gtLoc != null) {
+            val gtLatLng = toGoogleLatLng(gtLoc)
+            if (groundTruthMarker != null) {
+                groundTruthMarker!!.position = gtLatLng
+            }
+            if (errorLine != null && currentLoc != null) {
+                errorLine!!.points = listOf(gtLatLng, toGoogleLatLng(currentLoc))
+            }
+        }
+        if (rawPathSegments.isNotEmpty()) {
+            for (line in pathLines) {
+                line.remove()
+            }
+            pathLines = ArrayList()
+            for ((loc1, loc2) in rawPathSegments) {
+                val line = googleMap.addPolyline(
+                    PolylineOptions()
+                        .add(toGoogleLatLng(loc1), toGoogleLatLng(loc2))
+                        .color(Color.RED)
+                        .width(2.0f)
+                        .geodesic(true)
+                )
+                pathLines.add(line)
+            }
+        }
+    }
+
     private fun checkMapPreferences() {
         val settings = Application.prefs
+        val newGcj02 = isGcj02CorrectionEnabledInPrefs()
+        val gcj02Changed = (newGcj02 != gcj02CorrectionEnabled)
+        gcj02CorrectionEnabled = newGcj02
+        if (gcj02Changed) {
+            refreshGoogleMapOverlaysForCoordinateMode()
+        }
         if (map != null && mapController!!.mode == MapConstants.MODE_MAP) {
             if (map!!.mapType !=
                 settings.getString(
@@ -484,9 +565,10 @@ class MapFragment : SupportMapFragment(), View.OnClickListener, LocationSource,
         if (loc1.distanceTo(loc2) < MapConstants.DRAW_LINE_THRESHOLD_METERS) {
             return false
         }
+        rawPathSegments.add(Pair(Location(loc1), Location(loc2)))
         val line = map!!.addPolyline(
             PolylineOptions()
-                .add(MapUtils.makeLatLng(loc1), MapUtils.makeLatLng(loc2))
+                .add(toGoogleLatLng(loc1), toGoogleLatLng(loc2))
                 .color(Color.RED)
                 .width(2.0f)
                 .geodesic(true)
@@ -503,6 +585,7 @@ class MapFragment : SupportMapFragment(), View.OnClickListener, LocationSource,
             line.remove()
         }
         pathLines = ArrayList()
+        rawPathSegments.clear()
     }
 
     companion object {
