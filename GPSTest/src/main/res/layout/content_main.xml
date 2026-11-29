@@ -89,6 +89,7 @@
                     android:layout_marginBottom="4dp"
                     android:clickable="true"
                     android:focusable="true"
+                    android:contentDescription="@string/collapse_ground_truth_inputs"
                     app:cardCornerRadius="12dp"
                     app:cardElevation="4dp"
                     app:cardBackgroundColor="?attr/colorSurface">
@@ -100,6 +101,7 @@
                         android:gravity="center"
                         android:text="▲"
                         android:textSize="11sp"
+                        android:importantForAccessibility="no"
                         android:textColor="?android:attr/textColorSecondary" />
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>

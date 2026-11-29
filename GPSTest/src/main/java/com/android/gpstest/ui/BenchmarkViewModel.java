@@ -44,6 +44,8 @@ public class BenchmarkViewModel extends AndroidViewModel {
 
     private boolean mBenchmarkCardCollapsed = false;
 
+    private boolean mLaunchIntentConsumed = false;
+
     private MutableLiveData<Pair<Location, MeasuredError>> mLocationErrorPair = new MutableLiveData<>();
 
     private List<Pair<Location, MeasuredError>> mLocationErrorPairs = new ArrayList<>();
@@ -74,6 +76,14 @@ public class BenchmarkViewModel extends AndroidViewModel {
 
     public boolean getBenchmarkCardCollapsed() {
         return mBenchmarkCardCollapsed;
+    }
+
+    public boolean isLaunchIntentConsumed() {
+        return mLaunchIntentConsumed;
+    }
+
+    public void setLaunchIntentConsumed(boolean consumed) {
+        mLaunchIntentConsumed = consumed;
     }
 
     public LiveData<AvgError> getAvgError() {

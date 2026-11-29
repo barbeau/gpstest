@@ -295,10 +295,10 @@ public class BenchmarkControllerImpl implements BenchmarkController {
                 .enableTransitionType(LayoutTransition.CHANGING);
 
         mMotionLayout = v.findViewById(R.id.motion_layout);
-        setupTopSheetToggle();
         mSaveGroundTruth = v.findViewById(R.id.save);
         mClearGroundTruth = v.findViewById(R.id.clear);
         mQrCode = v.findViewById(R.id.qr_code);
+        setupTopSheetToggle();
         mLatText = v.findViewById(R.id.ground_truth_lat);
         mLongText = v.findViewById(R.id.ground_truth_long);
         mAltText = v.findViewById(R.id.ground_truth_alt);
@@ -385,7 +385,8 @@ public class BenchmarkControllerImpl implements BenchmarkController {
         } else {
             Location groundTruth;
             // If a SHOW_RADAR or geo: URI was passed via an Intent (e.g., from BenchMap or OsmAnd app), use that as ground truth
-            if (IOUtils.isShowRadarIntent(Application.Companion.getApp(), activity.getIntent()) || IOUtils.isGeoIntent(Application.Companion.getApp(), activity.getIntent())) {
+            if (!mViewModel.isLaunchIntentConsumed() && (IOUtils.isShowRadarIntent(Application.Companion.getApp(), activity.getIntent()) || IOUtils.isGeoIntent(Application.Companion.getApp(), activity.getIntent()))) {
+                mViewModel.setLaunchIntentConsumed(true);
                 groundTruth = IOUtils.getLocationFromIntent(Application.Companion.getApp(), activity.getIntent());
                 if (IOUtils.isGeoIntent(Application.Companion.getApp(), activity.getIntent())) {
                     groundTruth.removeAltitude(); // TODO - RFC 5870 requires altitude height above geoid, which we can't support yet (see #296 and #530), so remove altitude here
@@ -743,6 +744,10 @@ public class BenchmarkControllerImpl implements BenchmarkController {
         if (mTopSheetHandleIcon != null) {
             mTopSheetHandleIcon.setText(tucked ? "▼" : "▲");
         }
+        if (mTopSheetHandle != null) {
+            mTopSheetHandle.setContentDescription(Application.Companion.getApp().getString(
+                    tucked ? R.string.expand_ground_truth_inputs : R.string.collapse_ground_truth_inputs));
+        }
         if (mBenchmarkTopSheet == null || mBenchmarkCardContainer == null) {
             return;
         }
@@ -751,6 +756,7 @@ public class BenchmarkControllerImpl implements BenchmarkController {
             if (animate) {
                 mBenchmarkTopSheet.animate().translationY(targetY).setDuration(220).start();
             } else {
+                mBenchmarkTopSheet.animate().cancel();
                 mBenchmarkTopSheet.setTranslationY(targetY);
             }
         });

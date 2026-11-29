@@ -162,6 +162,8 @@
     <string name="clear">Clear</string>
     <string name="clear_ground_truth_title">Clear real location?</string>
     <string name="clear_ground_truth_message">Remove the saved real location and reset accuracy measurements?</string>
+    <string name="collapse_ground_truth_inputs">Collapse ground-truth inputs</string>
+    <string name="expand_ground_truth_inputs">Expand ground-truth inputs</string>
     <string name="edit">Edit</string>
     <string name="ground_truth_marker_title">Your real location</string>
     <string name="ground_truth_invalid_location_title">Invalid location</string>
