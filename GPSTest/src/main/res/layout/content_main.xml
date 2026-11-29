@@ -37,35 +37,72 @@
                 tools:showIn="@layout/app_bar_main"
                 tools:context="com.android.gpstest.ui.MainActivity"/>
 
-            <!-- Top card to enter ground truth information - CardView first, then MotionLayout
-                 (MotionLayout doesn't resize dynamically well during animations, so instead of
-                 putting MotionLayout within CardView we put it on top, and then pass through taps
-                 on the MotionLayout when the CardView is collapsed to the underlying map view.  So,
-                 CardView shrinks when collapsed but MotionLayout stays a consistent height -->
-            <FrameLayout
+            <!-- Collapsible top floating sheet for Accuracy ground truth input -->
+            <LinearLayout
+                android:id="@+id/benchmark_top_sheet"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content">
-                <include
-                    layout="@layout/benchmark_card"
+                android:layout_height="wrap_content"
+                android:layout_alignParentTop="true"
+                android:orientation="vertical"
+                android:clipChildren="false"
+                android:clipToPadding="false">
+
+                <FrameLayout
+                    android:id="@+id/benchmark_card_container"
                     android:layout_width="match_parent"
-                    android:layout_height="@dimen/ground_truth_cardview_height"
-                    android:layout_marginLeft="@dimen/map_card_outer_margin"
-                    android:layout_marginStart="@dimen/map_card_outer_margin"
-                    android:layout_marginRight="@dimen/map_card_outer_margin"
-                    android:layout_marginEnd="@dimen/map_card_outer_margin"
-                    android:layout_marginTop="@dimen/map_card_outer_margin"
-                    android:layout_marginBottom="@dimen/map_card_outer_margin" />
-            </FrameLayout>
-            <include
-                layout="@layout/benchmark_motion_layout"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/ground_truth_motion_layout_height"
-                android:layout_marginLeft="@dimen/map_motion_outer_margin"
-                android:layout_marginStart="@dimen/map_motion_outer_margin"
-                android:layout_marginRight="@dimen/map_motion_outer_margin"
-                android:layout_marginEnd="@dimen/map_motion_outer_margin"
-                android:layout_marginTop="@dimen/map_motion_outer_margin"
-                android:layout_marginBottom="@dimen/map_motion_outer_margin" />
+                    android:layout_height="wrap_content">
+
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+                        <include
+                            layout="@layout/benchmark_card"
+                            android:layout_width="match_parent"
+                            android:layout_height="@dimen/ground_truth_cardview_height"
+                            android:layout_marginLeft="@dimen/map_card_outer_margin"
+                            android:layout_marginStart="@dimen/map_card_outer_margin"
+                            android:layout_marginRight="@dimen/map_card_outer_margin"
+                            android:layout_marginEnd="@dimen/map_card_outer_margin"
+                            android:layout_marginTop="@dimen/map_card_outer_margin"
+                            android:layout_marginBottom="4dp" />
+                    </FrameLayout>
+
+                    <include
+                        layout="@layout/benchmark_motion_layout"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/ground_truth_motion_layout_height"
+                        android:layout_marginLeft="@dimen/map_motion_outer_margin"
+                        android:layout_marginStart="@dimen/map_motion_outer_margin"
+                        android:layout_marginRight="@dimen/map_motion_outer_margin"
+                        android:layout_marginEnd="@dimen/map_motion_outer_margin"
+                        android:layout_marginTop="@dimen/map_motion_outer_margin"
+                        android:layout_marginBottom="4dp"
+                        android:elevation="6dp" />
+                </FrameLayout>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/benchmark_sheet_handle"
+                    android:layout_width="76dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="-2dp"
+                    android:layout_marginBottom="4dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    app:cardCornerRadius="12dp"
+                    app:cardElevation="4dp"
+                    app:cardBackgroundColor="?attr/colorSurface">
+
+                    <TextView
+                        android:id="@+id/benchmark_sheet_handle_icon"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:gravity="center"
+                        android:text="▲"
+                        android:textSize="11sp"
+                        android:textColor="?android:attr/textColorSecondary" />
+                </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
             <!-- Progress bar for when GNSS is attempting fix -->
             <ProgressBar
                 android:id="@+id/progress_horizontal"

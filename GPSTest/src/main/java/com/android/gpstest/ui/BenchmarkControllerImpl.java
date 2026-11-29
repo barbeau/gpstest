@@ -25,12 +25,16 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.location.Location;
+import android.text.Editable;
+import android.text.TextWatcher;
+import androidx.appcompat.app.AlertDialog;
 import android.os.Build;
 import android.os.Build.VERSION;
 import android.os.Build.VERSION_CODES;
 import android.util.Log;
 import android.util.Pair;
 import android.util.TypedValue;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -98,12 +102,18 @@ public class BenchmarkControllerImpl implements BenchmarkController {
     private static final float UNIT_VERT_BIAS_INCL_VERT_ERROR = 0.25f;
 
     MaterialCardView mGroundTruthCardView, mVerticalErrorCardView;
+    View mBenchmarkTopSheet;
+    View mBenchmarkCardContainer;
+    View mTopSheetHandle;
+    TextView mTopSheetHandleIcon;
+    boolean mIsTopSheetTucked = false;
 
     MotionLayout mMotionLayout;
 
     TextView mErrorView, mVertErrorView, mAvgErrorView, mAvgVertErrorView, mErrorLabel, mAvgErrorLabel, mLeftDivider, mRightDivider, mErrorUnit, mAvgErrorUnit;
     TextInputLayout mLatText, mLongText, mAltText;
     Button mSaveGroundTruth;
+    MaterialButton mClearGroundTruth;
     MaterialButton mQrCode;
 
     SlidingUpPanelLayout mSlidingPanel;
@@ -126,7 +136,11 @@ public class BenchmarkControllerImpl implements BenchmarkController {
         @Override
         public void onChanged(@Nullable final Boolean allowEdit) {
             if (!allowEdit) {
-                if (mViewModel.getGroundTruthLocation().getValue().hasAltitude()) {
+                Location gt = mViewModel.getGroundTruthLocation().getValue();
+                if (gt == null) {
+                    return;
+                }
+                if (gt.hasAltitude()) {
                     // Set default text size and align units properly
                     mErrorView.setTextSize(TypedValue.COMPLEX_UNIT_PX, Application.Companion.getApp().getResources().getDimension(R.dimen.ground_truth_sliding_header_vert_text_size));
                     mAvgErrorView.setTextSize(TypedValue.COMPLEX_UNIT_PX, Application.Companion.getApp().getResources().getDimension(R.dimen.ground_truth_sliding_header_vert_text_size));
@@ -142,11 +156,9 @@ public class BenchmarkControllerImpl implements BenchmarkController {
                     LibUIUtils.setVerticalBias(mAvgErrorUnit, UNIT_VERT_BIAS_HOR_ERROR_ONLY);
                 }
 
-                // Collapse card - we have to set height on card manually because card doesn't auto-collapse right when views are within card container
-                LayoutParams lp = (LayoutParams) mGroundTruthCardView.getLayoutParams();
+                // Collapse card and dynamically fit height cleanly below SAVE/EDIT button
                 mMotionLayout.transitionToEnd();
-                lp.height = (int) Application.Companion.getApp().getResources().getDimension(R.dimen.ground_truth_cardview_height_collapsed);
-                mGroundTruthCardView.setLayoutParams(lp);
+                syncCardHeightToContent();
 
                 // Show sliding panel if we're showing the Accuracy fragment and the sliding panel isn't visible
                 if (mGroundTruthCardView.getVisibility() == VISIBLE && mSlidingPanel.getPanelState() == PanelState.HIDDEN) {
@@ -157,13 +169,10 @@ public class BenchmarkControllerImpl implements BenchmarkController {
                     mLastPanelState = PanelState.COLLAPSED;
                 }
             } else {
-                // Edits are allowed
-                LayoutParams lp = (LayoutParams) mGroundTruthCardView.getLayoutParams();
-                // Expand card to allow editing ground truth
+                // Edits are allowed - expand card and fit height cleanly below SAVE button
+                setTopSheetTucked(false, true);
                 mMotionLayout.transitionToStart();
-                // We have to set height on card manually because it doesn't auto-expand right when views are within card container
-                lp.height = (int) Application.Companion.getApp().getResources().getDimension(R.dimen.ground_truth_cardview_height);
-                mGroundTruthCardView.setLayoutParams(lp);
+                syncCardHeightToContent();
 
                 // Collapse sliding panel if it's anchored so there is room
                 if (mSlidingPanel.getPanelState() == PanelState.ANCHORED) {
@@ -277,12 +286,18 @@ public class BenchmarkControllerImpl implements BenchmarkController {
         setupUnitPreferences();
         mVerticalErrorCardView = v.findViewById(R.id.vert_error_layout);
         mGroundTruthCardView = v.findViewById(R.id.benchmark_card);
+        mBenchmarkTopSheet = v.findViewById(R.id.benchmark_top_sheet);
+        mBenchmarkCardContainer = v.findViewById(R.id.benchmark_card_container);
+        mTopSheetHandle = v.findViewById(R.id.benchmark_sheet_handle);
+        mTopSheetHandleIcon = v.findViewById(R.id.benchmark_sheet_handle_icon);
 
         mGroundTruthCardView.getLayoutTransition()
                 .enableTransitionType(LayoutTransition.CHANGING);
 
         mMotionLayout = v.findViewById(R.id.motion_layout);
+        setupTopSheetToggle();
         mSaveGroundTruth = v.findViewById(R.id.save);
+        mClearGroundTruth = v.findViewById(R.id.clear);
         mQrCode = v.findViewById(R.id.qr_code);
         mLatText = v.findViewById(R.id.ground_truth_lat);
         mLongText = v.findViewById(R.id.ground_truth_long);
@@ -307,6 +322,7 @@ public class BenchmarkControllerImpl implements BenchmarkController {
                 } else {
                     onCardCollapsed();
                 }
+                syncCardHeightToContent();
             }
         });
 
@@ -321,6 +337,29 @@ public class BenchmarkControllerImpl implements BenchmarkController {
                 editGroundTruth();
             }
         });
+
+        if (mClearGroundTruth != null) {
+            mClearGroundTruth.setOnClickListener(view -> new AlertDialog.Builder(activity)
+                    .setTitle(R.string.clear_ground_truth_title)
+                    .setMessage(R.string.clear_ground_truth_message)
+                    .setPositiveButton(R.string.clear, (dialog, which) -> clearGroundTruth())
+                    .setNegativeButton(R.string.cancel, null)
+                    .show());
+        }
+        TextWatcher clearButtonWatcher = new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override
+            public void afterTextChanged(Editable s) {
+                updateClearButtonVisibility();
+            }
+        };
+        if (mLatText.getEditText() != null) mLatText.getEditText().addTextChangedListener(clearButtonWatcher);
+        if (mLongText.getEditText() != null) mLongText.getEditText().addTextChangedListener(clearButtonWatcher);
+        if (mAltText.getEditText() != null) mAltText.getEditText().addTextChangedListener(clearButtonWatcher);
+        updateClearButtonVisibility();
 
         mQrCode.setOnClickListener(view -> {
             if (!Application.Companion.getPrefs().getBoolean(
@@ -393,6 +432,7 @@ public class BenchmarkControllerImpl implements BenchmarkController {
         mLatText.setFocusable(true);
         mLongText.setFocusable(true);
         mAltText.setFocusable(true);
+        syncCardHeightToContent();
     }
 
     /**
@@ -406,6 +446,7 @@ public class BenchmarkControllerImpl implements BenchmarkController {
         mLatText.setFocusable(false);
         mLongText.setFocusable(false);
         mAltText.setFocusable(false);
+        syncCardHeightToContent();
     }
 
     /**
@@ -434,6 +475,44 @@ public class BenchmarkControllerImpl implements BenchmarkController {
         } else {
             PreferenceUtils.remove(GROUND_TRUTH_ALT, Application.Companion.getPrefs());
         }
+        updateClearButtonVisibility();
+    }
+
+    /**
+     * Clears saved ground truth location from preferences, map overlays, input fields, and error charts
+     */
+    private void clearGroundTruth() {
+        PreferenceUtils.remove(GROUND_TRUTH_LAT, Application.Companion.getPrefs());
+        PreferenceUtils.remove(GROUND_TRUTH_LONG, Application.Companion.getPrefs());
+        PreferenceUtils.remove(GROUND_TRUTH_ALT, Application.Companion.getPrefs());
+
+        if (mLatText.getEditText() != null) mLatText.getEditText().setText("");
+        if (mLongText.getEditText() != null) mLongText.getEditText().setText("");
+        if (mAltText.getEditText() != null) mAltText.getEditText().setText("");
+
+        resetError();
+        mViewModel.setGroundTruthLocation(null);
+        mViewModel.setBenchmarkCardCollapsed(false);
+        mViewModel.setAllowGroundTruthEdit(true);
+
+        mLastPanelState = PanelState.HIDDEN;
+        if (mSlidingPanel != null) {
+            mSlidingPanel.setPanelState(PanelState.HIDDEN);
+        }
+        setTopSheetTucked(false, true);
+        updateClearButtonVisibility();
+        syncCardHeightToContent();
+    }
+
+    private void updateClearButtonVisibility() {
+        if (mClearGroundTruth == null) {
+            return;
+        }
+        boolean hasSaved = Application.Companion.getPrefs().contains(GROUND_TRUTH_LAT);
+        boolean hasInput = (mLatText.getEditText() != null && !isEmpty(mLatText.getEditText().getText()))
+                || (mLongText.getEditText() != null && !isEmpty(mLongText.getEditText().getText()))
+                || (mAltText.getEditText() != null && !isEmpty(mAltText.getEditText().getText()));
+        mClearGroundTruth.setVisibility((hasSaved || hasInput) ? VISIBLE : GONE);
     }
 
     /**
@@ -576,19 +655,127 @@ public class BenchmarkControllerImpl implements BenchmarkController {
         setupUnitPreferences();
     }
 
+    private void setupTopSheetToggle() {
+        if (mTopSheetHandle != null) {
+            mTopSheetHandle.setOnClickListener(view -> setTopSheetTucked(!mIsTopSheetTucked, true));
+            final float[] downY = new float[1];
+            mTopSheetHandle.setOnTouchListener((view, event) -> {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downY[0] = event.getRawY();
+                        return false;
+                    case MotionEvent.ACTION_UP:
+                        float dy = event.getRawY() - downY[0];
+                        float threshold = 24f * view.getResources().getDisplayMetrics().density;
+                        if (dy < -threshold && !mIsTopSheetTucked) {
+                            setTopSheetTucked(true, true);
+                            return true;
+                        } else if (dy > threshold && mIsTopSheetTucked) {
+                            setTopSheetTucked(false, true);
+                            return true;
+                        }
+                        return false;
+                }
+                return false;
+            });
+        }
+        if (mGroundTruthCardView != null) {
+            final float[] cardDownY = new float[1];
+            mGroundTruthCardView.setOnTouchListener((view, event) -> {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        cardDownY[0] = event.getRawY();
+                        return false;
+                    case MotionEvent.ACTION_UP:
+                        float dy = event.getRawY() - cardDownY[0];
+                        float threshold = 48f * view.getResources().getDisplayMetrics().density;
+                        if (dy < -threshold && !mIsTopSheetTucked) {
+                            setTopSheetTucked(true, true);
+                            return true;
+                        }
+                        return false;
+                }
+                return false;
+            });
+        }
+        if (mSaveGroundTruth != null) {
+            mSaveGroundTruth.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                if (bottom > 0 && bottom != oldBottom) {
+                    syncCardHeightToContent();
+                }
+            });
+        }
+    }
+
+    private void syncCardHeightToContent() {
+        if (mGroundTruthCardView == null || mMotionLayout == null || mSaveGroundTruth == null) {
+            return;
+        }
+        mMotionLayout.post(() -> {
+            int saveBottom = mSaveGroundTruth.getBottom();
+            if (saveBottom <= 0) {
+                return;
+            }
+            float density = mGroundTruthCardView.getResources().getDisplayMetrics().density;
+            int topOffset = Math.max(0, mMotionLayout.getTop() - mGroundTruthCardView.getTop());
+            int bottomPad = Math.round(14f * density);
+            int targetHeight = topOffset + saveBottom + bottomPad;
+
+            ViewGroup.LayoutParams cardLp = mGroundTruthCardView.getLayoutParams();
+            if (cardLp.height != targetHeight) {
+                cardLp.height = targetHeight;
+                mGroundTruthCardView.setLayoutParams(cardLp);
+            }
+            ViewGroup.LayoutParams motionLp = mMotionLayout.getLayoutParams();
+            int targetMotionHeight = saveBottom + bottomPad;
+            if (motionLp.height != targetMotionHeight) {
+                motionLp.height = targetMotionHeight;
+                mMotionLayout.setLayoutParams(motionLp);
+            }
+            if (mIsTopSheetTucked) {
+                setTopSheetTucked(true, false);
+            }
+        });
+    }
+
+    private void setTopSheetTucked(boolean tucked, boolean animate) {
+        mIsTopSheetTucked = tucked;
+        if (mTopSheetHandleIcon != null) {
+            mTopSheetHandleIcon.setText(tucked ? "▼" : "▲");
+        }
+        if (mBenchmarkTopSheet == null || mBenchmarkCardContainer == null) {
+            return;
+        }
+        mBenchmarkTopSheet.post(() -> {
+            float targetY = tucked ? -mBenchmarkCardContainer.getHeight() : 0f;
+            if (animate) {
+                mBenchmarkTopSheet.animate().translationY(targetY).setDuration(220).start();
+            } else {
+                mBenchmarkTopSheet.setTranslationY(targetY);
+            }
+        });
+    }
+
     public void show() {
+        if (mBenchmarkTopSheet != null) {
+            mBenchmarkTopSheet.setVisibility(VISIBLE);
+        }
         if (mGroundTruthCardView != null) {
             mGroundTruthCardView.setVisibility(VISIBLE);
         }
         if (mMotionLayout != null) {
             mMotionLayout.setVisibility(VISIBLE);
         }
+        syncCardHeightToContent();
         if (mSlidingPanel != null && mLastPanelState != null) {
             mSlidingPanel.setPanelState(mLastPanelState);
         }
     }
 
     public void hide() {
+        if (mBenchmarkTopSheet != null) {
+            mBenchmarkTopSheet.setVisibility(GONE);
+        }
         if (mGroundTruthCardView != null) {
             mGroundTruthCardView.setVisibility(GONE);
         }
