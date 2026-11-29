@@ -31,7 +31,10 @@ import android.preference.PreferenceManager
 import android.util.Log
 import android.view.Menu
 import android.view.MenuItem
+import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
+import kotlin.math.abs
 import android.widget.CheckBox
 import android.widget.CompoundButton
 import android.widget.ProgressBar
@@ -122,6 +125,19 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
     private var initialMinDistance: Float? = null
 
     private var shareDialogOpen = false
+
+    // Horizontal swipe navigation matching nav drawer order: Status -> Map -> Sky -> Accuracy
+    private val swipePageOrder = listOf(
+        NavigationDrawerFragment.NAVDRAWER_ITEM_STATUS,
+        NavigationDrawerFragment.NAVDRAWER_ITEM_MAP,
+        NavigationDrawerFragment.NAVDRAWER_ITEM_SKY,
+        NavigationDrawerFragment.NAVDRAWER_ITEM_ACCURACY
+    )
+    private var swipeDownX = 0f
+    private var swipeDownY = 0f
+    private var swipeTracking = false
+    private var swipeMultiTouch = false
+    private var swipeVelocityTracker: VelocityTracker? = null
     private var progressBar: ProgressBar? = null
     private var isServiceBound = false
     private var service: ForegroundOnlyLocationService? = null
@@ -874,6 +890,94 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
             item.isVisible = lastLocation != null || isFileLoggingEnabled(app, prefs) == true
         }
         return true
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        handleHorizontalPageSwipe(ev)
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private fun handleHorizontalPageSwipe(ev: MotionEvent) {
+        if (!::binding.isInitialized) return
+        if (binding.navDrawerLeftPane.isDrawerVisible(GravityCompat.START)) {
+            swipeTracking = false
+            return
+        }
+        val currentIndex = swipePageOrder.indexOf(currentNavDrawerPosition)
+        if (currentIndex == -1) return
+
+        val density = resources.displayMetrics.density
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                swipeDownX = ev.rawX
+                swipeDownY = ev.rawY
+                swipeMultiTouch = false
+                val toolbarBottom = binding.toolbar.height + binding.toolbar.top
+                val leftBezelPx = 24f * density
+                swipeTracking = swipeDownY > toolbarBottom && swipeDownX > leftBezelPx
+                if (swipeTracking) {
+                    swipeVelocityTracker?.recycle()
+                    swipeVelocityTracker = VelocityTracker.obtain().apply { addMovement(ev) }
+                }
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                swipeMultiTouch = true
+                swipeTracking = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (swipeTracking && !swipeMultiTouch) {
+                    swipeVelocityTracker?.addMovement(ev)
+                }
+            }
+            MotionEvent.ACTION_UP -> {
+                if (swipeTracking && !swipeMultiTouch) {
+                    swipeVelocityTracker?.addMovement(ev)
+                    swipeVelocityTracker?.computeCurrentVelocity(1000)
+                    val vx = swipeVelocityTracker?.xVelocity ?: 0f
+                    val dx = ev.rawX - swipeDownX
+                    val dy = ev.rawY - swipeDownY
+                    val isMapPage = currentNavDrawerPosition == NavigationDrawerFragment.NAVDRAWER_ITEM_MAP ||
+                            currentNavDrawerPosition == NavigationDrawerFragment.NAVDRAWER_ITEM_ACCURACY
+                    val screenWidth = resources.displayMetrics.widthPixels.toFloat()
+
+                    val shouldSwitch = if (!isMapPage) {
+                        abs(dx) > 72f * density && abs(dx) > abs(dy) * 1.5f
+                    } else {
+                        val edgeZone = 56f * density
+                        val startedNearLeftEdge = swipeDownX <= edgeZone + 24f * density && dx > 0
+                        val startedNearRightEdge = swipeDownX >= screenWidth - edgeZone && dx < 0
+                        val edgeSwipe = (startedNearLeftEdge || startedNearRightEdge) &&
+                                abs(dx) > 56f * density && abs(dx) > abs(dy) * 1.5f
+                        val fastFling = abs(dx) > 96f * density &&
+                                abs(dx) > abs(dy) * 2.2f &&
+                                abs(vx) > 1200f
+                        edgeSwipe || fastFling
+                    }
+
+                    if (shouldSwitch) {
+                        val targetIndex = if (dx < 0) currentIndex + 1 else currentIndex - 1
+                        if (targetIndex in swipePageOrder.indices) {
+                            val navDrawerFragment = supportFragmentManager
+                                .findFragmentById(R.id.navigation_drawer) as? NavigationDrawerFragment
+                            val targetItem = swipePageOrder[targetIndex]
+                            if (navDrawerFragment != null) {
+                                navDrawerFragment.selectItem(targetItem)
+                            } else {
+                                goToNavDrawerItem(targetItem)
+                            }
+                        }
+                    }
+                }
+                swipeTracking = false
+                swipeVelocityTracker?.recycle()
+                swipeVelocityTracker = null
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                swipeTracking = false
+                swipeVelocityTracker?.recycle()
+                swipeVelocityTracker = null
+            }
+        }
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
