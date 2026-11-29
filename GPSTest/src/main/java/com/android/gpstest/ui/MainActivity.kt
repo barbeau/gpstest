@@ -135,6 +135,7 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
     )
     private var swipeDownX = 0f
     private var swipeDownY = 0f
+    private var swipeStartedOnToolbar = false
     private var swipeTracking = false
     private var swipeMultiTouch = false
     private var swipeVelocityTracker: VelocityTracker? = null
@@ -916,7 +917,8 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
                 binding.toolbar.getLocationOnScreen(toolbarLocation)
                 val toolbarBottom = toolbarLocation[1] + binding.toolbar.height
                 val leftBezelPx = 24f * density
-                swipeTracking = swipeDownY > toolbarBottom && swipeDownX > leftBezelPx
+                swipeStartedOnToolbar = swipeDownY <= toolbarBottom
+                swipeTracking = swipeDownX > leftBezelPx
                 if (swipeTracking) {
                     swipeVelocityTracker?.recycle()
                     swipeVelocityTracker = VelocityTracker.obtain().apply { addMovement(ev) }
@@ -942,8 +944,8 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
                             currentNavDrawerPosition == NavigationDrawerFragment.NAVDRAWER_ITEM_ACCURACY
                     val screenWidth = resources.displayMetrics.widthPixels.toFloat()
 
-                    val shouldSwitch = if (!isMapPage) {
-                        abs(dx) > 72f * density && abs(dx) > abs(dy) * 1.5f
+                    val shouldSwitch = if (!isMapPage || swipeStartedOnToolbar) {
+                        abs(dx) > 64f * density && abs(dx) > abs(dy) * 1.5f
                     } else {
                         val edgeZone = 56f * density
                         val startedNearLeftEdge = swipeDownX <= edgeZone + 24f * density && dx > 0
