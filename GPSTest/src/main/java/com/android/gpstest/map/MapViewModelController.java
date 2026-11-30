@@ -29,6 +29,8 @@ public class MapViewModelController {
 
         void addGroundTruthMarker(Location location);
 
+        void removeGroundTruthMarker();
+
         /**
          * Draws a path line on the map between the two points if the distance between the two points
          * exceeds a threshold
@@ -61,7 +63,11 @@ public class MapViewModelController {
         @Override
         public void onChanged(@Nullable final Location newValue) {
             mGroundTruthLocation = newValue;
-            mMap.addGroundTruthMarker(mGroundTruthLocation);
+            if (mGroundTruthLocation != null) {
+                mMap.addGroundTruthMarker(mGroundTruthLocation);
+            } else {
+                mMap.removeGroundTruthMarker();
+            }
             mMap.removePathLines();
         }
     };
