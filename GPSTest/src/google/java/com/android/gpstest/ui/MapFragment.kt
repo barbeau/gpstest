@@ -465,12 +465,12 @@ class MapFragment : SupportMapFragment(), View.OnClickListener, LocationSource,
         }
         val useDarkTheme =
             Application.prefs.getBoolean(getString(R.string.pref_key_dark_theme), false)
-        if (map != null && activity != null && useDarkTheme) {
-            map!!.setMapStyle(
-                MapStyleOptions.loadRawResourceStyle(
-                    activity, R.raw.dark_theme
-                )
-            )
+        if (map != null && activity != null) {
+            if (useDarkTheme) {
+                map!!.setMapStyle(MapStyleOptions.loadRawResourceStyle(activity, R.raw.dark_theme))
+            } else {
+                map!!.setMapStyle(null)
+            }
         }
     }
 
