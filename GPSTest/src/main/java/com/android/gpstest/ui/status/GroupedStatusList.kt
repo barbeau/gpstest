@@ -512,17 +512,19 @@ private fun SatelliteDetails(
 ) {
     // historyVersion isn't read: as a parameter it makes this recompose (and read the history
     // again) on every update of the history, also when the readings stay the same.
-    // Samples of all signals, with the newest sample of the satellite as the right edge of the
-    // charts, so the signals' charts line up
+    // Samples of all signals, by the signal's position. The right edge of the charts is now, on
+    // the history's clock, so the signals' charts line up and a time without reception shows as
+    // empty space on the right.
     val history = satellite.signals.map { cn0History?.get(it) ?: emptyList() }
-    val newest = history.mapNotNull { it.lastOrNull()?.timeMillis }.maxOrNull()
+    val hasHistory = history.any { it.isNotEmpty() }
+    val nowMillis = Cn0History.nowMillis()
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colors.onSurface.copy(alpha = 0.05f))
             .padding(start = 66.dp, end = 12.dp, top = 4.dp, bottom = 6.dp)
     ) {
-        satellite.signals.forEach { status ->
+        satellite.signals.forEachIndexed { index, status ->
             val label = carrierLabel(status).ifEmpty { "\u2013" }
             val frequency = if (status.hasCarrierFrequency) {
                 stringResource(
@@ -551,16 +553,17 @@ private fun SatelliteDetails(
                 text = "$label: $frequency, $cn0$baseband$used",
                 fontSize = 12.sp
             )
-            if (cn0History != null && newest != null) {
+            if (cn0History != null && hasHistory) {
                 Cn0Chart(
-                    samples = history[satellite.signals.indexOf(status)],
-                    newestMillis = newest,
+                    // By position: two signals can compare equal, so indexOf could pick the wrong one
+                    samples = history[index],
+                    nowMillis = nowMillis,
                     windowMillis = cn0History.windowMillis,
                     modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
                 )
             }
         }
-        if (cn0History != null && newest != null) {
+        if (cn0History != null && hasHistory) {
             Text(
                 text = stringResource(
                     R.string.status_details_history_caption,
@@ -681,16 +684,18 @@ private const val CHART_GAP_MILLIS = 3_000L
 
 /**
  * C/N0 of a signal over time, from 10 to 50 dB-Hz with grid lines at 20, 30 and 40 dB-Hz. The right
- * edge is [newestMillis], the left edge [windowMillis] earlier. The line uses the sky view color of
+ * edge is [nowMillis], the left edge [windowMillis] earlier. The line uses the sky view color of
  * the latest C/N0.
  *
  * With an hour of history there are more samples than pixels, so the samples are averaged per pixel
- * column and the line connects the columns.
+ * column and the line connects the columns. The samples are first split into segments where the
+ * signal wasn't received for more than [CHART_GAP_MILLIS], and averaged per column within each
+ * segment, so a gap is never bridged, even when both sides fall into neighbouring columns.
  */
 @Composable
 private fun Cn0Chart(
     samples: List<Cn0History.Sample>,
-    newestMillis: Long,
+    nowMillis: Long,
     windowMillis: Long,
     modifier: Modifier = Modifier,
 ) {
@@ -712,39 +717,58 @@ private fun Cn0Chart(
 
         val columns = size.width.toInt().coerceAtLeast(1)
         val columnMillis = windowMillis.toFloat() / columns
+        val stroke = 2.dp.toPx()
+
+        // Draws one segment (no gap inside): its samples averaged per column, the columns
+        // connected; a dot at the start, so a single sample is visible too
+        fun drawSegment(sums: FloatArray, counts: IntArray, first: Int, last: Int) {
+            var previousColumn = -1
+            var previousY = 0f
+            for (column in first..last) {
+                if (counts[column] == 0) continue
+                val x = column + 0.5f
+                val yValue = y(sums[column] / counts[column])
+                if (previousColumn >= 0) {
+                    drawLine(
+                        lineColor,
+                        Offset(previousColumn + 0.5f, previousY),
+                        Offset(x, yValue),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round
+                    )
+                } else {
+                    drawCircle(lineColor, radius = stroke / 2, center = Offset(x, yValue))
+                }
+                previousColumn = column
+                previousY = yValue
+            }
+        }
+
+        // Per-column sums of the current segment; reset after each segment is drawn
         val sums = FloatArray(columns)
         val counts = IntArray(columns)
+        var firstColumn = -1
+        var lastColumn = -1
+        var previousTime = Long.MIN_VALUE
         samples.forEach { sample ->
-            val age = newestMillis - sample.timeMillis
+            val age = nowMillis - sample.timeMillis
             if (age < 0 || age > windowMillis) return@forEach
             val column = (columns - 1 - (age / columnMillis).toInt()).coerceIn(0, columns - 1)
+            if (firstColumn >= 0 && sample.timeMillis - previousTime > CHART_GAP_MILLIS) {
+                // Gap: finish the segment so far and start a new one
+                drawSegment(sums, counts, firstColumn, lastColumn)
+                for (c in firstColumn..lastColumn) {
+                    sums[c] = 0f
+                    counts[c] = 0
+                }
+                firstColumn = -1
+            }
+            if (firstColumn < 0) firstColumn = column
+            lastColumn = column
             sums[column] += sample.cn0DbHz
             counts[column]++
+            previousTime = sample.timeMillis
         }
-        // Columns further apart than the gap (and at least one column) aren't connected
-        val maxColumnGap = maxOf(1, (CHART_GAP_MILLIS / columnMillis).toInt() + 1)
-
-        val stroke = 2.dp.toPx()
-        var previousColumn = -1
-        var previousY = 0f
-        for (column in 0 until columns) {
-            if (counts[column] == 0) continue
-            val x = column + 0.5f
-            val yValue = y(sums[column] / counts[column])
-            if (previousColumn >= 0 && column - previousColumn <= maxColumnGap) {
-                drawLine(
-                    lineColor,
-                    Offset(previousColumn + 0.5f, previousY),
-                    Offset(x, yValue),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round
-                )
-            } else {
-                // Start of the line or after a gap: a dot, so single samples are visible too
-                drawCircle(lineColor, radius = stroke / 2, center = Offset(x, yValue))
-            }
-            previousColumn = column
-            previousY = yValue
-        }
+        if (firstColumn >= 0) drawSegment(sums, counts, firstColumn, lastColumn)
     }
 }
