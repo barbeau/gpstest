@@ -6,7 +6,8 @@ The below steps will help you build and run the project.
 
 1. Download and install the [Android SDK](http://developer.android.com/sdk/index.html).  Make sure to install the Google APIs for your API level (e.g., 17), the Android SDK Build-tools version for your `buildToolsVersion` version, and the Android Support Repository and Google Repository.
 2. Set the "ANDROID_HOME" environmental variable to your Android SDK location.
-3. Set the "JAVA_HOME" environmental variables to point to your JDK folder (e.g., "C:\Program Files\Java\jdk1.6.0_27")
+3. Set the "JAVA_HOME" environmental variables to point to your JDK folder (e.g., "C:\Program Files\Java\jdk-21"). Gradle 9 and Android Gradle Plugin 9 need JDK 17 or newer.
+4. In Android Studio, use a version that supports Android Gradle Plugin 9.5 (see the [compatibility table](https://developer.android.com/build/releases/about-agp)).
 
 ### Building in Android Studio
 
@@ -65,13 +66,13 @@ You will get the above error if you select the project directory / name of the p
 Open Android SDK Manager, and under the "Extras" category make sure you've installed both the "Android Support Repository" (in addition to the "Android Support library") as well as the
  "Google Repository".  Also, make sure you have the Google API installed for the API level that you're working with in the "/build.gradle" file,
  including the "Android SDK Build-tools" version (at the top of the "Tools" category in the Android SDK Manager) that
- matches the compileSdkVersion and buildToolsVersion numbers in /GPSTest/build.gradle.
+ matches the `compileSdk` number in /GPSTest/build.gradle.
 
 ### I get the import gradle project error - “Cause: unexpected end of block data”
 
 Make sure you have the Google API installed for the API level that you're working with in the `/build.gradle` file,
  including the "Android SDK Build-tools" version (at the top of the "Tools" category in the Android SDK Manager) that
- matches the `compileSdkVersion` and `buildToolsVersion` numbers in `/GPSTest/build.gradle`.
+ matches the `compileSdk` number in `/GPSTest/build.gradle`.
 
 ### Android Studio or Gradle can't find my Android SDK, or the API Levels that I have installed
 
