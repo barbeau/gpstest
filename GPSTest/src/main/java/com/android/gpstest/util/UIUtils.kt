@@ -314,27 +314,25 @@ internal object UIUtils {
             } else {
                 prefs.getInt(groupedKey, 0)
             }
-            // Clear the listener first: removing the old buttons would otherwise report a change
-            options.setOnCheckedChangeListener(null)
             options.removeAllViews()
             labels.forEachIndexed { index, label ->
                 val button = MaterialRadioButton(activity).apply {
                     id = View.generateViewId()
                     text = label
-                    tag = index
                     minHeight = (48 * activity.resources.displayMetrics.density).toInt()
+                    // A click (not a checked change) saves and closes, so tapping the order that
+                    // is already selected closes the dialog too, like the classic list dialog
+                    setOnClickListener {
+                        if (classic) {
+                            LibUIUtils.setSortByClause(app, index, prefs)
+                        } else {
+                            prefs.edit().putInt(groupedKey, index).apply()
+                        }
+                        dialog.dismiss()
+                    }
                 }
                 options.addView(button)
                 if (index == checked) options.check(button.id)
-            }
-            options.setOnCheckedChangeListener { group, checkedId ->
-                val index = group.findViewById<View>(checkedId)?.tag as? Int ?: return@setOnCheckedChangeListener
-                if (classic) {
-                    LibUIUtils.setSortByClause(app, index, prefs)
-                } else {
-                    prefs.edit().putInt(groupedKey, index).apply()
-                }
-                dialog.dismiss()
             }
         }
 
