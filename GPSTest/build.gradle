@@ -157,8 +157,10 @@ dependencies {
     // Sliding drawer in map view
     implementation 'com.sothree.slidinguppanel:library:3.4.0'
 
-    // Graphs for sliding drawer
-    implementation 'com.github.PhilJay:MPAndroidChart:v3.1.0-alpha'
+    // Graphs for sliding drawer. Same version as the library module: until AGP 9 the library's
+    // v3.1.0 silently replaced v3.1.0-alpha here (AGP aligned the compile classpath with the
+    // runtime one), and the app's code needs v3.1.0 (e.g. ValueFormatter)
+    implementation 'com.github.PhilJay:MPAndroidChart:v3.1.0'
 
     // QR Code reader for ground truth locations
     implementation 'com.google.zxing:android-integration:3.3.0'
