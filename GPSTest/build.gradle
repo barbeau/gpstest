@@ -5,11 +5,11 @@ apply plugin: 'dagger.hilt.android.plugin'
 apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 
 android {
-    compileSdk 36
+    compileSdk 37
 
     defaultConfig {
         minSdk 24
-        targetSdk 36
+        targetSdk 37
         multiDexEnabled true
         // versionCode scheme - first two digits are minSdkVersion, last three digits are build number
         versionCode 24101

@@ -6,11 +6,11 @@ plugins {
 
 android {
     namespace 'com.android.gpstest.library'
-    compileSdk 36
+    compileSdk 37
 
     defaultConfig {
         minSdk 24
-        targetSdk 36
+        targetSdk 37
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles "consumer-rules.pro"
