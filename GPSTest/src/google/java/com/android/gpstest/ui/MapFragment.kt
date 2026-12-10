@@ -421,6 +421,13 @@ class MapFragment : SupportMapFragment(), View.OnClickListener, LocationSource,
         }
     }
 
+    override fun removeGroundTruthMarker() {
+        groundTruthMarker?.remove()
+        groundTruthMarker = null
+        errorLine?.remove()
+        errorLine = null
+    }
+
     override fun onMapLongClick(latLng: LatLng) {
         lastMapTouchTime = System.currentTimeMillis()
     }
