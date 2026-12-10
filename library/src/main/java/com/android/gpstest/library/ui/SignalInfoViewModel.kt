@@ -20,7 +20,6 @@ import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import android.location.Location
-import android.os.SystemClock
 import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
@@ -113,8 +112,8 @@ class SignalInfoViewModel @Inject constructor(
     val ttff: LiveData<String> = _ttff
 
     /**
-     * SystemClock.elapsedRealtime() when the first fix was acquired, or null before the first fix,
-     * used to show the time since the first fix (TSFF)
+     * android.os.SystemClock.elapsedRealtime() when the first fix was acquired, or null before
+     * the first fix, used to show the time since the first fix (TSFF)
      */
     private val _firstFixElapsedMillis = MutableLiveData<Long?>(null)
     val firstFixElapsedMillis: LiveData<Long?> = _firstFixElapsedMillis
@@ -188,7 +187,7 @@ class SignalInfoViewModel @Inject constructor(
             .onEach {
                 when (it) {
                     is FirstFixState.Acquired -> {
-                        onGnssFirstFix(it.ttffMillis)
+                        onGnssFirstFix(it.ttffMillis, it.elapsedRealtimeMillis)
                     }
                     is FirstFixState.NotAcquired -> if (PreferenceUtils.isTrackingStarted(prefs)) onGnssFixLost()
                 }
@@ -374,9 +373,13 @@ class SignalInfoViewModel @Inject constructor(
         )
     }
 
-    private fun onGnssFirstFix(ttffMillis: Int) {
+    /**
+     * @param firstFixElapsedMillis when the first fix arrived (from the shared first fix state, so
+     * it's the same for every screen that observes it, however late it started)
+     */
+    private fun onGnssFirstFix(ttffMillis: Int, firstFixElapsedMillis: Long) {
         _ttff.value = formatTtff(ttffMillis)
-        _firstFixElapsedMillis.value = SystemClock.elapsedRealtime()
+        _firstFixElapsedMillis.value = firstFixElapsedMillis
         setGotFirstFix(true)
     }
 
