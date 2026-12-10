@@ -314,11 +314,13 @@ private fun String.trimZeros(): String {
 
 /**
  * Time to first fix and time since first fix (TSFF), e.g. "12 sec / 13 min 45 sec". The TSFF
- * counts up every second.
+ * counts up every second. Before the first fix the row stays empty as before. If the platform
+ * reported a TTFF of 0 (shown as no text by formatTtff), a dash stands in for it, so the TSFF is
+ * still shown.
  */
 @Composable
 fun TTFF(ttff: String, firstFixElapsedMillis: Long? = null) {
-    if (ttff.isEmpty() || firstFixElapsedMillis == null) {
+    if (firstFixElapsedMillis == null) {
         LocationValue(ttff)
         return
     }
@@ -329,7 +331,7 @@ fun TTFF(ttff: String, firstFixElapsedMillis: Long? = null) {
             delay(1_000)
         }
     }
-    LocationValue("$ttff / " + formatDuration(now - firstFixElapsedMillis))
+    LocationValue(ttff.ifEmpty { "-" } + " / " + formatDuration(now - firstFixElapsedMillis))
 }
 
 /**
