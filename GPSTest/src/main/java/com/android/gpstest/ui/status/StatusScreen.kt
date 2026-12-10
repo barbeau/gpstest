@@ -88,6 +88,8 @@ fun StatusScreen(viewModel: SignalInfoViewModel, osnmaState: StateFlow<OsnmaUiSt
     //
     val location: Location by viewModel.location.observeAsState(Location("default"))
     val ttff: String by viewModel.ttff.observeAsState("")
+    // Changes of the C/N0 history, so open charts in the grouped list redraw on every update
+    val cn0HistoryVersion: Long by viewModel.cn0HistoryVersion.observeAsState(0L)
     val altitudeMsl: Double by viewModel.altitudeMsl.observeAsState(Double.NaN)
     val dop: DilutionOfPrecision by viewModel.dop.observeAsState(DilutionOfPrecision(Double.NaN,Double.NaN,Double.NaN))
     val satelliteMetadata: SatelliteMetadata by viewModel.filteredSatelliteMetadata.observeAsState(
@@ -144,8 +146,12 @@ fun StatusScreen(viewModel: SignalInfoViewModel, osnmaState: StateFlow<OsnmaUiSt
                 }
             }
         } else {
-            groupedStatusItems(gnssGroups, true, osnmaMarks, viewModel.cn0History, groupedListState)
-            groupedStatusItems(sbasGroups, false, emptyMap(), viewModel.cn0History, groupedListState)
+            groupedStatusItems(
+                gnssGroups, true, osnmaMarks, viewModel.cn0History, groupedListState, cn0HistoryVersion
+            )
+            groupedStatusItems(
+                sbasGroups, false, emptyMap(), viewModel.cn0History, groupedListState, cn0HistoryVersion
+            )
         }
     }
 }

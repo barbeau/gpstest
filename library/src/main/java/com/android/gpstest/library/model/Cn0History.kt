@@ -33,6 +33,14 @@ class Cn0History(
 
     private val signals = HashMap<String, SignalBuffer>()
 
+    /**
+     * Counts the changes ([add], [clear]). Equal readings in a row leave the satellite statuses
+     * unchanged, so a chart can't follow those alone; it reads this to redraw on every update.
+     */
+    @Volatile
+    var version = 0L
+        private set
+
     /** Adds the C/N0 of all [statuses] at [nowMillis] and drops samples older than the window */
     @Synchronized
     fun add(statuses: List<SatelliteStatus>, nowMillis: Long) {
@@ -47,6 +55,7 @@ class Cn0History(
             buffer.dropOlderThan(oldest)
             if (buffer.size == 0) iterator.remove()
         }
+        version++
     }
 
     /** Samples of the signal of [status], oldest first */
@@ -59,6 +68,7 @@ class Cn0History(
     @Synchronized
     fun clear() {
         signals.clear()
+        version++
     }
 
     /** Growable ring buffer of (time, C/N0) pairs, oldest first */
@@ -109,6 +119,12 @@ class Cn0History(
         const val DEFAULT_WINDOW_MILLIS = 60 * 60_000L
 
         private const val INITIAL_CAPACITY = 64
+
+        /**
+         * The clock of the history (milliseconds, monotonic). The charts use it too, so their
+         * right edge is "now" and a time without reception shows up as empty space at the end.
+         */
+        fun nowMillis(): Long = System.nanoTime() / 1_000_000
 
         /**
          * Identifies a signal: constellation, SBAS system, satellite ID and carrier frequency,

@@ -78,6 +78,9 @@ import kotlinx.coroutines.flow.SharedFlow
  * signals side by side) and the satellites grouped by constellation (GNSS) or SBAS system. Each
  * group looks like a card, its header stays at the top of the screen while its satellites are
  * scrolled, and tapping the header collapses the group.
+ *
+ * @param historyVersion [Cn0History.version] of [cn0History], so open charts redraw on every
+ * update, also when the readings stay the same
  */
 @OptIn(ExperimentalFoundationApi::class)
 fun LazyListScope.groupedStatusItems(
@@ -86,6 +89,7 @@ fun LazyListScope.groupedStatusItems(
     osnmaMarks: Map<Int, OsnmaMark>,
     cn0History: Cn0History?,
     state: GroupedListState,
+    historyVersion: Long = 0L,
 ) {
     if (groups.isEmpty()) {
         // Like the classic table, nothing is shown for SBAS if there are no SBAS satellites
@@ -147,7 +151,7 @@ fun LazyListScope.groupedStatusItems(
                                 state.satellitesWithDetails.add(satellite.key)
                             }
                         }
-                        if (showDetails) SatelliteDetails(satellite, cn0History)
+                        if (showDetails) SatelliteDetails(satellite, cn0History, historyVersion)
                     }
                 }
             }
@@ -501,7 +505,13 @@ private fun elevationAzimuth(status: SatelliteStatus): String {
  * and azimuth
  */
 @Composable
-private fun SatelliteDetails(satellite: GroupedSatellite, cn0History: Cn0History?) {
+private fun SatelliteDetails(
+    satellite: GroupedSatellite,
+    cn0History: Cn0History?,
+    @Suppress("UNUSED_PARAMETER") historyVersion: Long,
+) {
+    // historyVersion isn't read: as a parameter it makes this recompose (and read the history
+    // again) on every update of the history, also when the readings stay the same.
     // Samples of all signals, with the newest sample of the satellite as the right edge of the
     // charts, so the signals' charts line up
     val history = satellite.signals.map { cn0History?.get(it) ?: emptyList() }

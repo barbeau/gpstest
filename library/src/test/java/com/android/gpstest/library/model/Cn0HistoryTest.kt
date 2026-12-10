@@ -119,4 +119,16 @@ class Cn0HistoryTest {
             Cn0History.key(signal())
         )
     }
+
+    /** Every add and clear counts as a change, also when the readings are the same */
+    @Test
+    fun version_countsChanges() {
+        val history = Cn0History()
+        val start = history.version
+        history.add(listOf(signal(cn0 = 30f)), 1_000)
+        history.add(listOf(signal(cn0 = 30f)), 2_000)
+        assertEquals(start + 2, history.version)
+        history.clear()
+        assertEquals(start + 3, history.version)
+    }
 }
