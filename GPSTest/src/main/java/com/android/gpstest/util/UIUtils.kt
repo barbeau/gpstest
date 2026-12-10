@@ -30,6 +30,7 @@ import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.edit
 import androidx.fragment.app.FragmentActivity
 import com.android.gpstest.Application
 import com.android.gpstest.Application.Companion.app
@@ -326,7 +327,7 @@ internal object UIUtils {
                         if (classic) {
                             LibUIUtils.setSortByClause(app, index, prefs)
                         } else {
-                            prefs.edit().putInt(groupedKey, index).apply()
+                            prefs.edit { putInt(groupedKey, index) }
                         }
                         dialog.dismiss()
                     }
@@ -337,17 +338,19 @@ internal object UIUtils {
         }
 
         val classicNow = isClassicStatusList()
-        layoutGroup.check(if (classicNow) R.id.status_layout_signals else R.id.status_layout_satellites)
+        layoutGroup.check(
+            if (classicNow) R.id.status_layout_signals else R.id.status_layout_satellites
+        )
         showLayout(classicNow)
         layoutGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (!isChecked) return@addOnButtonCheckedListener
             val classic = checkedId == R.id.status_layout_signals
             // The Status screen follows this preference right away
-            prefs.edit().putBoolean(classicKey, classic).apply()
+            prefs.edit { putBoolean(classicKey, classic) }
             showLayout(classic)
         }
 
-        prefs.edit().putBoolean(app.getString(R.string.pref_key_status_layout_seen), true).apply()
+        prefs.edit { putBoolean(app.getString(R.string.pref_key_status_layout_seen), true) }
         dialog.setOwnerActivity(activity)
         dialog.show()
         onShown()
