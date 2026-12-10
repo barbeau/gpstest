@@ -1,7 +1,7 @@
 plugins {
     id 'com.android.library'
-    id 'org.jetbrains.kotlin.android'
-    id 'kotlin-kapt'
+    // Kotlin itself is compiled by AGP's built-in Kotlin support, so no Kotlin Android plugin
+    id 'com.google.devtools.ksp'
 }
 
 android {
@@ -23,25 +23,23 @@ android {
         }
     }
 
-    lintOptions {
-        disable "JvmStaticProvidesInObjectDetector", "FieldSiteTargetOnQualifierAnnotation", "ModuleCompanionObjects", "ModuleCompanionObjectsNotInModuleParent", 'StringFormatInvalid', 'MissingTranslation', 'ExtraTranslation', 'ExpiredTargetSdkVersion'
+    lint {
+        disable += ["JvmStaticProvidesInObjectDetector", "FieldSiteTargetOnQualifierAnnotation", "ModuleCompanionObjects", "ModuleCompanionObjectsNotInModuleParent", 'StringFormatInvalid', 'MissingTranslation', 'ExtraTranslation', 'ExpiredTargetSdkVersion']
     }
 
     buildFeatures {
-        dataBinding true
         viewBinding true
-    }
-
-    dataBinding {
-        enabled = true
     }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
 
@@ -53,13 +51,14 @@ dependencies {
     implementation 'com.fasterxml.jackson.core:jackson-databind:2.12.4'
     implementation 'com.github.PhilJay:MPAndroidChart:v3.1.0'
     implementation("javax.inject:javax.inject:1")
-    implementation 'com.google.dagger:dagger:2.40.1'
-    kapt 'com.google.dagger:dagger-compiler:2.40.1'
+    // Same Dagger version as Hilt, which needs it; Dagger's KSP support started with 2.48
+    implementation "com.google.dagger:dagger:$hilt_version"
+    ksp "com.google.dagger:dagger-compiler:$hilt_version"
     // Integration with ViewModels
     implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.5.1'
     // Hilt for dependency injection
     implementation "com.google.dagger:hilt-android:$hilt_version"
-    kapt "com.google.dagger:hilt-compiler:$hilt_version"
+    ksp "com.google.dagger:hilt-compiler:$hilt_version"
     // Sliding drawer in map view
     implementation 'com.sothree.slidinguppanel:library:3.4.0'
     // QR Code reader for ground truth locations
