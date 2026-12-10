@@ -330,8 +330,18 @@
     <string name="pref_display_category_title">Display</string>
     <string name="pref_keep_screen_on_title">Keep Screen On</string>
     <string name="pref_keep_screen_on_summary">Prevents the screen from turning off</string>
-    <string name="pref_classic_status_list_title">Classic satellite table</string>
-    <string name="pref_classic_status_list_summary">Show one row per signal on the Status screen instead of grouping the signals by satellite and constellation</string>
+    <!-- Status screen sort dialog: choice between the classic table and the grouped list -->
+    <string name="status_layout_title">Layout</string>
+    <string name="status_layout_signals">All signals</string>
+    <string name="status_layout_satellites">By satellite</string>
+    <string name="status_layout_signals_hint">One row per signal</string>
+    <string name="status_layout_satellites_hint">One row per satellite, grouped by constellation. Tap a satellite for its signals.</string>
+    <!-- Heading of the sort options in the classic table -->
+    <string name="status_sort_order">Order</string>
+    <!-- Heading of the sort options in the grouped list, where the constellations keep their order -->
+    <string name="status_sort_within_constellation">Within each constellation</string>
+    <!-- Screen reader text of the sort icon while it shows the "new" dot -->
+    <string name="menu_option_sort_by_new_layout">Sort by and layout, new layout choice</string>
     <string name="pref_true_north_title">Point Compass to True North</string>
     <string name="pref_true_north_summary">Compass will face true north instead of magnetic north
     </string>

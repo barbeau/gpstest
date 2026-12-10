@@ -98,8 +98,9 @@ fun StatusScreen(viewModel: SignalInfoViewModel, osnmaState: StateFlow<OsnmaUiSt
     val sbasStatuses: List<SatelliteStatus> by viewModel.filteredSbasStatuses.observeAsState(emptyList())
     val allStatuses: List<SatelliteStatus> by viewModel.allStatuses.observeAsState(emptyList())
     val osnma: OsnmaUiState by osnmaState.collectAsState()
+    // Layout chosen in the sort dialog: the classic table (one row per signal) or the grouped list
     val classicList: Boolean by preferenceState(R.string.pref_key_classic_status_list) { p, key ->
-        p.getBoolean(key, false)
+        p.getBoolean(key, app.resources.getBoolean(R.bool.classic_status_list_default))
     }
     val groupedSortIndex: Int by preferenceState(R.string.pref_key_grouped_sat_sort) { p, key ->
         p.getInt(key, 0)
