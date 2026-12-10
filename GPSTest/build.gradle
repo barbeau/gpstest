@@ -1,15 +1,15 @@
 apply plugin: 'com.android.application'
-apply plugin: 'kotlin-android'
-apply plugin: 'kotlin-kapt'
+// Kotlin itself is compiled by AGP's built-in Kotlin support, so no 'kotlin-android' plugin
+apply plugin: 'com.google.devtools.ksp'
 apply plugin: 'dagger.hilt.android.plugin'
 apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 
 android {
-    compileSdkVersion 36
+    compileSdk 37
 
     defaultConfig {
-        minSdkVersion 24
-        targetSdkVersion 36
+        minSdk 24
+        targetSdk 36
         multiDexEnabled true
         // versionCode scheme - first two digits are minSdkVersion, last three digits are build number
         versionCode 24101
@@ -25,7 +25,7 @@ android {
         compose true
     }
 
-    flavorDimensions "map"
+    flavorDimensions = ["map"]
 
     productFlavors {
         google {
@@ -45,23 +45,24 @@ android {
         }
     }
 
-    packagingOptions {
-        // http://stackoverflow.com/questions/20673625/gradle-0-7-0-duplicate-files-during-packaging-of-apk
-        exclude 'META-INF/LICENSE'
-        exclude 'META-INF/NOTICE'
-        // https://github.com/Kotlin/kotlinx.coroutines/issues/2023
-        // for JNA and JNA-platform
-        exclude "META-INF/AL2.0"
-        exclude "META-INF/LGPL2.1"
-        // for byte-buddy
-        exclude "META-INF/licenses/ASM"
-        pickFirst "win32-x86-64/attach_hotspot_windows.dll"
-        pickFirst "win32-x86/attach_hotspot_windows.dll"
+    packaging {
+        resources {
+            // http://stackoverflow.com/questions/20673625/gradle-0-7-0-duplicate-files-during-packaging-of-apk
+            excludes += ['META-INF/LICENSE', 'META-INF/NOTICE']
+            // https://github.com/Kotlin/kotlinx.coroutines/issues/2023
+            // for JNA and JNA-platform
+            excludes += ['META-INF/AL2.0', 'META-INF/LGPL2.1']
+            // for byte-buddy
+            excludes += ['META-INF/licenses/ASM']
+        }
+        jniLibs {
+            pickFirsts += ['win32-x86-64/attach_hotspot_windows.dll', 'win32-x86/attach_hotspot_windows.dll']
+        }
     }
 
-    lintOptions {
+    lint {
         sarifReport true
-        disable 'MissingTranslation', 'ExtraTranslation', 'StringFormatInvalid'
+        disable += ['MissingTranslation', 'ExtraTranslation', 'StringFormatInvalid']
     }
 
     if (project.hasProperty("secure.properties")
@@ -101,25 +102,11 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-project.txt'
             signingConfig signingConfigs.release
         }
-        // Append the version name to the end of aligned APKs
-        android.applicationVariants.all { variant ->
-            if (variant.buildType.name == "release") {
-                variant.outputs.all { output ->
-                    outputFileName = "${variant.name}-v${variant.versionName}.apk"
-                }
-            }
-        }
-    }
-    dataBinding {
-        enabled = true
     }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
-    }
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17
     }
 
     testOptions {
@@ -127,16 +114,8 @@ android {
         unitTests.includeAndroidResources true
     }
 
-    composeOptions {
-        kotlinCompilerExtensionVersion '1.4.0'
-    }
-
     buildFeatures {
-        dataBinding true
         viewBinding true
-    }
-
-    buildFeatures {
         buildConfig = true
     }
 
@@ -146,6 +125,23 @@ android {
     useLibrary 'android.test.base'
     useLibrary 'android.test.mock'
     namespace 'com.android.gpstest'
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
+// Append the version name to the end of release APKs, e.g. googleRelease-v3.11.0.apk. The
+// variant API has no public setter for the file name yet, so this uses the implementation class
+// (the usual way since the old applicationVariants API was removed in AGP 9).
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.outputs.each { output ->
+            output.outputFileName.set(output.versionName.map { "${variant.name}-v${it}.apk" })
+        }
+    }
 }
 
 dependencies {
@@ -161,8 +157,10 @@ dependencies {
     // Sliding drawer in map view
     implementation 'com.sothree.slidinguppanel:library:3.4.0'
 
-    // Graphs for sliding drawer
-    implementation 'com.github.PhilJay:MPAndroidChart:v3.1.0-alpha'
+    // Graphs for sliding drawer. Same version as the library module: until AGP 9 the library's
+    // v3.1.0 silently replaced v3.1.0-alpha here (AGP aligned the compile classpath with the
+    // runtime one), and the app's code needs v3.1.0 (e.g. ValueFormatter)
+    implementation 'com.github.PhilJay:MPAndroidChart:v3.1.0'
 
     // QR Code reader for ground truth locations
     implementation 'com.google.zxing:android-integration:3.3.0'
@@ -193,7 +191,7 @@ dependencies {
 
     // Hilt for dependency injection
     implementation "com.google.dagger:hilt-android:$hilt_version"
-    kapt "com.google.dagger:hilt-compiler:$hilt_version"
+    ksp "com.google.dagger:hilt-compiler:$hilt_version"
 
     // Map (Google flavor only)
     googleImplementation 'com.google.android.gms:play-services-maps:17.0.1'
