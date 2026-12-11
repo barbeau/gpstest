@@ -1,0 +1,222 @@
+/*
+ * Copyright (C) 2026 The GPSTest contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.android.gpstest.library.osnma
+
+/**
+ * Bugs in how Android delivers Galileo I/NAV navigation messages, found while adding OSNMA and
+ * reported to Google. GPSTest works around all of them; the "Known Android issues" screen shows
+ * which ones this phone and its software version have, as detected in the data it delivers (not
+ * from a list of devices, which would go stale with every system update).
+ *
+ * @param googleIssue the number of the issue in Google's issue tracker
+ */
+enum class KnownIssue(val googleIssue: Long) {
+    /** TYPE_GAL_I pages shifted by 4 bits (seen on the Pixel 8 Pro) */
+    SHIFTED_LAYOUT(580675649),
+
+    /** Fewer than half of the subframes complete although the satellites are tracked (Pixel 8 Pro) */
+    MISSING_PAGES(580885286),
+
+    /** Pages delivered twice in a row (Pixel 11 Pro) */
+    REPEATED_PAGES(583449761),
+
+    /** The last page of a subframe carries the next subframe's number (Pixel 11 Pro) */
+    LAST_PAGE_NEXT_SUBFRAME(583431466),
+
+    /** Message IDs that aren't subframe numbers (Pixel 10 Pro XL) */
+    MESSAGE_IDS_NOT_SUBFRAMES(583449762);
+
+    /** Link to the issue in Google's issue tracker */
+    val url: String get() = "https://issuetracker.google.com/issues/$googleIssue"
+}
+
+/** Whether an issue showed up */
+enum class IssueState {
+    /** Seen in the data */
+    DETECTED,
+
+    /** Checked with enough data, and not seen */
+    NOT_SEEN,
+
+    /** Seen on an earlier Android build of this phone, not (yet) on the current one */
+    SEEN_BEFORE_UPDATE,
+
+    /** Not enough data yet (e.g. no Galileo pages, or no message IDs to compare) */
+    NOT_CHECKED
+}
+
+/**
+ * What the current session found out about the issues: the counts the OSNMA code keeps anyway.
+ *
+ * @param pages Galileo I/NAV pages received
+ * @param layoutOffsetBits the detected bit offset of the pages (0 = as documented, 4 = shifted),
+ * or null while not known yet
+ * @param pagesRepeated pages dropped because they repeated the satellite's previous one
+ * @param subframeNumbersChecked message IDs compared with the exact time of their page
+ * @param subframeNumbersWrong of those, IDs that weren't the subframe at all
+ * @param lastPagesChecked last pages of a subframe placed by their subframe number
+ * @param subframeNumbersNext of those, the ones that carried the next subframe's number
+ * @param subframesStarted OSNMA subframes that started while satellites were tracked
+ * @param subframesComplete of those, the ones received completely
+ */
+data class KnownIssueChecks(
+    val pages: Long = 0,
+    val layoutOffsetBits: Int? = null,
+    val pagesRepeated: Long = 0,
+    val subframeNumbersChecked: Int = 0,
+    val subframeNumbersWrong: Int = 0,
+    val lastPagesChecked: Int = 0,
+    val subframeNumbersNext: Int = 0,
+    val subframesStarted: Long = 0,
+    val subframesComplete: Long = 0
+)
+
+/**
+ * The result for one issue in this session.
+ *
+ * @param checked how much data the result is based on, e.g. pages or subframe numbers; 0 if
+ * there's nothing to compare yet
+ * @param found how often the issue showed up in that data
+ */
+data class IssueResult(val state: IssueState, val checked: Long = 0, val found: Long = 0)
+
+/** Decides from [KnownIssueChecks] whether each issue showed up */
+object KnownIssues {
+
+    /** Pages needed before repeats can be ruled out */
+    const val MIN_PAGES_FOR_REPEATS = 300L
+
+    /** Repeats needed to count as the issue (a single one could be a coincidence) */
+    const val MIN_REPEATS = 3L
+
+    /** Message IDs needed before their meaning can be judged */
+    const val MIN_SUBFRAME_NUMBERS = 10
+
+    /** Next-subframe numbers needed to count as the issue */
+    const val MIN_NEXT_NUMBERS = 3
+
+    /** Last pages of a subframe needed before the issue can be ruled out */
+    const val MIN_LAST_PAGES = 10
+
+    /** Subframes needed before the share of complete ones means something */
+    const val MIN_SUBFRAMES = 10L
+
+    /** Fewer complete subframes than this share count as many pages missing */
+    const val MIN_COMPLETE_SHARE = 0.5
+
+    /** The result of every issue for this session */
+    fun evaluate(c: KnownIssueChecks): Map<KnownIssue, IssueResult> = KnownIssue.values()
+        .associateWith { evaluate(it, c) }
+
+    fun evaluate(issue: KnownIssue, c: KnownIssueChecks): IssueResult = when (issue) {
+        // Known as soon as the layout was detected from the CRC of the pages
+        KnownIssue.SHIFTED_LAYOUT -> when (c.layoutOffsetBits) {
+            null -> IssueResult(IssueState.NOT_CHECKED)
+            0 -> IssueResult(IssueState.NOT_SEEN, c.pages)
+            else -> IssueResult(IssueState.DETECTED, c.pages, c.pages)
+        }
+
+        KnownIssue.REPEATED_PAGES -> when {
+            c.pagesRepeated >= MIN_REPEATS ->
+                IssueResult(IssueState.DETECTED, c.pages, c.pagesRepeated)
+            c.pages >= MIN_PAGES_FOR_REPEATS -> IssueResult(IssueState.NOT_SEEN, c.pages)
+            else -> IssueResult(IssueState.NOT_CHECKED, c.pages)
+        }
+
+        // Only meaningful if the IDs are subframe numbers at all
+        KnownIssue.LAST_PAGE_NEXT_SUBFRAME -> when {
+            idsAreNotSubframes(c) && c.subframeNumbersChecked >= MIN_SUBFRAME_NUMBERS ->
+                IssueResult(IssueState.NOT_CHECKED, c.lastPagesChecked.toLong())
+            c.subframeNumbersNext >= MIN_NEXT_NUMBERS -> IssueResult(
+                IssueState.DETECTED,
+                c.lastPagesChecked.toLong(),
+                c.subframeNumbersNext.toLong()
+            )
+            c.lastPagesChecked >= MIN_LAST_PAGES ->
+                IssueResult(IssueState.NOT_SEEN, c.lastPagesChecked.toLong())
+            else -> IssueResult(IssueState.NOT_CHECKED, c.lastPagesChecked.toLong())
+        }
+
+        KnownIssue.MESSAGE_IDS_NOT_SUBFRAMES -> when {
+            c.subframeNumbersChecked < MIN_SUBFRAME_NUMBERS ->
+                IssueResult(IssueState.NOT_CHECKED, c.subframeNumbersChecked.toLong())
+            idsAreNotSubframes(c) -> IssueResult(
+                IssueState.DETECTED,
+                c.subframeNumbersChecked.toLong(),
+                c.subframeNumbersWrong.toLong()
+            )
+            else -> IssueResult(IssueState.NOT_SEEN, c.subframeNumbersChecked.toLong())
+        }
+
+        // Poor reception looks the same, so the screen says "likely"
+        KnownIssue.MISSING_PAGES -> when {
+            c.subframesStarted < MIN_SUBFRAMES ->
+                IssueResult(IssueState.NOT_CHECKED, c.subframesStarted)
+            c.subframesComplete < c.subframesStarted * MIN_COMPLETE_SHARE ->
+                IssueResult(IssueState.DETECTED, c.subframesStarted, c.subframesComplete)
+            else -> IssueResult(IssueState.NOT_SEEN, c.subframesStarted, c.subframesComplete)
+        }
+    }
+
+    /** Same rule as the time tracker uses to ignore the IDs: more than 1 in 10 don't match */
+    private fun idsAreNotSubframes(c: KnownIssueChecks) =
+        c.subframeNumbersWrong * 10 > c.subframeNumbersChecked
+}
+
+/**
+ * What was found out in earlier sessions, kept per Android build: a system update may fix an
+ * issue (or bring one), so results of another build only count as "seen before the update".
+ *
+ * @param build the build the sets belong to (Build.FINGERPRINT)
+ * @param buildSinceMillis when this build was first seen (wall clock), for "checked since"
+ * @param detected issues seen on this build
+ * @param notSeen issues checked on this build with enough data, and not seen
+ * @param detectedBefore issues seen on earlier builds of this phone
+ */
+data class KnownIssuesHistory(
+    val build: String = "",
+    val buildSinceMillis: Long = 0,
+    val detected: Set<KnownIssue> = emptySet(),
+    val notSeen: Set<KnownIssue> = emptySet(),
+    val detectedBefore: Set<KnownIssue> = emptySet()
+) {
+    /** The history for [currentBuild]: after an update, what was seen moves to [detectedBefore] */
+    fun forBuild(currentBuild: String, nowMillis: Long): KnownIssuesHistory =
+        if (currentBuild == build) this else KnownIssuesHistory(
+            build = currentBuild,
+            buildSinceMillis = nowMillis,
+            detectedBefore = detectedBefore + detected
+        )
+
+    /** Adds this session's results; an issue seen once on this build stays detected */
+    fun record(results: Map<KnownIssue, IssueResult>): KnownIssuesHistory {
+        val nowDetected = results.filterValues { it.state == IssueState.DETECTED }.keys
+        val nowNotSeen = results.filterValues { it.state == IssueState.NOT_SEEN }.keys
+        val allDetected = detected + nowDetected
+        return copy(detected = allDetected, notSeen = (notSeen + nowNotSeen) - allDetected)
+    }
+
+    /**
+     * What the screen shows for [issue]: this session's result where it found the issue or ruled
+     * it out, otherwise what earlier sessions found
+     */
+    fun stateOf(issue: KnownIssue, session: IssueResult?): IssueState = when {
+        session?.state == IssueState.DETECTED || issue in detected -> IssueState.DETECTED
+        session?.state == IssueState.NOT_SEEN || issue in notSeen -> IssueState.NOT_SEEN
+        issue in detectedBefore -> IssueState.SEEN_BEFORE_UPDATE
+        else -> IssueState.NOT_CHECKED
+    }
+}
