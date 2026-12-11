@@ -70,6 +70,7 @@ import com.android.gpstest.library.util.PreferenceUtil.runInBackground
 import com.android.gpstest.library.util.PreferenceUtils.isTrackingStarted
 import com.android.gpstest.map.MapConstants
 import com.android.gpstest.ui.NavigationDrawerFragment.NavigationDrawerCallbacks
+import com.android.gpstest.ui.knownissues.KnownIssuesActivity
 import com.android.gpstest.ui.sky.SkyFragment
 import com.android.gpstest.ui.status.StatusFragment
 import com.android.gpstest.util.BuildUtils
@@ -83,11 +84,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import java.lang.ref.WeakReference
 import javax.inject.Inject
 import kotlin.system.exitProcess
 
 @AndroidEntryPoint
-class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
+class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
+    KnownIssuesActivity.GnssHost {
     private lateinit var binding: ActivityMainBinding
 
     private var useDarkTheme = false
@@ -122,6 +125,14 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
     private var initialMinDistance: Float? = null
 
     private var shareDialogOpen = false
+
+    // True from opening the Known issues screen until this activity resumes again. While true,
+    // onPause() doesn't stop GNSS, so the checks keep running and the screen updates live
+    private var knownIssuesOpen = false
+
+    // True if GNSS was stopped because the user left the app from the Known issues screen, so it
+    // is started again when they come back to that screen
+    private var gnssStoppedFromKnownIssues = false
     private var progressBar: ProgressBar? = null
     private var isServiceBound = false
     private var service: ForegroundOnlyLocationService? = null
@@ -256,6 +267,11 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
 
     override fun onResume() {
         super.onResume()
+        // Back from the Known issues screen (if it was open): from here on, onPause() stops GNSS
+        // again as usual. GNSS itself is (re)started below as on every resume
+        knownIssuesOpen = false
+        gnssStoppedFromKnownIssues = false
+        KnownIssuesActivity.gnssHost = null
         shareDialogOpen = false
         if (!userDeniedPermission) {
             requestPermissionAndInit(this)
@@ -419,11 +435,38 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
     }
 
     override fun onPause() {
-        // Stop GNSS if this isn't a configuration change and the user hasn't opted to run in background
-        if (!isChangingConfigurations && !runInBackground(app, prefs)) {
-            service?.unsubscribeToLocationUpdates()
+        // Stop GNSS if this isn't a configuration change and the user hasn't opted to run in
+        // background. Not when the Known issues screen opens on top of this one: it shows the
+        // results of checks that run on the incoming data, so GNSS has to keep running. It tells
+        // us if the user leaves the app from there (onKnownIssuesLeftApp)
+        if (!isChangingConfigurations && !knownIssuesOpen) {
+            stopGnssUnlessRunInBackground()
         }
         super.onPause()
+    }
+
+    /**
+     * Stops GNSS unless the user has opted to run in background.
+     * @return true if GNSS was stopped
+     */
+    private fun stopGnssUnlessRunInBackground(): Boolean {
+        if (runInBackground(app, prefs)) return false
+        service?.unsubscribeToLocationUpdates()
+        return true
+    }
+
+    override fun onKnownIssuesLeftApp() {
+        // Same as leaving the app from this screen (see onPause)
+        if (stopGnssUnlessRunInBackground()) {
+            gnssStoppedFromKnownIssues = true
+        }
+    }
+
+    override fun onKnownIssuesReturned() {
+        if (gnssStoppedFromKnownIssues) {
+            gnssStoppedFromKnownIssues = false
+            gpsStart()
+        }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -482,6 +525,12 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
                     Preferences::class.java
                 )
             )
+            NavigationDrawerFragment.NAVDRAWER_ITEM_KNOWN_ISSUES -> {
+                // Keep GNSS running while the screen is open (see onPause)
+                knownIssuesOpen = true
+                KnownIssuesActivity.gnssHost = WeakReference(this)
+                startActivity(Intent(this, KnownIssuesActivity::class.java))
+            }
             NavigationDrawerFragment.NAVDRAWER_ITEM_HELP -> showDialog(LibUIUtils.HELP_DIALOG)
             NavigationDrawerFragment.NAVDRAWER_ITEM_OPEN_SOURCE -> {
                 val i = Intent(Intent.ACTION_VIEW)

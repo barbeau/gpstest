@@ -78,6 +78,25 @@ class InavTimeTracker(
     private var subframeNumberAgree = 0
     private var subframeNumberDisagree = 0
 
+    /**
+     * For the "Known Android issues" screen: subframe numbers (message IDs) compared with the
+     * exact time of their page, and how many of them didn't match at all
+     * (https://issuetracker.google.com/issues/583449762)
+     */
+    val subframeNumbersChecked: Int get() = subframeNumberAgree + subframeNumberDisagree
+    val subframeNumbersWrong: Int get() = subframeNumberDisagree
+
+    /**
+     * For the "Known Android issues" screen: last pages of a subframe placed with certainty by
+     * their subframe number, and how many of them carried the number of the next subframe
+     * (https://issuetracker.google.com/issues/583431466). Pages with an exact time never are the
+     * last page of a subframe, so this is counted where the pages are placed.
+     */
+    var lastPagesChecked = 0
+        private set
+    var subframeNumbersNext = 0
+        private set
+
     /** True if the last page returned by [gstFor] carried its own time stamp */
     var lastWasExact = false
         private set
@@ -232,6 +251,13 @@ class InavTimeTracker(
         lastTimeCertain = follower != null ||
                 (candidates.isNotEmpty() && margin >= MIN_MARGIN_SECONDS)
         if (snappedSeconds != rough) snapped++
+        if (useSubframe && lastTimeCertain && snappedSeconds >= 0 &&
+            (snappedSeconds % SUBFRAME_SECONDS) / 2 == (PAGES_PER_SUBFRAME - 1).toLong()
+        ) {
+            // A last page placed by its subframe number: did it carry the next subframe's?
+            lastPagesChecked++
+            if (subframeOf(snappedSeconds) != subframeNumber - 1) subframeNumbersNext++
+        }
         if (snappedSeconds < 0) return null
         return Gst.fromTotalSeconds(snappedSeconds)
     }
@@ -244,6 +270,8 @@ class InavTimeTracker(
         receiverOffsetMillis = null
         subframeNumberAgree = 0
         subframeNumberDisagree = 0
+        lastPagesChecked = 0
+        subframeNumbersNext = 0
     }
 
     companion object {

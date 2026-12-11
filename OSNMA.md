@@ -414,6 +414,30 @@ the previous subframe for that slot (reported to Google as [issue 583431466](htt
 10 Pro XL reports numbers from 1 to 30 that don't match the subframes, so they're not used there
 (reported as [issue 583449762](https://issuetracker.google.com/issues/583449762)).
 
+### Known Android issues screen
+
+**Known Android issues** in the navigation drawer (between Settings and Help) shows which of
+these bugs the phone has. The checks run on the Galileo pages GPSTest receives anyway, so the
+result is for this phone and this Android build, not from a list of devices:
+
+| Issue | Detected when | Ruled out after |
+| --- | --- | --- |
+| [580675649](https://issuetracker.google.com/issues/580675649) Pages shifted by 4 bits | the layout detection finds the shifted layout | the documented layout is detected |
+| [580885286](https://issuetracker.google.com/issues/580885286) Many pages missing | fewer than half of at least 10 subframes are complete ("likely": poor reception looks the same) | at least half are complete |
+| [583449761](https://issuetracker.google.com/issues/583449761) Pages delivered twice | 3 or more repeats were dropped | 300 pages without repeats |
+| [583431466](https://issuetracker.google.com/issues/583431466) Last page with the next subframe's number | 3 or more last pages of a subframe, placed by their number, carried the next one | 10 last pages without |
+| [583449762](https://issuetracker.google.com/issues/583449762) Message IDs aren't subframe numbers | more than 1 in 10 of at least 10 IDs don't match the page's time | 10 IDs that match |
+
+Until there's enough data an issue shows "Not checked yet". The results are kept per Android
+build (`Build.FINGERPRINT`): an issue seen once stays "Detected" on that build. After a system
+update it shows "Seen before update" until it's seen or ruled out on the new build, so the
+screen also tells whether an update fixed it. The screen lists the phone and its Android build,
+so a screenshot can go straight into an issue report. With Galileo OSNMA turned off in
+Settings, nothing new is checked.
+
+The unit tests (`KnownIssuesTest`) replay the logs recorded on the Pixel 8 Pro, 10 Pro XL and 11
+Pro (in `library/src/test/resources/osnma`), and each shows the issues it was reported for.
+
 ## Logging
 
 GPSTest can write the OSNMA result to its CSV log file (off by default). The format is described

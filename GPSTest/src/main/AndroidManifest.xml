@@ -72,6 +72,12 @@
         </activity>
 
         <activity
+            android:name=".ui.knownissues.KnownIssuesActivity"
+            android:label="@string/known_issues_title"
+            android:theme="@style/AppTheme.NoActionBar"
+            android:exported="false"
+            android:parentActivityName=".ui.MainActivity" />
+        <activity
             android:name=".ui.HelpActivity"
             android:label="@string/title_help"
             android:theme="@style/AppTheme.NoActionBar"

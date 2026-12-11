@@ -1,0 +1,141 @@
+/*
+ * Copyright (C) 2026 The GPSTest contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.android.gpstest.library.osnma
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/**
+ * The "Known Android issues" checks: the thresholds, the history per Android build, and the
+ * three recorded phone logs, which must each show the issues they were reported for.
+ */
+class KnownIssuesTest {
+
+    private fun state(issue: KnownIssue, checks: KnownIssueChecks) =
+        KnownIssues.evaluate(issue, checks).state
+
+    /** The checks of a recorded log, as the app would collect them */
+    private fun checksOf(resource: String, offsetBits: Int): KnownIssueChecks {
+        val r = NavLogReplay.replay(resource, offsetBits)
+        val stats = r.engine.status().statistics
+        return KnownIssueChecks(
+            pages = r.used.toLong(),
+            layoutOffsetBits = r.layout.offsetBits,
+            pagesRepeated = r.assembler.repeated,
+            subframeNumbersChecked = r.tracker.subframeNumbersChecked,
+            subframeNumbersWrong = r.tracker.subframeNumbersWrong,
+            lastPagesChecked = r.tracker.lastPagesChecked,
+            subframeNumbersNext = r.tracker.subframeNumbersNext,
+            subframesStarted = stats.subframesStarted,
+            subframesComplete = stats.subframesCompletedCounted
+        )
+    }
+
+    @Test
+    fun noData_nothingChecked() {
+        KnownIssues.evaluate(KnownIssueChecks()).values.forEach {
+            assertEquals(IssueState.NOT_CHECKED, it.state)
+        }
+    }
+
+    @Test
+    fun layout_fromOffset() {
+        assertEquals(IssueState.NOT_SEEN, state(KnownIssue.SHIFTED_LAYOUT, KnownIssueChecks(layoutOffsetBits = 0)))
+        assertEquals(IssueState.DETECTED, state(KnownIssue.SHIFTED_LAYOUT, KnownIssueChecks(layoutOffsetBits = 4)))
+    }
+
+    @Test
+    fun repeats_needEnoughPagesOrRepeats() {
+        val few = KnownIssueChecks(pages = 100)
+        assertEquals(IssueState.NOT_CHECKED, state(KnownIssue.REPEATED_PAGES, few))
+        assertEquals(IssueState.NOT_SEEN, state(KnownIssue.REPEATED_PAGES, few.copy(pages = 300)))
+        assertEquals(IssueState.NOT_SEEN, state(KnownIssue.REPEATED_PAGES, few.copy(pages = 300, pagesRepeated = 2)))
+        assertEquals(IssueState.DETECTED, state(KnownIssue.REPEATED_PAGES, few.copy(pagesRepeated = 3)))
+    }
+
+    @Test
+    fun subframeNumbers() {
+        val good = KnownIssueChecks(subframeNumbersChecked = 40, lastPagesChecked = 12)
+        assertEquals(IssueState.NOT_SEEN, state(KnownIssue.MESSAGE_IDS_NOT_SUBFRAMES, good))
+        assertEquals(IssueState.NOT_SEEN, state(KnownIssue.LAST_PAGE_NEXT_SUBFRAME, good))
+        assertEquals(IssueState.NOT_CHECKED, state(KnownIssue.LAST_PAGE_NEXT_SUBFRAME, good.copy(lastPagesChecked = 9)))
+        val next = good.copy(subframeNumbersNext = 8)
+        assertEquals(IssueState.DETECTED, state(KnownIssue.LAST_PAGE_NEXT_SUBFRAME, next))
+        assertEquals(IssueState.NOT_SEEN, state(KnownIssue.MESSAGE_IDS_NOT_SUBFRAMES, next))
+        // IDs that aren't subframes: the next-number check means nothing then
+        val wrong = good.copy(subframeNumbersWrong = 30, subframeNumbersNext = 5)
+        assertEquals(IssueState.DETECTED, state(KnownIssue.MESSAGE_IDS_NOT_SUBFRAMES, wrong))
+        assertEquals(IssueState.NOT_CHECKED, state(KnownIssue.LAST_PAGE_NEXT_SUBFRAME, wrong))
+        assertEquals(IssueState.NOT_CHECKED, state(KnownIssue.MESSAGE_IDS_NOT_SUBFRAMES, KnownIssueChecks(subframeNumbersChecked = 9)))
+    }
+
+    @Test
+    fun missingPages_fromCompleteShare() {
+        assertEquals(IssueState.NOT_CHECKED, state(KnownIssue.MISSING_PAGES, KnownIssueChecks(subframesStarted = 9)))
+        assertEquals(IssueState.DETECTED, state(KnownIssue.MISSING_PAGES, KnownIssueChecks(subframesStarted = 10, subframesComplete = 4)))
+        assertEquals(IssueState.NOT_SEEN, state(KnownIssue.MISSING_PAGES, KnownIssueChecks(subframesStarted = 10, subframesComplete = 5)))
+    }
+
+    /** Results stay per build; after an update they're "seen before the update" until seen again */
+    @Test
+    fun history_perBuild() {
+        val detected = mapOf(KnownIssue.SHIFTED_LAYOUT to IssueResult(IssueState.DETECTED, 10, 10))
+        val notSeen = mapOf(KnownIssue.REPEATED_PAGES to IssueResult(IssueState.NOT_SEEN, 500))
+        var h = KnownIssuesHistory().forBuild("A", 1).record(detected).record(notSeen)
+        assertEquals(IssueState.DETECTED, h.stateOf(KnownIssue.SHIFTED_LAYOUT, null))
+        assertEquals(IssueState.NOT_SEEN, h.stateOf(KnownIssue.REPEATED_PAGES, null))
+        assertEquals(IssueState.NOT_CHECKED, h.stateOf(KnownIssue.MISSING_PAGES, null))
+        // Same build again: unchanged
+        assertEquals(h, h.forBuild("A", 2))
+        // System update
+        h = h.forBuild("B", 3)
+        assertEquals(3L, h.buildSinceMillis)
+        assertEquals(IssueState.SEEN_BEFORE_UPDATE, h.stateOf(KnownIssue.SHIFTED_LAYOUT, null))
+        assertEquals(IssueState.NOT_CHECKED, h.stateOf(KnownIssue.REPEATED_PAGES, null))
+        // Ruled out on the new build: the update fixed it
+        val fixed = mapOf(KnownIssue.SHIFTED_LAYOUT to IssueResult(IssueState.NOT_SEEN, 10))
+        h = h.record(fixed)
+        assertEquals(IssueState.NOT_SEEN, h.stateOf(KnownIssue.SHIFTED_LAYOUT, null))
+        // Seen once on a build, it stays detected there
+        h = h.record(detected).record(fixed)
+        assertEquals(IssueState.DETECTED, h.stateOf(KnownIssue.SHIFTED_LAYOUT, null))
+    }
+
+    @Test
+    fun pixel8ProLog_shiftedLayout() {
+        val r = KnownIssues.evaluate(checksOf("/osnma/pixel8pro_gal_inav.txt", 4))
+        assertEquals(IssueState.DETECTED, r.getValue(KnownIssue.SHIFTED_LAYOUT).state)
+        assertEquals(IssueState.NOT_SEEN, r.getValue(KnownIssue.REPEATED_PAGES).state)
+    }
+
+    @Test
+    fun pixel10ProXlLog_idsNotSubframes() {
+        val r = KnownIssues.evaluate(checksOf("/osnma/pixel10proxl_gal_inav.txt", 0))
+        assertEquals(IssueState.NOT_SEEN, r.getValue(KnownIssue.SHIFTED_LAYOUT).state)
+        assertEquals(IssueState.DETECTED, r.getValue(KnownIssue.MESSAGE_IDS_NOT_SUBFRAMES).state)
+        assertEquals(IssueState.NOT_CHECKED, r.getValue(KnownIssue.LAST_PAGE_NEXT_SUBFRAME).state)
+        assertEquals(IssueState.NOT_SEEN, r.getValue(KnownIssue.REPEATED_PAGES).state)
+    }
+
+    @Test
+    fun pixel11ProLog_repeatsAndNextNumber() {
+        val r = KnownIssues.evaluate(checksOf("/osnma/pixel11pro_gal_inav.txt", 0))
+        assertEquals(IssueState.NOT_SEEN, r.getValue(KnownIssue.SHIFTED_LAYOUT).state)
+        assertEquals(IssueState.DETECTED, r.getValue(KnownIssue.REPEATED_PAGES).state)
+        assertEquals(IssueState.DETECTED, r.getValue(KnownIssue.LAST_PAGE_NEXT_SUBFRAME).state)
+        assertEquals(IssueState.NOT_SEEN, r.getValue(KnownIssue.MESSAGE_IDS_NOT_SUBFRAMES).state)
+    }
+}
