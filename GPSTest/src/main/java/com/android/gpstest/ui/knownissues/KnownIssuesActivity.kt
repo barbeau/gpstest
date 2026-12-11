@@ -28,6 +28,7 @@ import com.android.gpstest.library.util.LibUIUtils
 import com.android.gpstest.library.util.PreferenceUtil.darkTheme
 import com.android.gpstest.ui.theme.AppTheme
 import dagger.hilt.android.AndroidEntryPoint
+import java.lang.ref.WeakReference
 import javax.inject.Inject
 
 /**
@@ -35,6 +36,12 @@ import javax.inject.Inject
  * (found while adding OSNMA and reported to Google) this phone and its software version have.
  * Opened from the navigation drawer. The checks themselves run in [OsnmaRepository] whenever
  * Galileo pages arrive; this screen only shows their results.
+ *
+ * GNSS keeps running while this screen is open, so the checks continue and the results update
+ * live. MainActivity normally stops GNSS when it is paused, which would also happen when this
+ * screen opens on top of it. So MainActivity skips that while this screen is open and registers
+ * itself as [gnssHost]. This screen then tells it when the user leaves the app from here (so GNSS
+ * stops as it would from the main screen) and when the user comes back (so it starts again).
  */
 @AndroidEntryPoint
 class KnownIssuesActivity : AppCompatActivity() {
@@ -79,8 +86,41 @@ class KnownIssuesActivity : AppCompatActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        // Not finishing and not rotating: the user left the app from this screen (Home, recent
+        // apps, another app on top)
+        if (!isFinishing && !isChangingConfigurations) {
+            gnssHost?.get()?.onKnownIssuesLeftApp()
+        }
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        // Back in the app after onStop() above (onRestart isn't called after a rotation, which
+        // creates a new instance instead)
+        gnssHost?.get()?.onKnownIssuesReturned()
+    }
+
     override fun onSupportNavigateUp(): Boolean {
         finish()
         return true
+    }
+
+    /** Implemented by the activity that opened this screen and runs GNSS (MainActivity) */
+    interface GnssHost {
+        /** The user left the app from this screen: stop GNSS as when leaving the main screen */
+        fun onKnownIssuesLeftApp()
+
+        /** The user came back to this screen: start GNSS again if it was stopped above */
+        fun onKnownIssuesReturned()
+    }
+
+    companion object {
+        /**
+         * Set by MainActivity just before it opens this screen, cleared when it resumes. A weak
+         * reference, so this static field can never keep a destroyed MainActivity in memory.
+         */
+        var gnssHost: WeakReference<GnssHost>? = null
     }
 }
