@@ -23,11 +23,15 @@ import android.location.Location
 import android.net.Uri
 import android.os.Bundle
 import android.text.TextUtils
+import android.view.LayoutInflater
+import android.view.View
 import android.widget.CheckBox
 import android.widget.CompoundButton
+import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.edit
 import androidx.fragment.app.FragmentActivity
 import com.android.gpstest.Application
 import com.android.gpstest.Application.Companion.app
@@ -47,6 +51,8 @@ import com.android.gpstest.ui.share.ShareDialogFragment.Companion.KEY_ALTERNATE_
 import com.android.gpstest.ui.share.ShareDialogFragment.Companion.KEY_LOCATION
 import com.android.gpstest.ui.share.ShareDialogFragment.Companion.KEY_LOGGING_ENABLED
 import com.android.gpstest.ui.share.ShareDialogFragment.Companion.KEY_LOG_FILES
+import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.radiobutton.MaterialRadioButton
 import java.io.File
 
 /**
@@ -250,21 +256,110 @@ internal object UIUtils {
         frag.show(activity.supportFragmentManager, ".GnssFilterDialog")
     }
 
-    fun showSortByDialog(activity: FragmentActivity) {
-        // TODO - convert all dialogs to MaterialAlertDialog (https://material.io/components/dialogs/android#using-dialogs)
-        val builder = AlertDialog.Builder(
-            activity
+    /** True if the user chose the classic one-row-per-signal table on the Status screen */
+    fun isClassicStatusList(): Boolean {
+        return prefs.getBoolean(
+            app.getString(R.string.pref_key_classic_status_list),
+            app.resources.getBoolean(R.bool.classic_status_list_default)
         )
-        builder.setTitle(R.string.menu_option_sort_by)
-        val currentSatOrder = PreferenceUtils.getSatSortOrderFromPreferences(app, prefs)
-        builder.setSingleChoiceItems(
-            R.array.sort_sats, currentSatOrder
-        ) { dialog: DialogInterface, index: Int ->
-            LibUIUtils.setSortByClause(app, index, prefs)
-            dialog.dismiss()
+    }
+
+    /** True until the user opened the Status sort dialog with the layout choice once */
+    fun isStatusLayoutNew(): Boolean {
+        return !prefs.getBoolean(app.getString(R.string.pref_key_status_layout_seen), false)
+    }
+
+    /**
+     * Sort dialog of the Status screen, with the layout of the satellite list on top:
+     *
+     * - "All signals": the classic table, one row per signal, with its 7 sort orders
+     *   ([R.array.sort_sats], saved like before via [LibUIUtils.setSortByClause])
+     * - "By satellite": one row per satellite, grouped by constellation, with the orders within
+     *   each constellation ([R.array.sort_sats_grouped], saved as [R.string.pref_key_grouped_sat_sort])
+     *
+     * Switching the layout takes effect right away (the list behind the dialog changes) and shows
+     * the sort options of that layout; the dialog stays open, so a sort order can still be picked.
+     * Picking a sort order saves it and closes the dialog, as before. Opening the dialog also
+     * marks the layout choice as seen, which removes the dot from the sort icon.
+     *
+     * @param onShown called after the dialog was opened, e.g. to refresh the sort icon
+     */
+    fun showStatusSortDialog(activity: FragmentActivity, onShown: () -> Unit = {}) {
+        // Inflate with the dialog's themed context, not the activity: in the dark theme the dialog
+        // theme lightens colorPrimary (AppTheme.Dark.AlertDialog), which the headings, the layout
+        // buttons and the radio buttons use. With the activity's context they'd stay dark indigo
+        // on the dark dialog background.
+        val builder = AlertDialog.Builder(activity)
+        val dialogContext = builder.context
+        val view = LayoutInflater.from(dialogContext).inflate(R.layout.dialog_status_sort, null)
+        val layoutGroup: MaterialButtonToggleGroup = view.findViewById(R.id.status_layout_group)
+        val hint: TextView = view.findViewById(R.id.status_layout_hint)
+        val sortHeading: TextView = view.findViewById(R.id.status_sort_heading)
+        val options: RadioGroup = view.findViewById(R.id.status_sort_options)
+        val classicKey = app.getString(R.string.pref_key_classic_status_list)
+        val groupedKey = app.getString(R.string.pref_key_grouped_sat_sort)
+
+        val dialog = builder
+            .setTitle(R.string.menu_option_sort_by)
+            .setView(view)
+            .create()
+
+        // Fills in the hint and the sort options of a layout, with the saved order checked
+        fun showLayout(classic: Boolean) {
+            hint.setText(
+                if (classic) R.string.status_layout_signals_hint
+                else R.string.status_layout_satellites_hint
+            )
+            sortHeading.setText(
+                if (classic) R.string.status_sort_order
+                else R.string.status_sort_within_constellation
+            )
+            val labels = activity.resources.getStringArray(
+                if (classic) R.array.sort_sats else R.array.sort_sats_grouped
+            )
+            val checked = if (classic) {
+                PreferenceUtils.getSatSortOrderFromPreferences(app, prefs)
+            } else {
+                prefs.getInt(groupedKey, 0)
+            }
+            options.removeAllViews()
+            labels.forEachIndexed { index, label ->
+                val button = MaterialRadioButton(dialogContext).apply {
+                    id = View.generateViewId()
+                    text = label
+                    minHeight = (48 * activity.resources.displayMetrics.density).toInt()
+                    // A click (not a checked change) saves and closes, so tapping the order that
+                    // is already selected closes the dialog too, like the classic list dialog
+                    setOnClickListener {
+                        if (classic) {
+                            LibUIUtils.setSortByClause(app, index, prefs)
+                        } else {
+                            prefs.edit { putInt(groupedKey, index) }
+                        }
+                        dialog.dismiss()
+                    }
+                }
+                options.addView(button)
+                if (index == checked) options.check(button.id)
+            }
         }
-        val dialog = builder.create()
+
+        val classicNow = isClassicStatusList()
+        layoutGroup.check(
+            if (classicNow) R.id.status_layout_signals else R.id.status_layout_satellites
+        )
+        showLayout(classicNow)
+        layoutGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            val classic = checkedId == R.id.status_layout_signals
+            // The Status screen follows this preference right away
+            prefs.edit { putBoolean(classicKey, classic) }
+            showLayout(classic)
+        }
+
+        prefs.edit { putBoolean(app.getString(R.string.pref_key_status_layout_seen), true) }
         dialog.setOwnerActivity(activity)
         dialog.show()
+        onShown()
     }
 }

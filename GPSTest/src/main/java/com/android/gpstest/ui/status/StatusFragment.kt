@@ -25,6 +25,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.core.view.MenuItemCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import com.android.gpstest.Application.Companion.app
@@ -34,7 +35,8 @@ import com.android.gpstest.library.data.OsnmaRepository
 import com.android.gpstest.library.ui.SignalInfoViewModel
 import com.android.gpstest.library.util.PreferenceUtil.darkTheme
 import com.android.gpstest.ui.theme.AppTheme
-import com.android.gpstest.util.UIUtils.showSortByDialog
+import com.android.gpstest.util.UIUtils.isStatusLayoutNew
+import com.android.gpstest.util.UIUtils.showStatusSortDialog
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -63,14 +65,39 @@ class StatusFragment : Fragment() {
         }
     }
 
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (hidden) {
+            // The user switched to another screen - close the signal details
+            StatusDetails.closeAll()
+        }
+    }
+
     override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
         inflater.inflate(R.menu.status_menu, menu)
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu) {
+        super.onPrepareOptionsMenu(menu)
+        // A dot on the sort icon until the sort dialog with the new layout choice was opened once
+        menu.findItem(R.id.sort_sats)?.let { item ->
+            val isNew = isStatusLayoutNew()
+            item.setIcon(if (isNew) R.drawable.ic_action_sort_badged else R.drawable.ic_action_sort)
+            MenuItemCompat.setContentDescription(
+                item,
+                getString(
+                    if (isNew) R.string.menu_option_sort_by_new_layout
+                    else R.string.menu_option_sort_by_content_description
+                )
+            )
+        }
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         val id = item.itemId
         if (id == R.id.sort_sats) {
-            showSortByDialog(requireActivity())
+            // Layout and sort order in one dialog; afterwards the dot on the icon goes away
+            showStatusSortDialog(requireActivity()) { requireActivity().invalidateOptionsMenu() }
         }
         return false
     }

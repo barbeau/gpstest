@@ -187,7 +187,7 @@ fun OsnmaCard(state: OsnmaUiState) {
 }
 
 /** Remembers whether the card is expanded while the app runs (e.g. when switching screens) */
-private var osnmaCardExpanded = false
+private var osnmaCardExpanded = true
 
 /**
  * The header row: title, main state chip, the number of authenticated (green seal) and failing

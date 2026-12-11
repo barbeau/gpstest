@@ -330,6 +330,18 @@
     <string name="pref_display_category_title">Display</string>
     <string name="pref_keep_screen_on_title">Keep Screen On</string>
     <string name="pref_keep_screen_on_summary">Prevents the screen from turning off</string>
+    <!-- Status screen sort dialog: choice between the classic table and the grouped list -->
+    <string name="status_layout_title">Layout</string>
+    <string name="status_layout_signals">All signals</string>
+    <string name="status_layout_satellites">By satellite</string>
+    <string name="status_layout_signals_hint">One row per signal</string>
+    <string name="status_layout_satellites_hint">One row per satellite, grouped by constellation. Tap a satellite for its signals.</string>
+    <!-- Heading of the sort options in the classic table -->
+    <string name="status_sort_order">Order</string>
+    <!-- Heading of the sort options in the grouped list, where the constellations keep their order -->
+    <string name="status_sort_within_constellation">Within each constellation</string>
+    <!-- Screen reader text of the sort icon while it shows the "new" dot -->
+    <string name="menu_option_sort_by_new_layout">Sort by and layout, new layout choice</string>
     <string name="pref_true_north_title">Point Compass to True North</string>
     <string name="pref_true_north_summary">Compass will face true north instead of magnetic north
     </string>
@@ -671,4 +683,36 @@
     <string name="osnma_import_public_key">public key PKID %1$d</string>
     <string name="osnma_import_failed">Couldn\'t import OSNMA file: %1$s</string>
     <string name="osnma_keys_cleared">OSNMA keys deleted</string>
+    <!-- Status screen satellites grouped by constellation -->
+    <string name="status_group_summary">%1$d used \u00B7 %2$d in view</string>
+    <string name="status_group_summary_cn0">%1$d used \u00B7 %2$d in view \u00B7 \u2300 %3$.0f dB-Hz</string>
+    <string name="status_group_summary_counts">%1$d used \u00B7 %2$s</string>
+    <string name="status_group_summary_counts_cn0">%1$d used \u00B7 %2$s \u00B7 \u2300 %3$.0f dB-Hz</string>
+    <string name="status_group_in_view">%1$d in view</string>
+    <string name="status_group_in_view_possible">%1$d/%2$d in view</string>
+    <string name="status_group_of_total">%1$s of %2$d</string>
+    <string name="status_group_unknown">Other</string>
+    <string name="status_details_frequency">%1$.3f MHz</string>
+    <string name="status_details_no_frequency">frequency unknown</string>
+    <string name="status_details_cn0">C/N0 %1$.1f dB-Hz</string>
+    <string name="status_details_no_cn0">no C/N0</string>
+    <string name="status_details_baseband_cn0">, baseband %1$.1f dB-Hz</string>
+    <string name="status_details_history_caption">C/N0 over the last %1$d minutes, from 10 to 50 dB-Hz</string>
+    <string name="status_details_used">, used in fix</string>
+    <string name="status_details_not_used">, not used in fix</string>
+    <!-- Screen reader texts for the grouped satellite list -->
+    <string name="status_a11y_group">%1$s, %2$d satellites used in fix, %3$d received of %4$d above the horizon</string>
+    <string name="status_a11y_group_total">, %1$d in the constellation</string>
+    <string name="status_a11y_group_cn0">, average C/N0 %1$.0f dB-Hz</string>
+    <string name="status_a11y_satellite">%1$s %2$d</string>
+    <string name="status_a11y_signal">%1$s %2$.1f dB-Hz</string>
+    <string name="status_a11y_position">elevation %1$.0f degrees, azimuth %2$.0f degrees</string>
+    <string name="status_a11y_used">used in fix</string>
+    <string name="status_a11y_not_used">not used in fix</string>
+    <string name="status_a11y_show_details">show signal details</string>
+    <string name="status_a11y_hide_details">hide signal details</string>
+    <string name="status_a11y_expand">expand</string>
+    <string name="status_a11y_collapse">collapse</string>
+    <string name="status_details_position">Elevation %1$.1f\u00B0, azimuth %2$.1f\u00B0</string>
+    <string name="status_group_sbas_unknown">Other SBAS</string>
 </resources>
