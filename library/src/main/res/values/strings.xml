@@ -676,7 +676,7 @@
     <string name="navdrawer_item_known_issues">Known Android issues</string>
     <string name="known_issues_title">Known Android issues</string>
     <string name="known_issues_intro">Bugs in how Android delivers GNSS data that were found with GPSTest and reported to Google. GPSTest works around them, and checks for them in the data it receives, so the result is for this phone and this software version.</string>
-    <string name="known_issues_osnma_off">Galileo OSNMA is turned off in Settings. It runs these checks, so nothing new is checked while it's off.</string>
+    <string name="known_issues_osnma_off">Galileo OSNMA is turned off in Settings. It runs these checks, so nothing new is checked while it\'s off.</string>
     <string name="known_issues_phone">Phone</string>
     <string name="known_issues_android">Android</string>
     <!-- Android version and build, e.g. "17 (build CP2A.261105.004)" -->
@@ -684,7 +684,7 @@
     <!-- Since when the results for this build are collected (the day it was first seen), e.g. "5 Nov 2026" -->
     <string name="known_issues_checked_since">Results since</string>
     <string name="known_issues_section_galileo">Galileo navigation messages</string>
-    <string name="known_issues_footer">"Not checked yet" until the phone has delivered enough Galileo pages. Results are kept for each Android build: after a system update, issues found before show as "Seen before update" until they show up again, so you can see whether an update fixed them.</string>
+    <string name="known_issues_footer">\"Not checked yet\" until the phone has delivered enough Galileo pages. Results are kept for each Android build: after a system update, issues found before show as \"Seen before update\" until they show up again, so you can see whether an update fixed them.</string>
     <!-- Link to the issue in Google's issue tracker, e.g. "Google issue 580675649" -->
     <string name="known_issues_google_issue">Google issue %1$d ↗</string>
     <string name="known_issues_state_detected">Detected</string>
@@ -699,8 +699,8 @@
     <string name="known_issue_repeated_description">Some pages arrive twice in a row. GPSTest drops the repeats.</string>
     <string name="known_issue_last_page_title">Last page numbered with the next subframe</string>
     <string name="known_issue_last_page_description">The last page of a subframe carries the number of the next subframe. GPSTest allows for it.</string>
-    <string name="known_issue_ids_title">Message IDs aren't subframe numbers</string>
-    <string name="known_issue_ids_description">The message IDs don't match the Galileo subframes, so GPSTest ignores them and places the pages by their time.</string>
+    <string name="known_issue_ids_title">Message IDs aren\'t subframe numbers</string>
+    <string name="known_issue_ids_description">The message IDs don\'t match the Galileo subframes, so GPSTest ignores them and places the pages by their time.</string>
     <!-- What a result is based on -->
     <string name="known_issues_evidence_shifted">This session: all %1$d pages shifted</string>
     <string name="known_issues_evidence_layout_ok">Checked: %1$d pages, documented layout</string>
@@ -709,7 +709,7 @@
     <string name="known_issues_evidence_no_repeats">Checked: %1$d pages, no repeats</string>
     <string name="known_issues_evidence_last_pages">This session: %1$d of %2$d last pages with the next number</string>
     <string name="known_issues_evidence_last_pages_ok">Checked: %1$d last pages of a subframe</string>
-    <string name="known_issues_evidence_ids_wrong">This session: %1$d of %2$d message IDs didn't match</string>
+    <string name="known_issues_evidence_ids_wrong">This session: %1$d of %2$d message IDs didn\'t match</string>
     <string name="known_issues_evidence_ids_ok">Checked: %1$d message IDs</string>
     <string name="known_issues_evidence_earlier_session">From an earlier session on this Android build</string>
     <string name="known_issues_evidence_before_update">Seen before the last system update, not checked on this build yet</string>
