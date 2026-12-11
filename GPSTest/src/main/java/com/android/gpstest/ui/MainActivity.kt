@@ -70,6 +70,7 @@ import com.android.gpstest.library.util.PreferenceUtil.runInBackground
 import com.android.gpstest.library.util.PreferenceUtils.isTrackingStarted
 import com.android.gpstest.map.MapConstants
 import com.android.gpstest.ui.NavigationDrawerFragment.NavigationDrawerCallbacks
+import com.android.gpstest.ui.knownissues.KnownIssuesActivity
 import com.android.gpstest.ui.sky.SkyFragment
 import com.android.gpstest.ui.status.StatusFragment
 import com.android.gpstest.util.BuildUtils
@@ -480,6 +481,12 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
                 Intent(
                     this,
                     Preferences::class.java
+                )
+            )
+            NavigationDrawerFragment.NAVDRAWER_ITEM_KNOWN_ISSUES -> startActivity(
+                Intent(
+                    this,
+                    KnownIssuesActivity::class.java
                 )
             )
             NavigationDrawerFragment.NAVDRAWER_ITEM_HELP -> showDialog(LibUIUtils.HELP_DIALOG)
