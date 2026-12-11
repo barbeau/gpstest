@@ -23,6 +23,7 @@ import android.location.Location
 import android.net.Uri
 import android.os.Bundle
 import android.text.TextUtils
+import android.view.LayoutInflater
 import android.view.View
 import android.widget.CheckBox
 import android.widget.CompoundButton
@@ -284,7 +285,13 @@ internal object UIUtils {
      * @param onShown called after the dialog was opened, e.g. to refresh the sort icon
      */
     fun showStatusSortDialog(activity: FragmentActivity, onShown: () -> Unit = {}) {
-        val view = activity.layoutInflater.inflate(R.layout.dialog_status_sort, null)
+        // Inflate with the dialog's themed context, not the activity: in the dark theme the dialog
+        // theme lightens colorPrimary (AppTheme.Dark.AlertDialog), which the headings, the layout
+        // buttons and the radio buttons use. With the activity's context they'd stay dark indigo
+        // on the dark dialog background.
+        val builder = AlertDialog.Builder(activity)
+        val dialogContext = builder.context
+        val view = LayoutInflater.from(dialogContext).inflate(R.layout.dialog_status_sort, null)
         val layoutGroup: MaterialButtonToggleGroup = view.findViewById(R.id.status_layout_group)
         val hint: TextView = view.findViewById(R.id.status_layout_hint)
         val sortHeading: TextView = view.findViewById(R.id.status_sort_heading)
@@ -292,7 +299,7 @@ internal object UIUtils {
         val classicKey = app.getString(R.string.pref_key_classic_status_list)
         val groupedKey = app.getString(R.string.pref_key_grouped_sat_sort)
 
-        val dialog = AlertDialog.Builder(activity)
+        val dialog = builder
             .setTitle(R.string.menu_option_sort_by)
             .setView(view)
             .create()
@@ -317,7 +324,7 @@ internal object UIUtils {
             }
             options.removeAllViews()
             labels.forEachIndexed { index, label ->
-                val button = MaterialRadioButton(activity).apply {
+                val button = MaterialRadioButton(dialogContext).apply {
                     id = View.generateViewId()
                     text = label
                     minHeight = (48 * activity.resources.displayMetrics.density).toInt()
