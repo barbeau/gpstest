@@ -433,6 +433,8 @@ public class NavigationDrawerFragment extends Fragment {
         // Set background color of nav drawer
         if (Application.Companion.getPrefs().getBoolean(getString(R.string.pref_key_dark_theme), false)) {
             mDrawerItemsListContainer.setBackgroundColor(getContext().getResources().getColor(R.color.navdrawer_background_dark));
+        } else {
+            mDrawerItemsListContainer.setBackgroundColor(getContext().getResources().getColor(R.color.navdrawer_background_light));
         }
 
         // Populate views
@@ -467,10 +469,12 @@ public class NavigationDrawerFragment extends Fragment {
             return view;
         }
 
-        if (Application.Companion.getPrefs().getBoolean(getString(R.string.pref_key_dark_theme), false)
-                && layoutToInflate == R.layout.navdrawer_item) {
-            // Dark theme
-            view.setBackgroundResource(R.drawable.navdrawer_item_selectable_dark);
+        if (layoutToInflate == R.layout.navdrawer_item) {
+            if (Application.Companion.getPrefs().getBoolean(getString(R.string.pref_key_dark_theme), false)) {
+                view.setBackgroundResource(R.drawable.navdrawer_item_selectable_dark);
+            } else {
+                view.setBackgroundResource(R.drawable.navdrawer_item_selectable_light);
+            }
         }
 
         ImageView iconView = view.findViewById(R.id.icon);
@@ -529,12 +533,14 @@ public class NavigationDrawerFragment extends Fragment {
             } else {
                 // Show the category as highlighted by changing background, text, and icon color
                 view.setSelected(true);
-                titleView.setTextColor(
-                        getResources().getColor(R.color.navdrawer_text_color_selected));
-                iconView.setColorFilter(
-                        getResources().getColor(R.color.navdrawer_icon_tint_selected));
-                secondaryIconView.setColorFilter(
-                        getResources().getColor(R.color.navdrawer_icon_tint_selected));
+                boolean dark = Application.Companion.getPrefs().getBoolean(getString(R.string.pref_key_dark_theme), false);
+                int selectedTextColor = getResources().getColor(
+                        dark ? R.color.navdrawer_text_color_selected_dark : R.color.navdrawer_text_color_selected);
+                int selectedIconColor = getResources().getColor(
+                        dark ? R.color.navdrawer_icon_tint_selected_dark : R.color.navdrawer_icon_tint_selected);
+                titleView.setTextColor(selectedTextColor);
+                iconView.setColorFilter(selectedIconColor);
+                secondaryIconView.setColorFilter(selectedIconColor);
             }
         } else {
             // Show the category as not highlighted, if its not currently selected

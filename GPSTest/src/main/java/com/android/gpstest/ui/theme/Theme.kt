@@ -38,8 +38,12 @@ private val lightColors = lightColors(
 )
 
 private val darkColors = darkColors(
-    primary = Purple500,
-    primaryVariant = Purple700
+    primary = Color(0xFF757DE8),
+    primaryVariant = Purple700,
+    background = Color(0xFF121212),
+    surface = Color(0xFF1E1E1E),
+    onBackground = Color(0xDEFFFFFF),
+    onSurface = Color(0xDEFFFFFF)
 )
 
 @Composable

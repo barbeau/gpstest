@@ -19,6 +19,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.preference.PreferenceManager
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.multidex.MultiDexApplication
 import com.android.gpstest.lang.LocaleManager
 import dagger.hilt.android.HiltAndroidApp
@@ -37,7 +38,11 @@ class Application : MultiDexApplication() {
         prefs = PreferenceManager.getDefaultSharedPreferences(this)
 
         // Set theme
-        if (prefs.getBoolean(getString(R.string.pref_key_dark_theme), false)) {
+        val useDarkTheme = prefs.getBoolean(getString(R.string.pref_key_dark_theme), false)
+        AppCompatDelegate.setDefaultNightMode(
+            if (useDarkTheme) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+        )
+        if (useDarkTheme) {
             setTheme(R.style.AppTheme_Dark)
         }
     }

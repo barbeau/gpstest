@@ -17,25 +17,43 @@
 <resources>
     <!-- Base application theme -->
     <style name="AppTheme" parent="Theme.MaterialComponents.Light.DarkActionBar">
-        <!-- Customize your theme here. -->
         <item name="colorPrimary">@color/colorPrimary</item>
         <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
         <item name="colorAccent">@color/colorAccent</item>
+        <item name="appPopupOverlay">@style/AppTheme.PopupOverlay</item>
+        <item name="appToolbarBackground">@color/colorPrimary</item>
+        <item name="skyLegendBorderColor">@color/body_text_2_light</item>
     </style>
     <style name="AppTheme.Dark" parent="Theme.MaterialComponents">
-        <!-- Customize your theme here. -->
-        <item name="colorPrimary">@color/colorPrimary</item>
-        <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
+        <item name="colorPrimary">@color/dark_primary</item>
+        <item name="colorPrimaryDark">@color/dark_status_bar</item>
+        <item name="colorOnPrimary">@android:color/black</item>
         <item name="colorAccent">@color/colorAccent</item>
-        <!-- Text buttons tint from colorPrimary. Lighten it on dialogs only so the Toolbar stays indigo. -->
+        <item name="appToolbarBackground">@color/dark_toolbar</item>
+        <item name="skyLegendBorderColor">@color/sky_legend_border_dark</item>
+        <item name="android:windowBackground">@color/dark_background</item>
+        <item name="android:colorBackground">@color/dark_background</item>
+        <item name="android:colorBackgroundFloating">@color/dark_surface</item>
+        <item name="colorSurface">@color/dark_surface</item>
+        <item name="android:statusBarColor">@color/dark_status_bar</item>
+        <item name="android:navigationBarColor">@color/dark_status_bar</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="appPopupOverlay">@style/AppTheme.PopupOverlay.Dark</item>
         <item name="alertDialogTheme">@style/AppTheme.Dark.AlertDialog</item>
         <item name="materialAlertDialogTheme">@style/AppTheme.Dark.MaterialAlertDialog</item>
+        <item name="android:alertDialogTheme">@style/AppTheme.Dark.PlatformAlertDialog</item>
     </style>
     <style name="AppTheme.Dark.AlertDialog" parent="ThemeOverlay.MaterialComponents.Dialog.Alert">
         <item name="colorPrimary">@color/colorPrimaryLight</item>
+        <item name="colorSurface">@color/dark_surface</item>
     </style>
     <style name="AppTheme.Dark.MaterialAlertDialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
         <item name="colorPrimary">@color/colorPrimaryLight</item>
+        <item name="colorSurface">@color/dark_surface</item>
+    </style>
+    <style name="AppTheme.Dark.PlatformAlertDialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/colorPrimaryLight</item>
+        <item name="android:colorPrimary">@color/colorPrimaryLight</item>
     </style>
     <style name="AppTheme.NoActionBar">
         <item name="windowActionBar">false</item>
@@ -44,10 +62,13 @@
     <style name="AppTheme.Dark.NoActionBar">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@color/dark_background</item>
     </style>
     <style name="AppTheme.AppBarOverlay" parent="ThemeOverlay.MaterialComponents.Dark.ActionBar"/>
     <style name="AppTheme.PopupOverlay" parent="ThemeOverlay.MaterialComponents.Light"/>
-    <style name="AppTheme.PopupOverlay.Dark" parent="ThemeOverlay.MaterialComponents.Light"/>
+    <style name="AppTheme.PopupOverlay.Dark" parent="ThemeOverlay.MaterialComponents.Dark"/>
 
     <style name="AppTheme.Preferences" parent="Theme.MaterialComponents.Light.DarkActionBar">
         <!-- Customize your theme here. -->
