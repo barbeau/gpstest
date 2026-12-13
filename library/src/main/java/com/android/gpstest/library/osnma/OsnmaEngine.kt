@@ -907,7 +907,8 @@ class OsnmaEngine(
     val statistics: OsnmaStatistics
         get() = stats.copy(
             subframesStarted = pageStore.started,
-            subframesCompletedCounted = stats.subframes - pageStore.firstCompleted
+            subframesCompletedCounted = stats.subframes - pageStore.firstCompleted,
+            subframesInProgress = pageStore.inProgress
         )
 
     fun status(): OsnmaStatus {
@@ -988,6 +989,11 @@ data class OsnmaStatistics(
     var subframesStarted: Long = 0,
     /** Completed subframes counted against [subframesStarted] */
     var subframesCompletedCounted: Long = 0,
+    /**
+     * Of [subframesStarted], the ones of the newest subframe that aren't complete yet: their
+     * remaining pages may still arrive (see [subframesEnded])
+     */
+    var subframesInProgress: Long = 0,
     var krootVerified: Int = 0,
     var krootFailed: Int = 0,
     var pkrVerified: Int = 0,
@@ -1003,6 +1009,15 @@ data class OsnmaStatistics(
     var dummyTagsOk: Int = 0,
     var dummyTagsFailed: Int = 0
 ) {
+    /**
+     * [subframesStarted] without the ones still in progress: the subframes whose pages can't
+     * arrive any more, so an incomplete one is really missing pages. Used by the "many pages
+     * missing" check of the Known Android issues screen, which would otherwise count the
+     * subframe of every satellite that is still being received as incomplete.
+     */
+    val subframesEnded: Long
+        get() = subframesStarted - subframesInProgress
+
     /** Share of subframes received completely, or null if there isn't enough data yet */
     val subframeCompleteness: Double?
         get() = if (subframesStarted >= MIN_SUBFRAMES_FOR_RATIO) {

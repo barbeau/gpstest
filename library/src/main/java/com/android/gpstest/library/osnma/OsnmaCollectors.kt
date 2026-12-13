@@ -65,6 +65,18 @@ internal class PageStore(private val depthSubframes: Int = 13) {
     var firstCompleted = 0L
         private set
 
+    /**
+     * Pairs counted in [started] that belong to the newest subframe received and aren't complete
+     * yet. Their remaining pages may still arrive, so they aren't missing pages (yet). Pairs of
+     * the first, partial subframe aren't in [started], so they aren't counted here either.
+     */
+    val inProgress: Long
+        get() {
+            val latest = bySubframe.keys.maxOrNull() ?: return 0
+            if (latest == first) return 0
+            return bySubframe[latest]?.values?.count { !it.complete }?.toLong() ?: 0
+        }
+
     class Stored(val pages: SubframePages, val page: Int, val newlyComplete: Boolean)
 
     /** A page of [svn] arrived around [gst] but couldn't be used (see [view]) */

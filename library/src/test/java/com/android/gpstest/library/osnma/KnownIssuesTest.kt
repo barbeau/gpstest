@@ -39,7 +39,7 @@ class KnownIssuesTest {
             subframeNumbersWrong = r.tracker.subframeNumbersWrong,
             lastPagesChecked = r.tracker.lastPagesChecked,
             subframeNumbersNext = r.tracker.subframeNumbersNext,
-            subframesStarted = stats.subframesStarted,
+            subframesStarted = stats.subframesEnded,
             subframesComplete = stats.subframesCompletedCounted
         )
     }
@@ -137,5 +137,41 @@ class KnownIssuesTest {
         assertEquals(IssueState.DETECTED, r.getValue(KnownIssue.REPEATED_PAGES).state)
         assertEquals(IssueState.DETECTED, r.getValue(KnownIssue.LAST_PAGE_NEXT_SUBFRAME).state)
         assertEquals(IssueState.NOT_SEEN, r.getValue(KnownIssue.MESSAGE_IDS_NOT_SUBFRAMES).state)
+    }
+
+    /**
+     * Subframes still being received aren't counted as missing pages: only the newest
+     * subframe's incomplete ones are in progress, and the first, partial subframe isn't counted
+     */
+    @Test
+    fun subframesInProgressAreNotMissing() {
+        val store = PageStore()
+        val osnma = ByteArray(5)
+        // Page p of a subframe is sent 2p seconds after its start
+        fun send(svn: Int, subframe: Gst, pages: IntRange) =
+            pages.forEach { store.store(svn, subframe.addSeconds(2 * it), osnma) }
+
+        val first = Gst(1420, 3600)
+        // First subframe: tracking started part way through, not counted at all
+        send(11, first, 7..14)
+        assertEquals(0L, store.started)
+        assertEquals(0L, store.inProgress)
+
+        // Second subframe: satellite 11 complete, satellite 12 still being received
+        val second = first.addSubframes(1)
+        send(11, second, 0..14)
+        send(12, second, 0..5)
+        assertEquals(2L, store.started)
+        assertEquals(1L, store.inProgress)
+
+        // Third subframe started: the second one has ended, so satellite 12's missing pages
+        // there now count; the third one is in progress
+        val third = first.addSubframes(2)
+        send(11, third, 0..0)
+        send(12, third, 0..0)
+        assertEquals(4L, store.started)
+        assertEquals(2L, store.inProgress)
+        // Ended: 2 (both of the second subframe), of which 1 complete
+        assertEquals(2L, store.started - store.inProgress)
     }
 }

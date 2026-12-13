@@ -643,7 +643,8 @@ class OsnmaRepository @Inject constructor(
                 subframeNumbersWrong = timeTracker.subframeNumbersWrong,
                 lastPagesChecked = timeTracker.lastPagesChecked,
                 subframeNumbersNext = timeTracker.subframeNumbersNext,
-                subframesStarted = stats?.subframesStarted ?: 0,
+                // Only subframes that ended: one still being received isn't missing pages
+                subframesStarted = stats?.subframesEnded ?: 0,
                 subframesComplete = stats?.subframesCompletedCounted ?: 0
             )
         )

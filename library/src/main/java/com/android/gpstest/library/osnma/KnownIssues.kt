@@ -69,7 +69,8 @@ enum class IssueState {
  * @param subframeNumbersWrong of those, IDs that weren't the subframe at all
  * @param lastPagesChecked last pages of a subframe placed by their subframe number
  * @param subframeNumbersNext of those, the ones that carried the next subframe's number
- * @param subframesStarted OSNMA subframes that started while satellites were tracked
+ * @param subframesStarted OSNMA subframes that started while satellites were tracked and have
+ *   ended (the newest subframe's incomplete ones may still be completed, so they aren't counted)
  * @param subframesComplete of those, the ones received completely
  */
 data class KnownIssueChecks(
