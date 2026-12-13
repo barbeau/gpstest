@@ -79,9 +79,10 @@ internal class PageStore(private val depthSubframes: Int = 13) {
      * arrive, so they aren't missing pages (yet): the ones of a subframe that hasn't ended at
      * least [ENDED_ALLOWANCE_SECONDS] before [now].
      *
-     * [now] is the newest page time seen from any page, also pages without OSNMA data, which are
-     * never stored here: going by the newest stored subframe instead, pairs could stay in
-     * progress forever while only such pages arrive. The allowance covers last pages that
+     * [now] is the newest page time reached by at least two satellites (OsnmaEngine.confirmedTime),
+     * from any page, also pages without OSNMA data, which are never stored here: going by the
+     * newest stored subframe instead, pairs could stay in progress forever while only such pages
+     * arrive. Two satellites, so that one misplaced page can't end subframes early. The allowance covers last pages that
      * arrive after another satellite's first page of the next subframe. Pairs of the first,
      * partial subframe aren't in [started], so they aren't counted here either.
      */

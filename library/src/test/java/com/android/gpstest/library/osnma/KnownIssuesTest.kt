@@ -183,4 +183,22 @@ class KnownIssuesTest {
         assertEquals(2L, store.inProgress(fourth.addSeconds(8)))
         assertEquals(0L, store.inProgress(fourth.addSeconds(PageStore.ENDED_ALLOWANCE_SECONDS)))
     }
+
+    /**
+     * Subframes end by the newest time two satellites have reached: one page placed too far ahead
+     * (or one satellite alone) doesn't move it
+     */
+    @Test
+    fun confirmedTimeNeedsTwoSatellites() {
+        val t = Gst(1420, 3600)
+        assertEquals(null, OsnmaEngine.confirmedTime(emptyList()))
+        assertEquals(null, OsnmaEngine.confirmedTime(listOf(t, null)))
+        assertEquals(t, OsnmaEngine.confirmedTime(listOf(t, t.addSeconds(2))))
+        // Satellite 3's page was placed 5 subframes ahead: the time stays where the others are
+        val misplaced = t.addSubframes(5)
+        assertEquals(
+            t.addSeconds(2),
+            OsnmaEngine.confirmedTime(listOf(t, t.addSeconds(2), misplaced))
+        )
+    }
 }

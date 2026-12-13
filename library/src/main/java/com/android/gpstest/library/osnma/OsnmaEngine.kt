@@ -136,6 +136,8 @@ class OsnmaEngine(
 
     private class SatTracking {
         var lastPageGst: Gst? = null
+        /** Time of the satellite's latest page placed with certainty (see [confirmedTime]) */
+        var lastCertainGst: Gst? = null
         var transmitsOsnma = false
         var lastOsnmaGst: Gst? = null
         var ced: AuthRecord? = null
@@ -234,6 +236,7 @@ class OsnmaEngine(
         if (latestGst.let { it == null || gst > it }) latestGst = gst
         val sat = satellites.getOrPut(svn) { SatTracking() }
         sat.lastPageGst = gst
+        if (timeCertain) sat.lastCertainGst = gst
 
         // OSNMA isn't provided in Dummy Messages (word type 63); their OSNMA field may not be
         // zero but is invalid (OSNMA SIS ICD section 2)
@@ -908,7 +911,9 @@ class OsnmaEngine(
         get() = stats.copy(
             subframesStarted = pageStore.started,
             subframesCompletedCounted = stats.subframes - pageStore.firstCompleted,
-            subframesInProgress = pageStore.inProgress(latestGst)
+            subframesInProgress = pageStore.inProgress(
+                confirmedTime(satellites.values.map { it.lastCertainGst })
+            )
         )
 
     fun status(): OsnmaStatus {
@@ -961,6 +966,18 @@ class OsnmaEngine(
         this != null && now != null && now.totalSeconds - totalSeconds <= seconds
 
     companion object {
+        /**
+         * The newest page time that at least two satellites have reached, from their latest
+         * pages placed with certainty ([latestCertain], one entry per satellite; null if there
+         * are fewer than two). It decides when a subframe counts as ended for the "many pages
+         * missing" check (PageStore.inProgress). Not simply the newest page time: one page placed
+         * too far ahead (e.g. with a wrong subframe number) would end the subframes still being
+         * received, and their missing pages would be counted. A satellite's later pages replace
+         * its misplaced one, so the error doesn't last either.
+         */
+        internal fun confirmedTime(latestCertain: Collection<Gst?>): Gst? =
+            latestCertain.filterNotNull().sortedDescending().getOrNull(1)
+
         const val MAX_EVENTS = 50
         private const val DUMMY_WORD_TYPE = 63
         private const val MAX_KEY_ATTEMPTS = 3
@@ -991,8 +1008,8 @@ data class OsnmaStatistics(
     var subframesCompletedCounted: Long = 0,
     /**
      * Of [subframesStarted], the ones that aren't complete yet and whose remaining pages may still
-     * arrive, as the subframe ended less than 10 s before the newest page (see [subframesEnded]
-     * and PageStore.inProgress)
+     * arrive, as the subframe ended less than 10 s before the newest page time reached by two
+     * satellites (see [subframesEnded], PageStore.inProgress and OsnmaEngine.confirmedTime)
      */
     var subframesInProgress: Long = 0,
     var krootVerified: Int = 0,
