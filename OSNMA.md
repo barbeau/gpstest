@@ -423,7 +423,7 @@ result is for this phone and this Android build, not from a list of devices:
 | Issue | Detected when | Ruled out after |
 | --- | --- | --- |
 | [580675649](https://issuetracker.google.com/issues/580675649) Pages shifted by 4 bits | the layout detection finds the shifted layout | the documented layout is detected |
-| [580885286](https://issuetracker.google.com/issues/580885286) Many pages missing | fewer than half of at least 10 subframes are complete ("likely": poor reception looks the same) | at least half are complete |
+| [580885286](https://issuetracker.google.com/issues/580885286) Many pages missing | fewer than half of at least 10 subframes are complete ("likely": poor reception looks the same). Only subframes that have ended count: the one still being received isn't missing pages yet | at least half are complete |
 | [583449761](https://issuetracker.google.com/issues/583449761) Pages delivered twice | 3 or more repeats were dropped | 300 pages without repeats |
 | [583431466](https://issuetracker.google.com/issues/583431466) Last page with the next subframe's number | 3 or more last pages of a subframe, placed by their number, carried the next one | 10 last pages without |
 | [583449762](https://issuetracker.google.com/issues/583449762) Message IDs aren't subframe numbers | more than 1 in 10 of at least 10 IDs don't match the page's time | 10 IDs that match |
@@ -434,6 +434,11 @@ update it shows "Seen before update" until it's seen or ruled out on the new bui
 screen also tells whether an update fixed it. The screen lists the phone and its Android build,
 so a screenshot can go straight into an issue report. With Galileo OSNMA turned off in
 Settings, nothing new is checked.
+
+GNSS keeps running while the screen is open (the main screen normally stops it when it goes to
+the background, unless "run in background" is on), so the checks continue and the results
+update live. Leaving the app from the screen stops GNSS as leaving the main screen does, and
+coming back starts it again, but only if it was on before.
 
 The unit tests (`KnownIssuesTest`) replay the logs recorded on the Pixel 8 Pro, 10 Pro XL and 11
 Pro (in `library/src/test/resources/osnma`), and each shows the issues it was reported for.

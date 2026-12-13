@@ -684,7 +684,7 @@
     <!-- Since when the results for this build are collected (the day it was first seen), e.g. "5 Nov 2026" -->
     <string name="known_issues_checked_since">Results since</string>
     <string name="known_issues_section_galileo">Galileo navigation messages</string>
-    <string name="known_issues_footer">\"Not checked yet\" until the phone has delivered enough Galileo pages. Results are kept for each Android build: after a system update, issues found before show as \"Seen before update\" until they show up again, so you can see whether an update fixed them.</string>
+    <string name="known_issues_footer">\"Not checked yet\" until the phone has delivered enough Galileo pages. GNSS keeps running while this screen is open, so the checks continue and the results update here. Results are kept for each Android build: after a system update, issues found before show as \"Seen before update\" until they show up again, so you can see whether an update fixed them.</string>
     <!-- Link to the issue in Google's issue tracker, e.g. "Google issue 580675649" -->
     <string name="known_issues_no_browser">No app found to open the link</string>
     <string name="known_issues_google_issue">Google issue %1$d ↗</string>
