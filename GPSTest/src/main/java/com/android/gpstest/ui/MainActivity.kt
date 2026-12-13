@@ -456,13 +456,17 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
     }
 
     override fun onKnownIssuesLeftApp() {
-        // Same as leaving the app from this screen (see onPause)
-        if (stopGnssUnlessRunInBackground()) {
+        // Same as leaving the app from this screen (see onPause). Only remembered for a restart
+        // if GNSS was actually on: if the user had turned it off with the toolbar switch, coming
+        // back must not turn it on
+        if (isTrackingStarted(prefs) && stopGnssUnlessRunInBackground()) {
             gnssStoppedFromKnownIssues = true
         }
     }
 
     override fun onKnownIssuesReturned() {
+        // Called on every start of the screen, also its first one: only acts if GNSS was stopped
+        // in onKnownIssuesLeftApp()
         if (gnssStoppedFromKnownIssues) {
             gnssStoppedFromKnownIssues = false
             gpsStart()

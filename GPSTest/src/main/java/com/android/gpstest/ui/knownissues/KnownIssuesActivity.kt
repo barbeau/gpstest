@@ -102,10 +102,11 @@ class KnownIssuesActivity : AppCompatActivity() {
         }
     }
 
-    override fun onRestart() {
-        super.onRestart()
-        // Back in the app after onStop() above (onRestart isn't called after a rotation, which
-        // creates a new instance instead)
+    override fun onStart() {
+        super.onStart()
+        // Back in the app after onStop() above. onStart, not onRestart: if the phone was rotated
+        // while the app was in the background, Android creates a new instance of this screen,
+        // which gets no onRestart. MainActivity only acts if it stopped GNSS before
         gnssHost?.get()?.onKnownIssuesReturned()
     }
 
