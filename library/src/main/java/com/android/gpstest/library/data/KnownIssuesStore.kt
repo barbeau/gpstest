@@ -36,14 +36,24 @@ object KnownIssuesStore {
     /** The current Android build, which the results belong to */
     val currentBuild: String get() = Build.FINGERPRINT ?: ""
 
-    /** The stored history, moved to the current build if the phone was updated since */
-    fun load(prefs: SharedPreferences): KnownIssuesHistory = KnownIssuesHistory(
-        build = prefs.getString(KEY_BUILD, "") ?: "",
-        buildSinceMillis = prefs.getLong(KEY_BUILD_SINCE, 0),
-        detected = issues(prefs, KEY_DETECTED),
-        notSeen = issues(prefs, KEY_NOT_SEEN),
-        detectedBefore = issues(prefs, KEY_DETECTED_BEFORE)
-    ).forBuild(currentBuild, System.currentTimeMillis())
+    /**
+     * The stored history, moved to the current build if the phone was updated since (or on the
+     * first start). A move is saved right away: otherwise it would only be saved once a result
+     * changes, and until then every app start would move it again with a new "Results since"
+     * time.
+     */
+    fun load(prefs: SharedPreferences): KnownIssuesHistory {
+        val stored = KnownIssuesHistory(
+            build = prefs.getString(KEY_BUILD, "") ?: "",
+            buildSinceMillis = prefs.getLong(KEY_BUILD_SINCE, 0),
+            detected = issues(prefs, KEY_DETECTED),
+            notSeen = issues(prefs, KEY_NOT_SEEN),
+            detectedBefore = issues(prefs, KEY_DETECTED_BEFORE)
+        )
+        val current = stored.forBuild(currentBuild, System.currentTimeMillis())
+        if (current != stored) save(prefs, current)
+        return current
+    }
 
     fun save(prefs: SharedPreferences, history: KnownIssuesHistory) {
         prefs.edit()
