@@ -15,12 +15,14 @@
  */
 package com.android.gpstest.ui.knownissues
 
+import android.content.Context
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.android.gpstest.Application
 import com.android.gpstest.Application.Companion.prefs
 import com.android.gpstest.R
 import com.android.gpstest.library.data.OsnmaRepository
@@ -48,6 +50,11 @@ class KnownIssuesActivity : AppCompatActivity() {
 
     @Inject
     lateinit var osnmaRepository: OsnmaRepository
+
+    override fun attachBaseContext(base: Context) {
+        // Use the app language chosen in Settings, as the other screens do
+        super.attachBaseContext(Application.localeManager.setLocale(base))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val dark = darkTheme(this, prefs)

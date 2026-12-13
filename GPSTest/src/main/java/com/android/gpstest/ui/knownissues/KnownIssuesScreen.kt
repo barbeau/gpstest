@@ -15,9 +15,12 @@
  */
 package com.android.gpstest.ui.knownissues
 
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -189,9 +192,7 @@ private fun IssueCard(issue: KnownIssue, session: IssueResult?, state: OsnmaUiSt
                 color = MaterialTheme.colors.primary,
                 modifier = Modifier
                     .padding(top = 6.dp)
-                    .clickable {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(issue.url)))
-                    }
+                    .clickable { openIssue(context, issue.url) }
             )
         }
     }
@@ -282,4 +283,16 @@ private fun descriptionOf(issue: KnownIssue): Int = when (issue) {
     KnownIssue.REPEATED_PAGES -> R.string.known_issue_repeated_description
     KnownIssue.LAST_PAGE_NEXT_SUBFRAME -> R.string.known_issue_last_page_description
     KnownIssue.MESSAGE_IDS_NOT_SUBFRAMES -> R.string.known_issue_ids_description
+}
+
+/**
+ * Opens a Google issue in the browser. Some phones have no app for web links (e.g. without a
+ * browser, or with it disabled by a work profile): then a short message instead of a crash.
+ */
+private fun openIssue(context: Context, url: String) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    } catch (e: ActivityNotFoundException) {
+        Toast.makeText(context, R.string.known_issues_no_browser, Toast.LENGTH_LONG).show()
+    }
 }
