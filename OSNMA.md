@@ -423,7 +423,7 @@ result is for this phone and this Android build, not from a list of devices:
 | Issue | Detected when | Ruled out after |
 | --- | --- | --- |
 | [580675649](https://issuetracker.google.com/issues/580675649) Pages shifted by 4 bits | the layout detection finds the shifted layout | the documented layout is detected |
-| [580885286](https://issuetracker.google.com/issues/580885286) Many pages missing | fewer than half of at least 10 subframes are complete ("likely": poor reception looks the same). Only subframes that have ended count: the one still being received isn't missing pages yet | at least half are complete |
+| [580885286](https://issuetracker.google.com/issues/580885286) Many pages missing | fewer than half of at least 10 subframes are complete ("likely": poor reception looks the same). Only subframes that have ended count: a subframe ends 10 s after its last page is due (by the newest page time from any satellite), so last pages that arrive a little late still count | at least half are complete |
 | [583449761](https://issuetracker.google.com/issues/583449761) Pages delivered twice | 3 or more repeats were dropped | 300 pages without repeats |
 | [583431466](https://issuetracker.google.com/issues/583431466) Last page with the next subframe's number | 3 or more last pages of a subframe, placed by their number, carried the next one | 10 last pages without |
 | [583449762](https://issuetracker.google.com/issues/583449762) Message IDs aren't subframe numbers | more than 1 in 10 of at least 10 IDs don't match the page's time | 10 IDs that match |
