@@ -171,7 +171,7 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
 
     /** Called when the activity is first created.  */
     public override fun onCreate(savedInstanceState: Bundle?) {
-        reopenKnownIssues = intent.getBooleanExtra(EXTRA_OPEN_KNOWN_ISSUES, false)
+        reopenKnownIssues = takeOpenKnownIssues(intent)
         // Set theme
         if (darkTheme(app, prefs)) {
             setTheme(R.style.AppTheme_Dark_NoActionBar)
@@ -238,7 +238,7 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_OPEN_KNOWN_ISSUES, false)) reopenKnownIssues = true
+        if (takeOpenKnownIssues(intent)) reopenKnownIssues = true
         // If another app is passing in a ground truth location, recreate the activity to initialize an existing instance
         if (IOUtils.isShowRadarIntent(app, intent) || IOUtils.isGeoIntent(app, intent)) {
             recreateApp(intent)
@@ -465,6 +465,17 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
         if (runInBackground(app, prefs)) return false
         service?.unsubscribeToLocationUpdates()
         return true
+    }
+
+    /**
+     * Whether [intent] asks to open the Known issues screen (EXTRA_OPEN_KNOWN_ISSUES). The extra
+     * is removed, so it's acted on only once: Android keeps the activity's intent when it
+     * recreates it (e.g. on rotation), which would otherwise open the screen again.
+     */
+    private fun takeOpenKnownIssues(intent: Intent): Boolean {
+        val open = intent.getBooleanExtra(EXTRA_OPEN_KNOWN_ISSUES, false)
+        intent.removeExtra(EXTRA_OPEN_KNOWN_ISSUES)
+        return open
     }
 
     /** Opens the Known issues screen, keeping GNSS running while it's open (see onPause) */
