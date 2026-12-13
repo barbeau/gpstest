@@ -16,6 +16,7 @@
 package com.android.gpstest.ui.knownissues
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
@@ -25,6 +26,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.android.gpstest.Application
 import com.android.gpstest.Application.Companion.prefs
 import com.android.gpstest.R
+import com.android.gpstest.ui.MainActivity
 import com.android.gpstest.library.data.OsnmaRepository
 import com.android.gpstest.library.util.LibUIUtils
 import com.android.gpstest.library.util.PreferenceUtil.darkTheme
@@ -60,6 +62,7 @@ class KnownIssuesActivity : AppCompatActivity() {
         val dark = darkTheme(this, prefs)
         if (dark) setTheme(R.style.AppTheme_Dark_NoActionBar)
         super.onCreate(savedInstanceState)
+
         LibUIUtils.resetActivityTitle(this)
         setContentView(R.layout.activity_known_issues)
 
@@ -104,6 +107,20 @@ class KnownIssuesActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        // No MainActivity to run GNSS for this screen. MainActivity runs in its own task
+        // (launchMode singleInstance), so this screen can come back without it: after Android
+        // ended the app in the background and restores only this screen, or when switching
+        // back to it in the recent apps after MainActivity was in front (which ends this
+        // screen's hold on GNSS). Hand over to MainActivity: it starts GNSS as on every start
+        // (or not, if the user had turned it off) and opens this screen again on top
+        if (gnssHost?.get() == null) {
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .putExtra(MainActivity.EXTRA_OPEN_KNOWN_ISSUES, true)
+            )
+            finish()
+            return
+        }
         // Back in the app after onStop() above. onStart, not onRestart: if the phone was rotated
         // while the app was in the background, Android creates a new instance of this screen,
         // which gets no onRestart. MainActivity only acts if it stopped GNSS before

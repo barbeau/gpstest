@@ -133,6 +133,10 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
     // True if GNSS was stopped because the user left the app from the Known issues screen, so it
     // is started again when they come back to that screen
     private var gnssStoppedFromKnownIssues = false
+
+    // True if the Known issues screen asked to be reopened (it came back without this activity,
+    // see KnownIssuesActivity.onStart); done at the end of the next onResume()
+    private var reopenKnownIssues = false
     private var progressBar: ProgressBar? = null
     private var isServiceBound = false
     private var service: ForegroundOnlyLocationService? = null
@@ -167,6 +171,7 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
 
     /** Called when the activity is first created.  */
     public override fun onCreate(savedInstanceState: Bundle?) {
+        reopenKnownIssues = intent.getBooleanExtra(EXTRA_OPEN_KNOWN_ISSUES, false)
         // Set theme
         if (darkTheme(app, prefs)) {
             setTheme(R.style.AppTheme_Dark_NoActionBar)
@@ -233,6 +238,7 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_KNOWN_ISSUES, false)) reopenKnownIssues = true
         // If another app is passing in a ground truth location, recreate the activity to initialize an existing instance
         if (IOUtils.isShowRadarIntent(app, intent) || IOUtils.isGeoIntent(app, intent)) {
             recreateApp(intent)
@@ -282,6 +288,12 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
         }
         maybeRecreateApp()
         benchmarkController!!.onResume()
+        // After GNSS was started above as on every resume (or not, if the user had turned it
+        // off), so the flags reset at the top of this function don't undo the opening
+        if (reopenKnownIssues && !userDeniedPermission) {
+            reopenKnownIssues = false
+            openKnownIssues()
+        }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -455,6 +467,13 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
         return true
     }
 
+    /** Opens the Known issues screen, keeping GNSS running while it's open (see onPause) */
+    private fun openKnownIssues() {
+        knownIssuesOpen = true
+        KnownIssuesActivity.gnssHost = WeakReference(this)
+        startActivity(Intent(this, KnownIssuesActivity::class.java))
+    }
+
     override fun onKnownIssuesLeftApp() {
         // Same as leaving the app from this screen (see onPause). Only remembered for a restart
         // if GNSS was actually on: if the user had turned it off with the toolbar switch, coming
@@ -529,12 +548,7 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
                     Preferences::class.java
                 )
             )
-            NavigationDrawerFragment.NAVDRAWER_ITEM_KNOWN_ISSUES -> {
-                // Keep GNSS running while the screen is open (see onPause)
-                knownIssuesOpen = true
-                KnownIssuesActivity.gnssHost = WeakReference(this)
-                startActivity(Intent(this, KnownIssuesActivity::class.java))
-            }
+            NavigationDrawerFragment.NAVDRAWER_ITEM_KNOWN_ISSUES -> openKnownIssues()
             NavigationDrawerFragment.NAVDRAWER_ITEM_HELP -> showDialog(LibUIUtils.HELP_DIALOG)
             NavigationDrawerFragment.NAVDRAWER_ITEM_OPEN_SOURCE -> {
                 val i = Intent(Intent.ACTION_VIEW)
@@ -996,6 +1010,9 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
 
     companion object {
         private const val TAG = "GpsTestActivity"
+
+        /** Intent extra: open the Known issues screen once this activity has resumed */
+        const val EXTRA_OPEN_KNOWN_ISSUES = "com.android.gpstest.OPEN_KNOWN_ISSUES"
         private const val SECONDS_TO_MILLISECONDS = 1000
     }
 }
