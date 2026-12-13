@@ -18,7 +18,6 @@ package com.android.gpstest.ui.knownissues
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.annotation.StringRes
@@ -52,6 +51,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import com.android.gpstest.R
 import com.android.gpstest.library.data.OsnmaUiState
 import com.android.gpstest.library.osnma.IssueResult
@@ -291,7 +291,7 @@ private fun descriptionOf(issue: KnownIssue): Int = when (issue) {
  */
 private fun openIssue(context: Context, url: String) {
     try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
     } catch (e: ActivityNotFoundException) {
         Toast.makeText(context, R.string.known_issues_no_browser, Toast.LENGTH_LONG).show()
     }
