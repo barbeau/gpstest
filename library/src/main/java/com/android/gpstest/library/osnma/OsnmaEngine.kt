@@ -908,7 +908,7 @@ class OsnmaEngine(
         get() = stats.copy(
             subframesStarted = pageStore.started,
             subframesCompletedCounted = stats.subframes - pageStore.firstCompleted,
-            subframesInProgress = pageStore.inProgress
+            subframesInProgress = pageStore.inProgress(latestGst)
         )
 
     fun status(): OsnmaStatus {
@@ -990,8 +990,9 @@ data class OsnmaStatistics(
     /** Completed subframes counted against [subframesStarted] */
     var subframesCompletedCounted: Long = 0,
     /**
-     * Of [subframesStarted], the ones of the newest subframe that aren't complete yet: their
-     * remaining pages may still arrive (see [subframesEnded])
+     * Of [subframesStarted], the ones that aren't complete yet and whose remaining pages may still
+     * arrive, as the subframe ended less than 10 s before the newest page (see [subframesEnded]
+     * and PageStore.inProgress)
      */
     var subframesInProgress: Long = 0,
     var krootVerified: Int = 0,

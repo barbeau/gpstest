@@ -140,8 +140,9 @@ class KnownIssuesTest {
     }
 
     /**
-     * Subframes still being received aren't counted as missing pages: only the newest
-     * subframe's incomplete ones are in progress, and the first, partial subframe isn't counted
+     * Subframes still being received aren't counted as missing pages: an incomplete subframe only
+     * counts once the newest page time is [PageStore.ENDED_ALLOWANCE_SECONDS] past its end, so
+     * late last pages still count. The first, partial subframe isn't counted.
      */
     @Test
     fun subframesInProgressAreNotMissing() {
@@ -155,23 +156,31 @@ class KnownIssuesTest {
         // First subframe: tracking started part way through, not counted at all
         send(11, first, 7..14)
         assertEquals(0L, store.started)
-        assertEquals(0L, store.inProgress)
+        assertEquals(0L, store.inProgress(first.addSeconds(28)))
 
         // Second subframe: satellite 11 complete, satellite 12 still being received
         val second = first.addSubframes(1)
         send(11, second, 0..14)
-        send(12, second, 0..5)
+        send(12, second, 0..13)
         assertEquals(2L, store.started)
-        assertEquals(1L, store.inProgress)
+        assertEquals(1L, store.inProgress(second.addSeconds(28)))
 
-        // Third subframe started: the second one has ended, so satellite 12's missing pages
-        // there now count; the third one is in progress
+        // Satellite 11's first page of the third subframe arrives before satellite 12's last
+        // page of the second one: that one may still come, so it's still in progress
         val third = first.addSubframes(2)
         send(11, third, 0..0)
-        send(12, third, 0..0)
+        assertEquals(3L, store.started)
+        assertEquals(2L, store.inProgress(third))
+        // ... and it does: the second subframe is complete for both
+        send(12, second, 14..14)
+        assertEquals(1L, store.inProgress(third))
+
+        // Satellite 12 misses page 14 of the third subframe. Later pages without OSNMA data
+        // aren't stored, but their time ends the third subframe once it's 10 s past its end
+        send(12, third, 0..13)
         assertEquals(4L, store.started)
-        assertEquals(2L, store.inProgress)
-        // Ended: 2 (both of the second subframe), of which 1 complete
-        assertEquals(2L, store.started - store.inProgress)
+        val fourth = first.addSubframes(3)
+        assertEquals(2L, store.inProgress(fourth.addSeconds(8)))
+        assertEquals(0L, store.inProgress(fourth.addSeconds(PageStore.ENDED_ALLOWANCE_SECONDS)))
     }
 }
