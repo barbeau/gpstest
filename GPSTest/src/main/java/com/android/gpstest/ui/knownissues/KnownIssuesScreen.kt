@@ -94,7 +94,7 @@ fun KnownIssuesScreen(osnmaState: StateFlow<OsnmaUiState>) {
                 text = stringResource(R.string.known_issues_section_galileo).uppercase(),
                 fontSize = 12.sp,
                 letterSpacing = 1.sp,
-                color = MaterialTheme.colors.primary,
+                color = accentText,
                 modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 2.dp)
             )
         }
@@ -189,7 +189,7 @@ private fun IssueCard(issue: KnownIssue, session: IssueResult?, state: OsnmaUiSt
             Text(
                 text = stringResource(R.string.known_issues_google_issue, issue.googleIssue),
                 fontSize = 13.sp,
-                color = MaterialTheme.colors.primary,
+                color = accentText,
                 modifier = Modifier
                     .padding(top = 6.dp)
                     .clickable { openIssue(context, issue.url) }
@@ -197,6 +197,14 @@ private fun IssueCard(issue: KnownIssue, session: IssueResult?, state: OsnmaUiSt
         }
     }
 }
+
+/**
+ * The section title and the links to the Google issues. The app's primary color (a dark indigo) is
+ * the same in the dark theme, where it's hard to read on the dark background, so a light indigo
+ * there instead.
+ */
+private val accentText: Color
+    @Composable get() = if (MaterialTheme.colors.isLight) MaterialTheme.colors.primary else Color(0xFF9FA8DA)
 
 /** The state as a small label with white text */
 @Composable
