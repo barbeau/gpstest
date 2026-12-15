@@ -28,7 +28,7 @@ rows, with the symbols of the legend (✓, +, !, ✗, –) instead of colors, an
    | SBAS messages | – | `TYPE_SBS` messages arrive |
    | Carrier phase (ADR) | `hasAccumulatedDeltaRange()` | a measurement has a valid accumulated delta range |
    | AGC | – | automatic gain control levels arrive |
-   | Antenna info | `hasAntennaInfo()` | antenna info arrived (number of antennas, frequencies) |
+   | Antenna info | `hasAntennaInfo()` | antenna info arrived (its bands; Android gives one entry per band, so no antenna count) |
    | NMEA | – | NMEA sentences arrive |
 
    "–" means Android has no flag for it. Seen: ✓ in green. Seen although Android declares it as
