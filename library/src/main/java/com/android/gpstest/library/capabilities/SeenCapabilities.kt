@@ -209,7 +209,9 @@ object SeenCapabilitiesTracker {
                 agc = old.agc ||
                         (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                                 event.gnssAutomaticGainControls.isNotEmpty()) ||
-                        @Suppress("DEPRECATION") measurements.any { it.hasAutomaticGainControlLevelDb() }
+                        // Per measurement only from Android 8 (API 26) on
+                        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                                @Suppress("DEPRECATION") measurements.any { it.hasAutomaticGainControlLevelDb() })
                 // Satellite PVT and correlation vectors in a measurement are system APIs apps
                 // can't read, so those two are only on the screen as declared
             )
