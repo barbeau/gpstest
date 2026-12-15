@@ -21,6 +21,7 @@ import android.content.DialogInterface
 import android.content.Intent
 import android.location.Location
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.text.TextUtils
 import android.widget.CheckBox
@@ -207,7 +208,11 @@ internal object UIUtils {
     ): Dialog {
         val builder = AlertDialog.Builder(activity)
         builder.setTitle(R.string.title_help)
-        val options = R.array.main_help_options
+        // GNSS capabilities (the last item) needs Android 14 (API 34); left out before. The other
+        // items keep their index
+        val options = activity.resources.getTextArray(R.array.main_help_options).let {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) it else it.copyOfRange(0, 3)
+        }
         builder.setItems(
             options
         ) { dialog: DialogInterface?, which: Int ->

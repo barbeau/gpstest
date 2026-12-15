@@ -17,6 +17,7 @@ package com.android.gpstest.ui.knownissues
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
@@ -69,7 +70,10 @@ class KnownIssuesActivity : AppCompatActivity() {
         setContentView(R.layout.activity_known_issues)
         // This activity also shows the GNSS capabilities (EXTRA_SCREEN), so that screen keeps
         // GNSS running and comes back after the app was ended in the same way
-        capabilities = intent.getStringExtra(EXTRA_SCREEN) == SCREEN_CAPABILITIES
+        // The capabilities screen needs Android 14 (API 34, GnssCapabilities.getGnssSignalTypes());
+        // the Help list only offers it from there on
+        capabilities = intent.getStringExtra(EXTRA_SCREEN) == SCREEN_CAPABILITIES &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
         if (capabilities) title = getString(R.string.navdrawer_item_capabilities)
 
         val toolbar: Toolbar = findViewById(R.id.toolbar)
@@ -79,7 +83,7 @@ class KnownIssuesActivity : AppCompatActivity() {
         val content: ComposeView = findViewById(R.id.known_issues_content)
         content.setContent {
             AppTheme(darkTheme = dark) {
-                if (capabilities) {
+                if (capabilities && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     CapabilitiesScreen(onOpenKnownIssues = {
                         // Same activity, other screen; this one closes, so back leads to the
                         // main screen as before
@@ -156,7 +160,9 @@ class KnownIssuesActivity : AppCompatActivity() {
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == R.id.capabilities_share) {
+        if (item.itemId == R.id.capabilities_share &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+        ) {
             // The whole screen as plain text, to share or copy (Android's share sheet has Copy)
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"

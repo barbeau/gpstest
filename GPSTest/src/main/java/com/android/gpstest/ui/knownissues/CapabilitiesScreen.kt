@@ -20,6 +20,7 @@ import android.location.GnssCapabilities
 import android.location.GnssNavigationMessage
 import android.location.LocationManager
 import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -94,6 +95,7 @@ private enum class Declared { YES, NO, NONE }
  * often wrong. Then the capabilities apps can't check, one row each. Shown by
  * KnownIssuesActivity, so GNSS keeps running while it's open and "seen" keeps filling in.
  */
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 @Composable
 fun CapabilitiesScreen(onOpenKnownIssues: () -> Unit) {
     val context = LocalContext.current
@@ -191,6 +193,7 @@ private fun CardColumn(content: @Composable () -> Unit) {
 }
 
 /** Phone, Android build, GNSS hardware, and since when "seen" is collected on this build */
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 @Composable
 private fun DeviceCard(locationManager: LocationManager, seen: SeenCapabilities) {
     CardColumn {
@@ -320,6 +323,7 @@ private fun CapabilityRow(@StringRes label: Int, declared: Declared, seen: Boole
 private fun declared(flag: Boolean) = if (flag) Declared.YES else Declared.NO
 
 /** Declared vs. seen, for the capabilities an app can check */
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 @Composable
 private fun CompareCard(caps: GnssCapabilities, seen: SeenCapabilities) {
     val items = compareItems(LocalContext.current, caps, seen)
@@ -344,6 +348,7 @@ private data class CompareItem(
 )
 
 /** The rows of "declared vs. seen", for the screen and for sharing as text alike */
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 private fun compareItems(context: Context, caps: GnssCapabilities, seen: SeenCapabilities): List<CompareItem> {
     val navNames = seen.navTypes
         .filter { it != GnssNavigationMessage.TYPE_SBS }
@@ -418,6 +423,7 @@ private fun systemName(type: GnssType): Int = when (type) {
  * The signals (system and band) the chip declares (GnssCapabilities.getGnssSignalTypes()) next to
  * those it tracked. Declared bands not seen yet are marked in amber.
  */
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 @Composable
 private fun SignalsCard(caps: GnssCapabilities, seen: SeenCapabilities) {
     val declared: Map<GnssType, Set<String>> = remember(caps) { declaredBands(caps) }
@@ -472,6 +478,7 @@ private fun SignalsCard(caps: GnssCapabilities, seen: SeenCapabilities) {
 }
 
 /** The bands Android declares, by system (GnssCapabilities.getGnssSignalTypes()) */
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 private fun declaredBands(caps: GnssCapabilities): Map<GnssType, Set<String>> =
     caps.gnssSignalTypes
         .mapNotNull { SeenCapabilities.declaredSignal(it.constellationType, it.carrierFrequencyHz) }
@@ -491,6 +498,7 @@ private fun trackedBands(seen: SeenCapabilities): Map<GnssType, Set<String>> =
  * doesn't declare navigation messages per type, so there's no "declared" column. Bands without an
  * Android message type (e.g. Galileo E6) aren't listed.
  */
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 @Composable
 private fun NavByBandCard(caps: GnssCapabilities, seen: SeenCapabilities) {
     val declared = remember(caps) { declaredBands(caps) }
@@ -587,6 +595,7 @@ private fun LegendRow(symbol: String, color: Color, @StringRes text: Int) {
 }
 
 /** The capabilities apps can't check: one row each, with what Android declares */
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 @Composable
 private fun DeclaredOnlyCard(caps: GnssCapabilities) {
     val allRows = declaredOnlyItems(caps)
@@ -611,6 +620,7 @@ private fun DeclaredOnlyCard(caps: GnssCapabilities) {
  * The capabilities apps can't check, with what Android declares, for the screen and for "copy as
  * text" alike
  */
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 private fun declaredOnlyItems(caps: GnssCapabilities): List<Pair<Int, Boolean>> {
     val rows = listOf(
         // In the measurements, but only readable through system APIs, so apps can't check them
@@ -638,10 +648,21 @@ private fun declaredOnlyItems(caps: GnssCapabilities): List<Pair<Int, Boolean>> 
     )
     // Only declared from Android 17 (API 37) on: left out before
     return if (Build.VERSION.SDK_INT >= 37) {
-        rows + (R.string.capabilities_restart_power to caps.hasGnssEngineRestartAfterPowerModeChange())
+        val restart = restartAfterPowerModeChange(caps)
+        if (restart != null) rows + (R.string.capabilities_restart_power to restart) else rows
     } else {
         rows
     }
+}
+
+/**
+ * GnssCapabilities.hasGnssEngineRestartAfterPowerModeChange() (API 37), called by reflection
+ * because GPSTest compiles against API 36. Null if the method can't be found or called.
+ */
+private fun restartAfterPowerModeChange(caps: GnssCapabilities): Boolean? = try {
+    caps.javaClass.getMethod("hasGnssEngineRestartAfterPowerModeChange").invoke(caps) as? Boolean
+} catch (e: ReflectiveOperationException) {
+    null
 }
 
 /** A row of the declared-only table: two columns, the label taking the room of "seen" too */
@@ -683,6 +704,7 @@ private fun signalParts(
  * The screen as text for the toolbar's share button (KnownIssuesActivity): reads the capabilities
  * and what was seen itself, so it works without the composable
  */
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 fun capabilitiesShareText(context: Context): String {
     SeenCapabilitiesTracker.init(prefs)
     val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -696,6 +718,7 @@ fun capabilitiesShareText(context: Context): String {
  * post instead of several screenshots. The same rows as on the screen, with the symbols of the
  * legend (which ends the text) instead of colors.
  */
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 private fun capabilitiesText(
     context: Context,
     locationManager: LocationManager,

@@ -206,7 +206,9 @@ object SeenCapabilitiesTracker {
                 },
                 // Since Android 13 in the event (GnssAutomaticGainControl); before, per
                 // measurement, which some drivers still fill
-                agc = old.agc || event.gnssAutomaticGainControls.isNotEmpty() ||
+                agc = old.agc ||
+                        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                event.gnssAutomaticGainControls.isNotEmpty()) ||
                         @Suppress("DEPRECATION") measurements.any { it.hasAutomaticGainControlLevelDb() }
                 // Satellite PVT and correlation vectors in a measurement are system APIs apps
                 // can't read, so those two are only on the screen as declared
