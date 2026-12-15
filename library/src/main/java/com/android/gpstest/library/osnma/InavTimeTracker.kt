@@ -89,10 +89,11 @@ class InavTimeTracker(
     val subframeNumbersWrong: Int get() = subframeNumberDisagree
 
     /**
-     * For the "Known Android issues" screen: last pages of a subframe placed with certainty by
-     * their subframe number, and how many of them carried the number of the next subframe
-     * (https://issuetracker.google.com/issues/583431466). Pages with an exact time never are the
-     * last page of a subframe, so this is counted where the pages are placed.
+     * For the "Known Android issues" screen: last pages of a subframe (slot 14) whose time is
+     * known, and how many of them carried the number of the next subframe
+     * (https://issuetracker.google.com/issues/583431466). Counted for pages with their own time
+     * (word types 0 and 5 can be in slot 14, see [checkLastPage]) and for pages placed with
+     * certainty by their subframe number (in estimate()).
      */
     var lastPagesChecked = 0
         private set
@@ -140,6 +141,7 @@ class InavTimeTracker(
         if (exact != null) {
             if (page.wordType != 6) weekNumber = exact.wn
             checkSubframeNumber(exact, subframeNumber)
+            checkLastPage(exact, subframeNumber)
             // Only to count corrections: not evidence for the Known issues screen
             val estimate = estimate(svn, page, arrivalMillis, subframeNumber, countLastPage = false)
             if (estimate != null && estimate != exact) corrections++
@@ -186,6 +188,23 @@ class InavTimeTracker(
         }
     }
 
+    /**
+     * A page with its own time in the last slot of a subframe (word types 0 and 5 can be there):
+     * did it carry its own subframe's number or the next one's? IDs that are neither (e.g. on
+     * phones whose IDs aren't subframe numbers at all) aren't counted, so they can't look like
+     * the next-subframe issue.
+     */
+    private fun checkLastPage(exact: Gst, subframeNumber: Int) {
+        if (subframeNumber !in 1..SUBFRAMES_PER_FRAME) return
+        if ((exact.totalSeconds % SUBFRAME_SECONDS) / 2 != (PAGES_PER_SUBFRAME - 1).toLong()) return
+        val own = subframeOf(exact.totalSeconds) == subframeNumber - 1
+        // The page ends on the boundary, so the next subframe starts 2 s after it starts
+        val next = subframeOf(exact.totalSeconds + 2) == subframeNumber - 1
+        if (!own && !next) return
+        lastPagesChecked++
+        if (next) subframeNumbersNext++
+    }
+
     private fun subframeNumbersTrusted() =
         subframeNumberAgree >= 3 && subframeNumberDisagree * 10 <= subframeNumberAgree
 
@@ -224,8 +243,8 @@ class InavTimeTracker(
      * Places a page without its own time stamp. [countLastPage]: whether a last page placed here
      * counts as evidence for the "last page with the next subframe's number" issue. False for
      * pages that do have an exact time and are only estimated to count [corrections]: their
-     * estimate can land on the wrong slot (e.g. a late page at slot 12 estimated as slot 14),
-     * and exact-time pages are never the last page of a subframe anyway.
+     * estimate can land on the wrong slot (e.g. a late page at slot 12 estimated as slot 14);
+     * their real slot is counted from the exact time instead ([checkLastPage]).
      */
     private fun estimate(
         svn: Int,
