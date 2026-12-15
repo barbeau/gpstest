@@ -109,7 +109,7 @@ data class SeenCapabilities(
             GnssNavigationMessage.TYPE_BDS_CNAV2 -> "BeiDou CNAV2"
             GnssNavigationMessage.TYPE_GAL_I -> "Galileo I/NAV"
             GnssNavigationMessage.TYPE_GAL_F -> "Galileo F/NAV"
-            GnssNavigationMessage.TYPE_IRN_L5CA -> "NavIC L5"
+            GnssNavigationMessage.TYPE_IRN_L5CA -> "IRNSS L5 C/A"
             else -> "0x%04X".format(type)
         }
 
