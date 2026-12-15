@@ -122,6 +122,24 @@ data class SeenCapabilities(
         }
 
         /**
+         * The band of a tracked signal, with the same labels as [declaredSignal]. SBAS by its
+         * frequency (L1 or L5): CarrierFreqUtils names SBAS bands by satellite, which gives e.g.
+         * B1C for the BeiDou SBAS GEO at 1575.42 MHz and nothing for satellites it doesn't list,
+         * while the declarations only have the frequency. Null if the band isn't known.
+         */
+        fun seenBand(s: SatelliteStatus): String? {
+            if (!s.hasCarrierFrequency) return null
+            val band = if (s.gnssType == GnssType.SBAS) {
+                CarrierFreqUtils.getNavstarCF(s.carrierFrequencyHz / 1e6)
+            } else {
+                CarrierFreqUtils.getCarrierFrequencyLabel(s)
+            }
+            return band.takeUnless {
+                it == CarrierFreqUtils.CF_UNKNOWN || it == CarrierFreqUtils.CF_UNSUPPORTED
+            }
+        }
+
+        /**
          * The band of a signal Android declares (GnssSignalType): its constellation
          * (GnssStatus.CONSTELLATION_*) and carrier frequency, with the same labels the rest of
          * GPSTest uses (CarrierFreqUtils). Null if the band isn't known.
@@ -236,13 +254,8 @@ object SeenCapabilitiesTracker {
     fun onSatellites(satellites: List<SatelliteStatus>) {
         val old = _state.value
         val keyed = satellites.mapNotNull { s ->
-            if (!s.hasCarrierFrequency) return@mapNotNull null
-            val band = CarrierFreqUtils.getCarrierFrequencyLabel(s)
-            if (band == CarrierFreqUtils.CF_UNKNOWN || band == CarrierFreqUtils.CF_UNSUPPORTED) {
-                null
-            } else {
-                SeenCapabilities.signalKey(s.gnssType, band) to s.usedInFix
-            }
+            val band = SeenCapabilities.seenBand(s) ?: return@mapNotNull null
+            SeenCapabilities.signalKey(s.gnssType, band) to s.usedInFix
         }
         val signals = keyed.map { it.first }
         val inFix = keyed.filter { it.second }.map { it.first }

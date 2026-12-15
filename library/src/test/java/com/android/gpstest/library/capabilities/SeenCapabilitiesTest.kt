@@ -18,6 +18,7 @@ package com.android.gpstest.library.capabilities
 import android.location.GnssNavigationMessage
 import android.location.GnssStatus
 import com.android.gpstest.library.model.GnssType
+import com.android.gpstest.library.model.SatelliteStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -32,6 +33,24 @@ class SeenCapabilitiesTest {
         assertEquals(GnssType.GALILEO to "E5a", SeenCapabilities.parseSignalKey(key))
         assertNull(SeenCapabilities.parseSignalKey("nonsense"))
         assertNull(SeenCapabilities.parseSignalKey("PLUTO:L1"))
+    }
+
+    /** A tracked signal of [type] and [svid] at [mhz] */
+    private fun sat(type: GnssType, svid: Int, mhz: Double) =
+        SatelliteStatus(svid, type, 30f, false, false, false, 45f, 180f).apply {
+            hasCarrierFrequency = true
+            carrierFrequencyHz = mhz * 1e6
+        }
+
+    @Test
+    fun seenBandsMatchTheDeclaredOnes() {
+        assertEquals("L1", SeenCapabilities.seenBand(sat(GnssType.NAVSTAR, 5, 1575.42)))
+        // SBAS by frequency, as declared: the BeiDou SBAS GEO (SVID 130) at 1575.42 MHz is L1, not B1C
+        assertEquals("L1", SeenCapabilities.seenBand(sat(GnssType.SBAS, 130, 1575.42)))
+        // A GEO CarrierFreqUtils doesn't list still gets its band
+        assertEquals("L5", SeenCapabilities.seenBand(sat(GnssType.SBAS, 199, 1176.45)))
+        // No carrier frequency: no band
+        assertNull(SeenCapabilities.seenBand(sat(GnssType.NAVSTAR, 5, 1575.42).apply { hasCarrierFrequency = false }))
     }
 
     @Test
