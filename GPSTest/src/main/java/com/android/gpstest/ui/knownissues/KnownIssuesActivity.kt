@@ -18,6 +18,8 @@ package com.android.gpstest.ui.knownissues
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.Menu
+import android.view.MenuItem
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.compose.ui.platform.ComposeView
@@ -65,6 +67,10 @@ class KnownIssuesActivity : AppCompatActivity() {
 
         LibUIUtils.resetActivityTitle(this)
         setContentView(R.layout.activity_known_issues)
+        // This activity also shows the GNSS capabilities (EXTRA_SCREEN), so that screen keeps
+        // GNSS running and comes back after the app was ended in the same way
+        capabilities = intent.getStringExtra(EXTRA_SCREEN) == SCREEN_CAPABILITIES
+        if (capabilities) title = getString(R.string.navdrawer_item_capabilities)
 
         val toolbar: Toolbar = findViewById(R.id.toolbar)
         setSupportActionBar(toolbar)
@@ -73,7 +79,18 @@ class KnownIssuesActivity : AppCompatActivity() {
         val content: ComposeView = findViewById(R.id.known_issues_content)
         content.setContent {
             AppTheme(darkTheme = dark) {
-                KnownIssuesScreen(osnmaRepository.state)
+                if (capabilities) {
+                    CapabilitiesScreen(onOpenKnownIssues = {
+                        // Same activity, other screen; this one closes, so back leads to the
+                        // main screen as before
+                        startActivity(
+                            Intent(this, KnownIssuesActivity::class.java)
+                        )
+                        finish()
+                    })
+                } else {
+                    KnownIssuesScreen(osnmaRepository.state)
+                }
             }
         }
 
@@ -117,6 +134,8 @@ class KnownIssuesActivity : AppCompatActivity() {
             startActivity(
                 Intent(this, MainActivity::class.java)
                     .putExtra(MainActivity.EXTRA_OPEN_KNOWN_ISSUES, true)
+                    // Reopen the same screen (Known issues or capabilities)
+                    .putExtra(EXTRA_SCREEN, intent.getStringExtra(EXTRA_SCREEN))
             )
             finish()
             return
@@ -125,6 +144,29 @@ class KnownIssuesActivity : AppCompatActivity() {
         // while the app was in the background, Android creates a new instance of this screen,
         // which gets no onRestart. MainActivity only acts if it stopped GNSS before
         gnssHost?.get()?.onKnownIssuesReturned()
+    }
+
+    // Whether this shows the GNSS capabilities (EXTRA_SCREEN), set in onCreate
+    private var capabilities = false
+
+    /** The GNSS capabilities screen has a share button in the toolbar */
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        if (capabilities) menuInflater.inflate(R.menu.capabilities_menu, menu)
+        return super.onCreateOptionsMenu(menu)
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == R.id.capabilities_share) {
+            // The whole screen as plain text, to share or copy (Android's share sheet has Copy)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, getString(R.string.navdrawer_item_capabilities))
+                putExtra(Intent.EXTRA_TEXT, capabilitiesShareText(this@KnownIssuesActivity))
+            }
+            startActivity(Intent.createChooser(send, getString(R.string.capabilities_share)))
+            return true
+        }
+        return super.onOptionsItemSelected(item)
     }
 
     override fun onSupportNavigateUp(): Boolean {
@@ -142,6 +184,15 @@ class KnownIssuesActivity : AppCompatActivity() {
     }
 
     companion object {
+        /**
+         * Which screen to show: [SCREEN_CAPABILITIES], or the Known Android issues
+         * (missing or any other value)
+         */
+        const val EXTRA_SCREEN = "com.android.gpstest.KNOWN_ISSUES_SCREEN"
+
+        /** The GNSS capabilities screen (CapabilitiesScreen) */
+        const val SCREEN_CAPABILITIES = "capabilities"
+
         /**
          * Set by MainActivity just before it opens this screen, cleared when it resumes. A weak
          * reference, so this static field can never keep a destroyed MainActivity in memory.

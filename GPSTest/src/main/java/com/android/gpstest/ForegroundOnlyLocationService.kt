@@ -46,6 +46,7 @@ import com.android.gpstest.Application.Companion.app
 import com.android.gpstest.Application.Companion.prefs
 import com.android.gpstest.io.CsvFileLogger
 import com.android.gpstest.io.JsonFileLogger
+import com.android.gpstest.library.capabilities.SeenCapabilitiesTracker
 import com.android.gpstest.library.data.LocationRepository
 import com.android.gpstest.library.data.OsnmaRepository
 import com.android.gpstest.library.model.SatelliteGroup
@@ -158,6 +159,8 @@ class ForegroundOnlyLocationService : LifecycleService() {
 
         // An independent time source for the Galileo OSNMA time check, if the build flavor has one
         OsnmaTimeSources.install(applicationContext, osnmaRepository)
+        // What the phone delivers, for the GNSS capabilities screen
+        SeenCapabilitiesTracker.init(prefs)
 
         csvFileLogger = CsvFileLogger(applicationContext)
         jsonFileLogger = JsonFileLogger(applicationContext)
@@ -357,6 +360,8 @@ class ForegroundOnlyLocationService : LifecycleService() {
                 // Note - this Flow needs to be active so the Activity/Fragments get TTFF
                 // when it's created while the service is running in the background
                 currentSatellites = it.toSatelliteGroup()
+                // The signals tracked and used in the fix, for the GNSS capabilities screen
+                SeenCapabilitiesTracker.onSatellites(it)
 
                 // Show location in notification
                 notificationManager.notify(
@@ -385,6 +390,7 @@ class ForegroundOnlyLocationService : LifecycleService() {
             .flowWithLifecycle(lifecycle, Lifecycle.State.STARTED)
             .onEach {
                 //Log.d(TAG, "Service NMEA: $it")
+                SeenCapabilitiesTracker.onNmea()
                 GlobalScope.launch(Dispatchers.IO) {
                     if (writeNmeaToAndroidMonitor(app, prefs)) {
                         writeNmeaToAndroidStudio(
@@ -415,6 +421,7 @@ class ForegroundOnlyLocationService : LifecycleService() {
                 // Hand Galileo I/NAV pages to OSNMA right away: it uses the arrival time to work
                 // out the Galileo System Time of each page
                 osnmaRepository.onNavigationMessage(it)
+                SeenCapabilitiesTracker.onNavigationMessage(it)
                 GlobalScope.launch(Dispatchers.IO) {
                     if (writeNavMessageToLogcat(app, prefs)) {
                         writeNavMessageToAndroidStudio(it)
@@ -441,6 +448,8 @@ class ForegroundOnlyLocationService : LifecycleService() {
                 //Log.d(TAG, "Service measurement: $it")
                 // The receiver clock helps OSNMA time the Galileo pages
                 osnmaRepository.onMeasurements(it)
+                // Carrier phase, AGC etc., for the GNSS capabilities screen
+                SeenCapabilitiesTracker.onMeasurements(it)
                 GlobalScope.launch(Dispatchers.IO) {
                     if (writeMeasurementToLogcat(app, prefs)) {
                         for (m in it.measurements) {

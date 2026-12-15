@@ -42,5 +42,6 @@
         <item>Was ist neu?</item>
         <item>Über GPSTest</item>
         <item>@string/navdrawer_item_known_issues</item>
+        <item>@string/navdrawer_item_capabilities</item>
     </string-array>
 </resources>

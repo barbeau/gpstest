@@ -196,10 +196,15 @@ internal object UIUtils {
     }
 
     /**
-     * The Help list: What's New, About, and Known Android issues. [openKnownIssues] opens the
-     * latter; MainActivity passes a function that keeps GNSS running while it's open.
+     * The Help list: What's New, About, Known Android issues and GNSS capabilities.
+     * [openKnownIssues] and [openCapabilities] open the latter two; MainActivity passes functions
+     * that keep GNSS running while they're open.
      */
-    fun createHelpDialog(activity: Activity, openKnownIssues: () -> Unit): Dialog {
+    fun createHelpDialog(
+        activity: Activity,
+        openKnownIssues: () -> Unit,
+        openCapabilities: () -> Unit
+    ): Dialog {
         val builder = AlertDialog.Builder(activity)
         builder.setTitle(R.string.title_help)
         val options = R.array.main_help_options
@@ -212,6 +217,7 @@ internal object UIUtils {
                 )
                 1 -> activity.startActivity(Intent(activity, HelpActivity::class.java))
                 2 -> openKnownIssues()
+                3 -> openCapabilities()
             }
         }
         return builder.create()

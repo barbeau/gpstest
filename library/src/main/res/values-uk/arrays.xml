@@ -42,5 +42,6 @@
         <item>Що нового?</item>
         <item>Про програму</item>
         <item>@string/navdrawer_item_known_issues</item>
+        <item>@string/navdrawer_item_capabilities</item>
     </string-array>
 </resources>

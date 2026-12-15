@@ -137,6 +137,10 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
     // True if the Known issues screen asked to be reopened (it came back without this activity,
     // see KnownIssuesActivity.onStart); done at the end of the next onResume()
     private var reopenKnownIssues = false
+
+    // Which screen KnownIssuesActivity shows when reopened (EXTRA_SCREEN): Known issues, or the
+    // GNSS capabilities, which it shows too
+    private var reopenScreen: String? = null
     private var progressBar: ProgressBar? = null
     private var isServiceBound = false
     private var service: ForegroundOnlyLocationService? = null
@@ -171,6 +175,7 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
 
     /** Called when the activity is first created.  */
     public override fun onCreate(savedInstanceState: Bundle?) {
+        reopenScreen = intent.getStringExtra(KnownIssuesActivity.EXTRA_SCREEN)
         reopenKnownIssues = takeOpenKnownIssues(intent)
         // Set theme
         if (darkTheme(app, prefs)) {
@@ -238,6 +243,9 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.hasExtra(KnownIssuesActivity.EXTRA_SCREEN)) {
+            reopenScreen = intent.getStringExtra(KnownIssuesActivity.EXTRA_SCREEN)
+        }
         if (takeOpenKnownIssues(intent)) reopenKnownIssues = true
         // If another app is passing in a ground truth location, recreate the activity to initialize an existing instance
         if (IOUtils.isShowRadarIntent(app, intent) || IOUtils.isGeoIntent(app, intent)) {
@@ -292,7 +300,8 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
         // off), so the flags reset at the top of this function don't undo the opening
         if (reopenKnownIssues && !userDeniedPermission) {
             reopenKnownIssues = false
-            openKnownIssues()
+            openKnownIssues(reopenScreen)
+            reopenScreen = null
         }
     }
 
@@ -475,14 +484,20 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
     private fun takeOpenKnownIssues(intent: Intent): Boolean {
         val open = intent.getBooleanExtra(EXTRA_OPEN_KNOWN_ISSUES, false)
         intent.removeExtra(EXTRA_OPEN_KNOWN_ISSUES)
+        intent.removeExtra(KnownIssuesActivity.EXTRA_SCREEN)
         return open
     }
 
     /** Opens the Known issues screen, keeping GNSS running while it's open (see onPause) */
-    private fun openKnownIssues() {
+    private fun openKnownIssues(screen: String? = null) {
         knownIssuesOpen = true
         KnownIssuesActivity.gnssHost = WeakReference(this)
-        startActivity(Intent(this, KnownIssuesActivity::class.java))
+        startActivity(
+            Intent(this, KnownIssuesActivity::class.java).apply {
+                // The same activity shows the GNSS capabilities
+                if (screen != null) putExtra(KnownIssuesActivity.EXTRA_SCREEN, screen)
+            }
+        )
     }
 
     override fun onKnownIssuesLeftApp() {
@@ -982,9 +997,13 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
     override fun onCreateDialog(id: Int): Dialog {
         when (id) {
             LibUIUtils.WHATSNEW_DIALOG -> return UIUtils.createWhatsNewDialog(this)
-            // "Known Android issues" in the Help list opens through openKnownIssues(), so GNSS
-            // keeps running while it's open
-            LibUIUtils.HELP_DIALOG -> return UIUtils.createHelpDialog(this) { openKnownIssues() }
+            // "Known Android issues" and "GNSS capabilities" in the Help list open through
+            // openKnownIssues(), so GNSS keeps running while they're open
+            LibUIUtils.HELP_DIALOG -> return UIUtils.createHelpDialog(
+                this,
+                openKnownIssues = { openKnownIssues() },
+                openCapabilities = { openKnownIssues(KnownIssuesActivity.SCREEN_CAPABILITIES) }
+            )
             LibUIUtils.CLEAR_ASSIST_WARNING_DIALOG -> return createClearAssistWarningDialog()
         }
         return super.onCreateDialog(id)

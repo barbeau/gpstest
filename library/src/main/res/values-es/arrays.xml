@@ -42,5 +42,6 @@
         <item>Que hay de nuevo?</item>
         <item>Acerca de</item>
         <item>@string/navdrawer_item_known_issues</item>
+        <item>@string/navdrawer_item_capabilities</item>
     </string-array>
 </resources>
