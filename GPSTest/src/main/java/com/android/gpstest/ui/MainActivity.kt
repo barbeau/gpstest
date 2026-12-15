@@ -559,7 +559,6 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
                     Preferences::class.java
                 )
             )
-            NavigationDrawerFragment.NAVDRAWER_ITEM_KNOWN_ISSUES -> openKnownIssues()
             NavigationDrawerFragment.NAVDRAWER_ITEM_HELP -> showDialog(LibUIUtils.HELP_DIALOG)
             NavigationDrawerFragment.NAVDRAWER_ITEM_OPEN_SOURCE -> {
                 val i = Intent(Intent.ACTION_VIEW)
@@ -983,7 +982,9 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
     override fun onCreateDialog(id: Int): Dialog {
         when (id) {
             LibUIUtils.WHATSNEW_DIALOG -> return UIUtils.createWhatsNewDialog(this)
-            LibUIUtils.HELP_DIALOG -> return UIUtils.createHelpDialog(this)
+            // "Known Android issues" in the Help list opens through openKnownIssues(), so GNSS
+            // keeps running while it's open
+            LibUIUtils.HELP_DIALOG -> return UIUtils.createHelpDialog(this) { openKnownIssues() }
             LibUIUtils.CLEAR_ASSIST_WARNING_DIALOG -> return createClearAssistWarningDialog()
         }
         return super.onCreateDialog(id)

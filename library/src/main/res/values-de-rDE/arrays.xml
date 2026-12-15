@@ -41,5 +41,6 @@
     <string-array name="main_help_options">
         <item>Was ist neu?</item>
         <item>Über GPSTest</item>
+        <item>@string/navdrawer_item_known_issues</item>
     </string-array>
 </resources>

@@ -195,7 +195,11 @@ internal object UIUtils {
         return bundle
     }
 
-    fun createHelpDialog(activity: Activity): Dialog {
+    /**
+     * The Help list: What's New, About, and Known Android issues. [openKnownIssues] opens the
+     * latter; MainActivity passes a function that keeps GNSS running while it's open.
+     */
+    fun createHelpDialog(activity: Activity, openKnownIssues: () -> Unit): Dialog {
         val builder = AlertDialog.Builder(activity)
         builder.setTitle(R.string.title_help)
         val options = R.array.main_help_options
@@ -207,6 +211,7 @@ internal object UIUtils {
                     LibUIUtils.WHATSNEW_DIALOG
                 )
                 1 -> activity.startActivity(Intent(activity, HelpActivity::class.java))
+                2 -> openKnownIssues()
             }
         }
         return builder.create()

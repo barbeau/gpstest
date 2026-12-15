@@ -90,8 +90,6 @@ public class NavigationDrawerFragment extends Fragment {
 
     protected static final int NAVDRAWER_ITEM_ACCURACY = 10;
 
-    protected static final int NAVDRAWER_ITEM_KNOWN_ISSUES = 11;
-
     protected static final int NAVDRAWER_ITEM_INVALID = -1;
 
     protected static final int NAVDRAWER_ITEM_SEPARATOR = -2;
@@ -113,8 +111,7 @@ public class NavigationDrawerFragment extends Fragment {
             R.string.force_time_injection,
             R.string.delete_aiding_data,
             R.string.navdrawer_item_send_feedback,
-            R.string.gps_accuracy_title,
-            R.string.navdrawer_item_known_issues
+            R.string.gps_accuracy_title
     };
 
     // icons for navdrawer items (indices must correspond to above array)
@@ -129,8 +126,7 @@ public class NavigationDrawerFragment extends Fragment {
             R.drawable.ic_inject_time, // Inject time data
             R.drawable.ic_delete, // Clear assist data
             0, // Send feedback
-            R.drawable.ic_accuracy, // Accuracy
-            0 // Known Android issues
+            R.drawable.ic_accuracy // Accuracy
     };
 
     // Secondary navdrawer item icons that appear align to right of list item layout
@@ -145,8 +141,7 @@ public class NavigationDrawerFragment extends Fragment {
             0, // Inject time data
             0, // Clear assist data
             0,  // Send feedback
-            0,  // Accuracy
-            0  // Known Android issues
+            0  // Accuracy
     };
 
     // list of navdrawer items that were actually added to the navdrawer, in order
@@ -424,7 +419,6 @@ public class NavigationDrawerFragment extends Fragment {
         mNavDrawerItems.add(NAVDRAWER_ITEM_SEPARATOR);
 
         mNavDrawerItems.add(NAVDRAWER_ITEM_SETTINGS);
-        mNavDrawerItems.add(NAVDRAWER_ITEM_KNOWN_ISSUES);
         mNavDrawerItems.add(NAVDRAWER_ITEM_HELP);
         mNavDrawerItems.add(NAVDRAWER_ITEM_SEND_FEEDBACK);
 
@@ -576,7 +570,6 @@ public class NavigationDrawerFragment extends Fragment {
      */
     private boolean isNewActivityItem(int itemId) {
         return itemId == NAVDRAWER_ITEM_SETTINGS ||
-                itemId == NAVDRAWER_ITEM_KNOWN_ISSUES ||
                 itemId == NAVDRAWER_ITEM_HELP ||
                 itemId == NAVDRAWER_ITEM_OPEN_SOURCE ||
                 itemId == NAVDRAWER_ITEM_INJECT_PSDS_DATA ||

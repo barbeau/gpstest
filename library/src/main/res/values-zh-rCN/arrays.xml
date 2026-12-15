@@ -41,5 +41,6 @@
     <string-array name="main_help_options">
         <item>更新内容</item>
         <item>关于</item>
+        <item>@string/navdrawer_item_known_issues</item>
     </string-array>
 </resources>
