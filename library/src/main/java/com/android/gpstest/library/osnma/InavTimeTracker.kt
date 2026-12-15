@@ -140,7 +140,8 @@ class InavTimeTracker(
         if (exact != null) {
             if (page.wordType != 6) weekNumber = exact.wn
             checkSubframeNumber(exact, subframeNumber)
-            val estimate = estimate(svn, page, arrivalMillis, subframeNumber)
+            // Only to count corrections: not evidence for the Known issues screen
+            val estimate = estimate(svn, page, arrivalMillis, subframeNumber, countLastPage = false)
             if (estimate != null && estimate != exact) corrections++
             // Set after estimate(), which updates them
             lastWasExact = true
@@ -219,7 +220,20 @@ class InavTimeTracker(
     fun roughGst(arrivalMillis: Long): Gst? =
         roughSeconds(arrivalMillis)?.takeIf { it >= 0 }?.let { Gst.fromTotalSeconds(it) }
 
-    private fun estimate(svn: Int, page: InavPage, arrivalMillis: Long, subframeNumber: Int): Gst? {
+    /**
+     * Places a page without its own time stamp. [countLastPage]: whether a last page placed here
+     * counts as evidence for the "last page with the next subframe's number" issue. False for
+     * pages that do have an exact time and are only estimated to count [corrections]: their
+     * estimate can land on the wrong slot (e.g. a late page at slot 12 estimated as slot 14),
+     * and exact-time pages are never the last page of a subframe anyway.
+     */
+    private fun estimate(
+        svn: Int,
+        page: InavPage,
+        arrivalMillis: Long,
+        subframeNumber: Int,
+        countLastPage: Boolean = true
+    ): Gst? {
         while (samples.isNotEmpty() &&
             arrivalMillis - samples.first().arrivalMillis > maxSampleAgeMillis
         ) {
@@ -258,7 +272,7 @@ class InavTimeTracker(
         lastTimeCertain = follower != null ||
                 (candidates.isNotEmpty() && margin >= MIN_MARGIN_SECONDS)
         if (snappedSeconds != rough) snapped++
-        if (useSubframe && lastTimeCertain && snappedSeconds >= 0 &&
+        if (countLastPage && useSubframe && lastTimeCertain && snappedSeconds >= 0 &&
             (snappedSeconds % SUBFRAME_SECONDS) / 2 == (PAGES_PER_SUBFRAME - 1).toLong()
         ) {
             // A last page placed by its subframe number: did it carry the next subframe's?
