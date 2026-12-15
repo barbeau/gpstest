@@ -57,6 +57,7 @@ import com.android.gpstest.library.data.OsnmaUiState
 import com.android.gpstest.library.osnma.IssueResult
 import com.android.gpstest.library.osnma.IssueState
 import com.android.gpstest.library.osnma.KnownIssue
+import com.android.gpstest.library.osnma.KnownIssues
 import kotlinx.coroutines.flow.StateFlow
 import java.text.DateFormat
 import java.util.Date
@@ -256,14 +257,28 @@ private fun evidence(issue: KnownIssue, session: IssueResult?, shown: IssueState
                     stringResource(R.string.known_issues_evidence_layout_ok, checked)
                 KnownIssue.MISSING_PAGES ->
                     stringResource(R.string.known_issues_evidence_subframes, found, checked)
-                KnownIssue.REPEATED_PAGES ->
+                // Repeats below the threshold are counted, not claimed to be none
+                KnownIssue.REPEATED_PAGES -> if (found > 0) {
+                    stringResource(
+                        R.string.known_issues_evidence_few_repeats,
+                        found,
+                        checked,
+                        KnownIssues.MIN_REPEATS
+                    )
+                } else {
                     stringResource(R.string.known_issues_evidence_no_repeats, checked)
+                }
                 KnownIssue.LAST_PAGE_NEXT_SUBFRAME ->
                     stringResource(R.string.known_issues_evidence_last_pages_ok, checked)
                 KnownIssue.MESSAGE_IDS_NOT_SUBFRAMES ->
                     stringResource(R.string.known_issues_evidence_ids_ok, checked)
             }
-            else -> stringResource(R.string.known_issues_evidence_not_checked)
+            // Not checked: not possible on this phone, or not enough data yet
+            else -> if (session.notPossible) {
+                stringResource(R.string.known_issues_evidence_not_possible_ids)
+            } else {
+                stringResource(R.string.known_issues_evidence_not_checked)
+            }
         }
     }
     return when (shown) {

@@ -92,7 +92,17 @@ data class KnownIssueChecks(
  * there's nothing to compare yet
  * @param found how often the issue showed up in that data
  */
-data class IssueResult(val state: IssueState, val checked: Long = 0, val found: Long = 0)
+data class IssueResult(
+    val state: IssueState,
+    val checked: Long = 0,
+    val found: Long = 0,
+    /**
+     * Set with [IssueState.NOT_CHECKED] when the check can't work on this phone at all, rather
+     * than waiting for more data: the last-page check needs message IDs that are subframe
+     * numbers (see [KnownIssue.MESSAGE_IDS_NOT_SUBFRAMES])
+     */
+    val notPossible: Boolean = false
+)
 
 /** Decides from [KnownIssueChecks] whether each issue showed up */
 object KnownIssues {
@@ -124,23 +134,28 @@ object KnownIssues {
 
     fun evaluate(issue: KnownIssue, c: KnownIssueChecks): IssueResult = when (issue) {
         // Known as soon as the layout was detected from the CRC of the pages
-        KnownIssue.SHIFTED_LAYOUT -> when (c.layoutOffsetBits) {
-            null -> IssueResult(IssueState.NOT_CHECKED)
-            0 -> IssueResult(IssueState.NOT_SEEN, c.pages)
+        // No pages in this session: the layout may be kept from before tracking stopped, but
+        // it's no result of this session (the screen then shows the earlier sessions' result)
+        KnownIssue.SHIFTED_LAYOUT -> when {
+            c.layoutOffsetBits == null || c.pages == 0L -> IssueResult(IssueState.NOT_CHECKED)
+            c.layoutOffsetBits == 0 -> IssueResult(IssueState.NOT_SEEN, c.pages)
             else -> IssueResult(IssueState.DETECTED, c.pages, c.pages)
         }
 
         KnownIssue.REPEATED_PAGES -> when {
             c.pagesRepeated >= MIN_REPEATS ->
                 IssueResult(IssueState.DETECTED, c.pages, c.pagesRepeated)
-            c.pages >= MIN_PAGES_FOR_REPEATS -> IssueResult(IssueState.NOT_SEEN, c.pages)
+            // Fewer repeats than needed: not seen, but the count is kept so the screen doesn't
+            // claim there were none
+            c.pages >= MIN_PAGES_FOR_REPEATS ->
+                IssueResult(IssueState.NOT_SEEN, c.pages, c.pagesRepeated)
             else -> IssueResult(IssueState.NOT_CHECKED, c.pages)
         }
 
         // Only meaningful if the IDs are subframe numbers at all
         KnownIssue.LAST_PAGE_NEXT_SUBFRAME -> when {
             idsAreNotSubframes(c) && c.subframeNumbersChecked >= MIN_SUBFRAME_NUMBERS ->
-                IssueResult(IssueState.NOT_CHECKED, c.lastPagesChecked.toLong())
+                IssueResult(IssueState.NOT_CHECKED, c.lastPagesChecked.toLong(), notPossible = true)
             c.subframeNumbersNext >= MIN_NEXT_NUMBERS -> IssueResult(
                 IssueState.DETECTED,
                 c.lastPagesChecked.toLong(),

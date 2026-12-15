@@ -707,6 +707,8 @@
     <string name="known_issues_evidence_layout_ok">Checked: %1$d pages, documented layout</string>
     <string name="known_issues_evidence_subframes">This session: %1$d of %2$d subframes complete</string>
     <string name="known_issues_evidence_repeated">This session: %1$d of %2$d pages repeated</string>
+    <string name="known_issues_evidence_few_repeats">%1$d of %2$d pages repeated, fewer than the %3$d needed to count as the issue</string>
+    <string name="known_issues_evidence_not_possible_ids">Not possible on this phone: its message IDs aren\'t subframe numbers (see the issue about message IDs)</string>
     <string name="known_issues_evidence_no_repeats">Checked: %1$d pages, no repeats</string>
     <string name="known_issues_evidence_last_pages">This session: %1$d of %2$d last pages with the next number</string>
     <string name="known_issues_evidence_last_pages_ok">Checked: %1$d last pages of a subframe</string>

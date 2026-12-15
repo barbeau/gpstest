@@ -16,6 +16,8 @@
 package com.android.gpstest.library.osnma
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -53,8 +55,11 @@ class KnownIssuesTest {
 
     @Test
     fun layout_fromOffset() {
-        assertEquals(IssueState.NOT_SEEN, state(KnownIssue.SHIFTED_LAYOUT, KnownIssueChecks(layoutOffsetBits = 0)))
-        assertEquals(IssueState.DETECTED, state(KnownIssue.SHIFTED_LAYOUT, KnownIssueChecks(layoutOffsetBits = 4)))
+        assertEquals(IssueState.NOT_SEEN, state(KnownIssue.SHIFTED_LAYOUT, KnownIssueChecks(pages = 50, layoutOffsetBits = 0)))
+        assertEquals(IssueState.DETECTED, state(KnownIssue.SHIFTED_LAYOUT, KnownIssueChecks(pages = 50, layoutOffsetBits = 4)))
+        // Layout kept from before tracking stopped, but no pages in this session: no result of
+        // this session (the screen shows the earlier sessions' result instead)
+        assertEquals(IssueState.NOT_CHECKED, state(KnownIssue.SHIFTED_LAYOUT, KnownIssueChecks(pages = 0, layoutOffsetBits = 4)))
     }
 
     @Test
@@ -62,7 +67,10 @@ class KnownIssuesTest {
         val few = KnownIssueChecks(pages = 100)
         assertEquals(IssueState.NOT_CHECKED, state(KnownIssue.REPEATED_PAGES, few))
         assertEquals(IssueState.NOT_SEEN, state(KnownIssue.REPEATED_PAGES, few.copy(pages = 300)))
-        assertEquals(IssueState.NOT_SEEN, state(KnownIssue.REPEATED_PAGES, few.copy(pages = 300, pagesRepeated = 2)))
+        // Two repeats: below the threshold, but counted, so the screen doesn't say "no repeats"
+        val two = KnownIssues.evaluate(KnownIssue.REPEATED_PAGES, few.copy(pages = 300, pagesRepeated = 2))
+        assertEquals(IssueState.NOT_SEEN, two.state)
+        assertEquals(2L, two.found)
         assertEquals(IssueState.DETECTED, state(KnownIssue.REPEATED_PAGES, few.copy(pagesRepeated = 3)))
     }
 
@@ -78,7 +86,11 @@ class KnownIssuesTest {
         // IDs that aren't subframes: the next-number check means nothing then
         val wrong = good.copy(subframeNumbersWrong = 30, subframeNumbersNext = 5)
         assertEquals(IssueState.DETECTED, state(KnownIssue.MESSAGE_IDS_NOT_SUBFRAMES, wrong))
-        assertEquals(IssueState.NOT_CHECKED, state(KnownIssue.LAST_PAGE_NEXT_SUBFRAME, wrong))
+        // Not just "not enough data": not possible on this phone
+        val last = KnownIssues.evaluate(KnownIssue.LAST_PAGE_NEXT_SUBFRAME, wrong)
+        assertEquals(IssueState.NOT_CHECKED, last.state)
+        assertTrue(last.notPossible)
+        assertFalse(KnownIssues.evaluate(KnownIssue.LAST_PAGE_NEXT_SUBFRAME, good.copy(lastPagesChecked = 9)).notPossible)
         assertEquals(IssueState.NOT_CHECKED, state(KnownIssue.MESSAGE_IDS_NOT_SUBFRAMES, KnownIssueChecks(subframeNumbersChecked = 9)))
     }
 
