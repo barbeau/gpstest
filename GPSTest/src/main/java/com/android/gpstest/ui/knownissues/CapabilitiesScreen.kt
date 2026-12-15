@@ -15,7 +15,10 @@
  */
 package com.android.gpstest.ui.knownissues
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.location.GnssCapabilities
 import android.location.GnssNavigationMessage
 import android.location.LocationManager
@@ -34,9 +37,12 @@ import androidx.compose.material.Card
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -50,7 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.android.gpstest.Application.Companion.prefs
+import androidx.core.content.ContextCompat
 import com.android.gpstest.R
 import com.android.gpstest.library.capabilities.SeenCapabilities
 import com.android.gpstest.library.capabilities.SeenCapabilitiesTracker
@@ -107,7 +113,25 @@ fun CapabilitiesScreen(onOpenKnownIssues: () -> Unit) {
     val locationManager = remember {
         context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
     }
-    val caps: GnssCapabilities = remember { locationManager.gnssCapabilities }
+    // Android can report the capabilities later or change them (e.g. after the GNSS HAL
+    // restarts) and says so with ACTION_GNSS_CAPABILITIES_CHANGED: read them again then, so the
+    // tables match what the share button (which reads them fresh) shares
+    var caps: GnssCapabilities by remember { mutableStateOf(locationManager.gnssCapabilities) }
+    DisposableEffect(locationManager) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) {
+                caps = locationManager.gnssCapabilities
+            }
+        }
+        // A system broadcast, so the receiver needn't be exported
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter(LocationManager.ACTION_GNSS_CAPABILITIES_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        onDispose { context.unregisterReceiver(receiver) }
+    }
 
     LazyColumn(modifier = Modifier.fillMaxWidth()) {
         item {
