@@ -1,0 +1,74 @@
+/*
+ * Copyright (C) 2026 The GPSTest contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.android.gpstest.library.capabilities
+
+import android.location.GnssNavigationMessage
+import android.location.GnssStatus
+import com.android.gpstest.library.model.GnssType
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** Signal labels of the GNSS capabilities screen */
+class SeenCapabilitiesTest {
+
+    @Test
+    fun signalKeysRoundTrip() {
+        val key = SeenCapabilities.signalKey(GnssType.GALILEO, "E5a")
+        assertEquals("GALILEO:E5a", key)
+        assertEquals(GnssType.GALILEO to "E5a", SeenCapabilities.parseSignalKey(key))
+        assertNull(SeenCapabilities.parseSignalKey("nonsense"))
+        assertNull(SeenCapabilities.parseSignalKey("PLUTO:L1"))
+    }
+
+    @Test
+    fun declaredSignalsGetTheUsualBandNames() {
+        assertEquals(
+            GnssType.NAVSTAR to "L1",
+            SeenCapabilities.declaredSignal(GnssStatus.CONSTELLATION_GPS, 1575.42e6)
+        )
+        assertEquals(
+            GnssType.GALILEO to "E5a",
+            SeenCapabilities.declaredSignal(GnssStatus.CONSTELLATION_GALILEO, 1176.45e6)
+        )
+        assertEquals(
+            GnssType.SBAS to "L1",
+            SeenCapabilities.declaredSignal(GnssStatus.CONSTELLATION_SBAS, 1575.42e6)
+        )
+        // A frequency the system doesn't use
+        assertNull(SeenCapabilities.declaredSignal(GnssStatus.CONSTELLATION_GPS, 1000e6))
+        // Unknown constellation
+        assertNull(SeenCapabilities.declaredSignal(GnssStatus.CONSTELLATION_UNKNOWN, 1575.42e6))
+    }
+
+    @Test
+    fun navigationMessagesByBand() {
+        assertEquals(
+            listOf(GnssNavigationMessage.TYPE_GPS_L1CA, GnssNavigationMessage.TYPE_GPS_CNAV2),
+            SeenCapabilities.navTypesForBand(GnssType.NAVSTAR, "L1")
+        )
+        assertEquals(
+            listOf(GnssNavigationMessage.TYPE_GAL_F),
+            SeenCapabilities.navTypesForBand(GnssType.GALILEO, "E5a")
+        )
+        assertEquals(
+            listOf(GnssNavigationMessage.TYPE_BDS_D1, GnssNavigationMessage.TYPE_BDS_D2),
+            SeenCapabilities.navTypesForBand(GnssType.BEIDOU, "B1I")
+        )
+        // No Android type for it
+        assertEquals(emptyList<Int>(), SeenCapabilities.navTypesForBand(GnssType.GALILEO, "E6"))
+    }
+}
