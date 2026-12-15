@@ -36,7 +36,7 @@ rows, with the symbols of the legend (✓, +, !, ✗, –) instead of colors, an
 3. **Signals**: per system, the bands the chip declares (`getGnssSignalTypes()`) next to the bands
    it tracked: declared and seen in green, seen but not declared as **+** in blue, declared but not
    seen yet as **!** in orange. The column **In fix** shows the bands the phone used in its fix at
-   least once (e.g. "L1 + L5"): tracked isn't the same as used, so this shows whether dual
+   least once (e.g. "L1, L5"): tracked isn't the same as used, so this shows whether dual
    frequency is actually used for the position.
 4. **Navigation messages by band**: for every band declared or tracked, the navigation message
    types sent on it (e.g. GPS L5 → L5 CNAV, Galileo E5a → F/NAV, BeiDou B1I → D1 and D2) and

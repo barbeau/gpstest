@@ -471,7 +471,8 @@ private fun SignalsCard(caps: GnssCapabilities, seen: SeenCapabilities) {
                 stringResource(systemName(system)),
                 d.sorted().joinToString(", ").ifEmpty { "–" },
                 seenText,
-                inFix[system].orEmpty().sorted().joinToString(" + ").ifEmpty { "–" }
+                // A comma, not "+": "+" means "seen, although not declared" in the legend
+                inFix[system].orEmpty().sorted().joinToString(", ").ifEmpty { "–" }
             )
         }
     }
@@ -784,7 +785,7 @@ private fun capabilitiesText(
             .joinToString(" · ") { it.first }.ifEmpty { "–" }
         appendLine(
             "${s(systemName(system))}: ${d.sorted().joinToString(", ").ifEmpty { "–" }} / $seenText / " +
-                    inFix[system].orEmpty().sorted().joinToString(" + ").ifEmpty { "–" }
+                    inFix[system].orEmpty().sorted().joinToString(", ").ifEmpty { "–" }
         )
     }
 
