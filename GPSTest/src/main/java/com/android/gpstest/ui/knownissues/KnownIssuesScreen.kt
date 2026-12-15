@@ -88,6 +88,8 @@ fun KnownIssuesScreen(osnmaState: StateFlow<OsnmaUiState>) {
                     text = stringResource(R.string.known_issues_osnma_off),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
+                    // Outside a card, like the intro: readable in the dark theme too
+                    color = MaterialTheme.colors.onSurface,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
             }
