@@ -95,6 +95,14 @@ class KnownIssuesTest {
     }
 
     @Test
+    fun subframeNumbers_sameRuleAsTimeTracker() {
+        // 10 matching, 1 wrong: the tracker still uses the IDs, so they are subframe numbers
+        assertEquals(IssueState.NOT_SEEN, state(KnownIssue.MESSAGE_IDS_NOT_SUBFRAMES, KnownIssueChecks(subframeNumbersChecked = 11, subframeNumbersWrong = 1)))
+        // 9 matching, 1 wrong: the tracker ignores them
+        assertEquals(IssueState.DETECTED, state(KnownIssue.MESSAGE_IDS_NOT_SUBFRAMES, KnownIssueChecks(subframeNumbersChecked = 10, subframeNumbersWrong = 1)))
+    }
+
+    @Test
     fun missingPages_fromCompleteShare() {
         assertEquals(IssueState.NOT_CHECKED, state(KnownIssue.MISSING_PAGES, KnownIssueChecks(subframesStarted = 9)))
         assertEquals(IssueState.DETECTED, state(KnownIssue.MISSING_PAGES, KnownIssueChecks(subframesStarted = 10, subframesComplete = 4)))

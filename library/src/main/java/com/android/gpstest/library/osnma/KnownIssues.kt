@@ -187,9 +187,13 @@ object KnownIssues {
         }
     }
 
-    /** Same rule as the time tracker uses to ignore the IDs: more than 1 in 10 don't match */
+    /**
+     * Same rule as the time tracker uses to ignore the IDs (InavTimeTracker.subframeNumbersTrusted):
+     * more than 1 wrong per 10 that match. The matching ones are the checked minus the wrong ones,
+     * so 10 matching and 1 wrong is still fine, 9 matching and 1 wrong is not.
+     */
     private fun idsAreNotSubframes(c: KnownIssueChecks) =
-        c.subframeNumbersWrong * 10 > c.subframeNumbersChecked
+        c.subframeNumbersWrong * 10 > c.subframeNumbersChecked - c.subframeNumbersWrong
 }
 
 /**
