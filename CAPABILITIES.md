@@ -5,6 +5,10 @@ Android declares about the phone's GNSS chip next to what the phone actually del
 GPSTest ran. Android's declarations (`LocationManager.getGnssCapabilities()`) are often wrong, so
 the comparison is the point of the screen.
 
+The screen needs Android 14 (API 34) or newer, because the declared signals come from
+`GnssCapabilities.getGnssSignalTypes()`; on older versions the Help list doesn't offer it. What
+was seen is still recorded there, so it's already filled after an update to Android 14.
+
 ## What it shows
 
 The **share button** in the title bar shares the whole screen as plain text, for an issue report
