@@ -15,6 +15,7 @@
  */
 package com.android.gpstest.library.data
 
+import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
 import com.android.gpstest.library.osnma.KnownIssue
@@ -26,6 +27,19 @@ import com.android.gpstest.library.osnma.KnownIssuesHistory
  * ([Build.FINGERPRINT]); after a system update they move to "seen before the update".
  */
 object KnownIssuesStore {
+
+    /**
+     * Own preferences file for what was observed on this phone. Android backs up the default
+     * preferences and copies them to a new phone; restored there, these results would show up as
+     * "seen before the update" of a phone that never had them. So this file is excluded from
+     * cloud backup and device transfer (GPSTest's res/xml/backup_rules.xml and
+     * data_extraction_rules.xml).
+     */
+    const val PREFS_FILE = "device_observations"
+
+    /** The preferences file of [PREFS_FILE], for [load] and [save] */
+    fun preferences(context: Context): SharedPreferences =
+        context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
 
     private const val KEY_BUILD = "known_issues_build"
     private const val KEY_BUILD_SINCE = "known_issues_build_since"

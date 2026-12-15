@@ -81,7 +81,9 @@ class InavTimeTracker(
     /**
      * For the "Known Android issues" screen: subframe numbers (message IDs) compared with the
      * exact time of their page, and how many of them didn't match at all
-     * (https://issuetracker.google.com/issues/583449762)
+     * (https://issuetracker.google.com/issues/583449762). IDs above 24 can't be a subframe
+     * number, so they count as not matching (also for [subframeNumbersTrusted]); 0 and below
+     * mean "unknown" and aren't counted.
      */
     val subframeNumbersChecked: Int get() = subframeNumberAgree + subframeNumberDisagree
     val subframeNumbersWrong: Int get() = subframeNumberDisagree
@@ -162,6 +164,11 @@ class InavTimeTracker(
     }
 
     private fun checkSubframeNumber(exact: Gst, subframeNumber: Int) {
+        // Not a subframe number at all (there are 24 per frame): doesn't match
+        if (subframeNumber > SUBFRAMES_PER_FRAME) {
+            subframeNumberDisagree++
+            return
+        }
         if (subframeNumber in 1..SUBFRAMES_PER_FRAME) {
             // The last page of a subframe ends on the boundary, so some platforms (e.g. the Pixel
             // 11 Pro, https://issuetracker.google.com/issues/583431466) give it the number of the

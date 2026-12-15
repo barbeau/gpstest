@@ -207,8 +207,10 @@ class OsnmaRepository @Inject constructor(
     private var inavSeen =
         prefs.getBoolean(context.getString(R.string.pref_key_osnma_inav_seen), false)
 
-    // Results of the "Known Android issues" checks of earlier sessions, per Android build
-    private var knownIssuesHistory = KnownIssuesStore.load(prefs)
+    // Results of the "Known Android issues" checks of earlier sessions, per Android build. In
+    // their own preferences file, which isn't backed up or moved to another phone
+    private val observationPrefs = KnownIssuesStore.preferences(context)
+    private var knownIssuesHistory = KnownIssuesStore.load(observationPrefs)
 
     private val _state = MutableStateFlow(
         OsnmaUiState(
@@ -651,7 +653,7 @@ class OsnmaRepository @Inject constructor(
         val updated = knownIssuesHistory.record(results)
         if (updated != knownIssuesHistory) {
             knownIssuesHistory = updated
-            KnownIssuesStore.save(prefs, updated)
+            KnownIssuesStore.save(observationPrefs, updated)
         }
         return results
     }

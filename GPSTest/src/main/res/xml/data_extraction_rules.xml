@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  What was observed on this phone (Known Android issues, KnownIssuesStore.PREFS_FILE) describes
+  this phone and its Android build, not the user's settings: restored on another phone it would be
+  wrong there, so it's left out. Everything else is backed up as before.
+-->
+<!-- Android 12 and newer (android:dataExtractionRules): cloud backup and device-to-device transfer -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="device_observations.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="device_observations.xml" />
+    </device-transfer>
+</data-extraction-rules>

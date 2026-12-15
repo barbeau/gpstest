@@ -412,7 +412,9 @@ fits several slots. The Pixel 11 Pro numbers each page by the subframe it *ends*
 last page of a subframe (slot 14) carries the next subframe's number; GPSTest also considers
 the previous subframe for that slot (reported to Google as [issue 583431466](https://issuetracker.google.com/issues/583431466)). The Pixel
 10 Pro XL reports numbers from 1 to 30 that don't match the subframes, so they're not used there
-(reported as [issue 583449762](https://issuetracker.google.com/issues/583449762)).
+(reported as [issue 583449762](https://issuetracker.google.com/issues/583449762)). Numbers above
+24 can't be a subframe and count as not matching; -1 and 0 mean "unknown" and aren't counted.
+The IDs are used while no more than 1 in 10 of the matching ones is wrong.
 
 ### Known Android issues screen
 
@@ -426,7 +428,7 @@ result is for this phone and this Android build, not from a list of devices:
 | [580885286](https://issuetracker.google.com/issues/580885286) Many pages missing | fewer than half of at least 10 subframes are complete ("likely": poor reception looks the same). Only subframes that have ended count: a subframe ends 10 s after its last page is due, going by the newest page time at least two satellites have reached (so one misplaced page can't end it early), and last pages that arrive a little late still count | at least half are complete |
 | [583449761](https://issuetracker.google.com/issues/583449761) Pages delivered twice | 3 or more repeats were dropped | 300 pages with fewer than 3 repeats (fewer are shown with their count, as chance) |
 | [583431466](https://issuetracker.google.com/issues/583431466) Last page with the next subframe's number | 3 or more last pages of a subframe, placed by their number, carried the next one | 10 last pages without. Not possible on phones whose message IDs aren't subframe numbers (the issue below), which the screen says |
-| [583449762](https://issuetracker.google.com/issues/583449762) Message IDs aren't subframe numbers | more than 1 in 10 of at least 10 IDs don't match the page's time | 10 IDs that match |
+| [583449762](https://issuetracker.google.com/issues/583449762) Message IDs aren't subframe numbers | of at least 10 IDs, more than 1 wrong per 10 that match the page's time (the same rule as for using them); IDs above 24 count as wrong | 10 IDs that match |
 
 Until there's enough data an issue shows "Not checked yet". The shifted layout needs pages in the
 current session: after tracking stopped, the layout is kept but isn't a new result, so the screen
@@ -437,10 +439,18 @@ screen also tells whether an update fixed it. The screen lists the phone and its
 so a screenshot can go straight into an issue report. With Galileo OSNMA turned off in
 Settings, nothing new is checked.
 
+The results are stored in their own preferences file (`device_observations.xml`), which Android
+leaves out of cloud backups and of the transfer to a new phone (`res/xml/backup_rules.xml`,
+`data_extraction_rules.xml`): they describe this phone, and restored on another one they would
+show up there as "Seen before update".
+
 GNSS keeps running while the screen is open (the main screen normally stops it when it goes to
 the background, unless "run in background" is on), so the checks continue and the results
 update live. Leaving the app from the screen stops GNSS as leaving the main screen does, and
-coming back starts it again, but only if it was on before.
+coming back starts it again, but only if it was on before. If Android ended the main screen
+while this one was open (e.g. with "Don't keep activities"), the screen stops GNSS itself on
+leaving, like the notification's stop button, and coming back opens the main screen first, which
+starts GNSS as on every start.
 
 The unit tests (`KnownIssuesTest`) replay the logs recorded on the Pixel 8 Pro, 10 Pro XL and 11
 Pro (in `library/src/test/resources/osnma`), and each shows the issues it was reported for.
