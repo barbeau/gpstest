@@ -162,7 +162,8 @@ class ForegroundOnlyLocationService : LifecycleService() {
         // An independent time source for the Galileo OSNMA time check, if the build flavor has one
         OsnmaTimeSources.install(applicationContext, osnmaRepository)
         // What the phone delivers, for the GNSS capabilities screen
-        SeenCapabilitiesTracker.init(prefs)
+        // Own preferences file, not backed up (see KnownIssuesStore.PREFS_FILE)
+        SeenCapabilitiesTracker.init(KnownIssuesStore.preferences(this))
 
         csvFileLogger = CsvFileLogger(applicationContext)
         jsonFileLogger = JsonFileLogger(applicationContext)

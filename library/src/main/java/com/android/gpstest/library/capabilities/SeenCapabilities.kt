@@ -172,8 +172,10 @@ data class SeenCapabilities(
 }
 
 /**
- * Collects [SeenCapabilities] from what the service receives, and keeps them in the app's
- * preferences. Called on the main thread (the service's flows); [init] first.
+ * Collects [SeenCapabilities] from what the service receives, and keeps them in the preferences
+ * [init] gets: KnownIssuesStore.preferences(), the file for what was observed on this phone, which
+ * isn't backed up or moved to another phone. Called on the main thread (the service's flows);
+ * [init] first.
  */
 object SeenCapabilitiesTracker {
 
