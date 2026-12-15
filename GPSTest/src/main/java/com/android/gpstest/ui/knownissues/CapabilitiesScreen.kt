@@ -355,10 +355,10 @@ private fun compareItems(context: Context, caps: GnssCapabilities, seen: SeenCap
         .map { SeenCapabilities.navTypeName(it) }
         .sorted()
         .joinToString(" · ")
-    // Antenna info: upstream GPSTest stores what GnssAntennaInfo delivered (for the device
-    // database), as the number of antennas and their carrier frequencies
-    val antennas = prefs.getInt(context.getString(R.string.capability_key_num_antenna), -1)
-    val antennaCfs = prefs.getString(context.getString(R.string.capability_key_antenna_cf), "") ?: ""
+    // Antenna info as the tracker recorded it for this build (not the device-database
+    // preferences, which are never reset)
+    val antennas = seen.antennas
+    val antennaCfs = seen.antennaBands.sorted().joinToString(", ")
     return listOf(
         CompareItem(R.string.capabilities_measurements, declared(caps.hasMeasurements()), seen.measurements),
         CompareItem(

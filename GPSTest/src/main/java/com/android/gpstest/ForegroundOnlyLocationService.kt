@@ -46,6 +46,8 @@ import com.android.gpstest.Application.Companion.app
 import com.android.gpstest.Application.Companion.prefs
 import com.android.gpstest.io.CsvFileLogger
 import com.android.gpstest.io.JsonFileLogger
+import com.android.gpstest.library.data.KnownIssuesStore
+import com.android.gpstest.library.util.CarrierFreqUtils
 import com.android.gpstest.library.capabilities.SeenCapabilitiesTracker
 import com.android.gpstest.library.data.LocationRepository
 import com.android.gpstest.library.data.OsnmaRepository
@@ -545,6 +547,12 @@ class ForegroundOnlyLocationService : LifecycleService() {
             .flowWithLifecycle(lifecycle, Lifecycle.State.STARTED)
             .onEach {
                 //Log.d(TAG, "Service antennas: $it")
+                // For the GNSS capabilities screen (on the main thread, like the other flows)
+                SeenCapabilitiesTracker.onAntennas(
+                    it.size,
+                    it.map { info -> CarrierFreqUtils.getCarrierFrequencyLabel(info) }
+                        .filter { band -> band != CarrierFreqUtils.CF_UNKNOWN && band != CarrierFreqUtils.CF_UNSUPPORTED }
+                )
                 GlobalScope.launch(Dispatchers.IO) {
                     if (writeAntennaInfoToFileCsv(app, prefs) || writeAntennaInfoToFileJson(app, prefs)) {
                         initLogging()
