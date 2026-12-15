@@ -74,6 +74,9 @@ fun KnownIssuesScreen(osnmaState: StateFlow<OsnmaUiState>) {
             Text(
                 text = stringResource(R.string.known_issues_intro),
                 fontSize = 14.sp,
+                // Outside a card there's no content color from the theme: without this, the text
+                // is black, unreadable in the dark theme
+                color = MaterialTheme.colors.onSurface,
                 modifier = Modifier
                     .alpha(0.8f)
                     .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
@@ -106,6 +109,7 @@ fun KnownIssuesScreen(osnmaState: StateFlow<OsnmaUiState>) {
             Text(
                 text = stringResource(R.string.known_issues_footer),
                 fontSize = 13.sp,
+                color = MaterialTheme.colors.onSurface,
                 modifier = Modifier
                     .alpha(0.7f)
                     .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)
