@@ -25,11 +25,14 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.android.gpstest.Application
 import com.android.gpstest.Application.Companion.prefs
+import com.android.gpstest.ForegroundOnlyLocationService
 import com.android.gpstest.R
 import com.android.gpstest.ui.MainActivity
 import com.android.gpstest.library.data.OsnmaRepository
 import com.android.gpstest.library.util.LibUIUtils
 import com.android.gpstest.library.util.PreferenceUtil.darkTheme
+import com.android.gpstest.library.util.PreferenceUtil.runInBackground
+import com.android.gpstest.library.util.PreferenceUtils.isTrackingStarted
 import com.android.gpstest.ui.theme.AppTheme
 import dagger.hilt.android.AndroidEntryPoint
 import java.lang.ref.WeakReference
@@ -101,7 +104,16 @@ class KnownIssuesActivity : AppCompatActivity() {
         // Not finishing and not rotating: the user left the app from this screen (Home, recent
         // apps, another app on top)
         if (!isFinishing && !isChangingConfigurations) {
-            gnssHost?.get()?.onKnownIssuesLeftApp()
+            val host = gnssHost?.get()
+            if (host != null) {
+                host.onKnownIssuesLeftApp()
+            } else if (isTrackingStarted(prefs) && !runInBackground(this, prefs)) {
+                // MainActivity is gone (e.g. Android destroyed it while this screen was open,
+                // as with "Don't keep activities"), so nothing else would stop GNSS: stop it
+                // here, as MainActivity would. When the user comes back, onStart() hands over to
+                // MainActivity, which starts GNSS again as on every start
+                ForegroundOnlyLocationService.stopTracking(this)
+            }
         }
     }
 
