@@ -439,6 +439,11 @@ screen also tells whether an update fixed it. The screen lists the phone and its
 so a screenshot can go straight into an issue report. With Galileo OSNMA turned off in
 Settings, nothing new is checked.
 
+The results are stored in their own preferences file (`device_observations.xml`), which Android
+leaves out of cloud backups and of the transfer to a new phone (`res/xml/backup_rules.xml`,
+`data_extraction_rules.xml`): they describe this phone, and restored on another one they would
+show up there as "Seen before update".
+
 GNSS keeps running while the screen is open (the main screen normally stops it when it goes to
 the background, unless "run in background" is on), so the checks continue and the results
 update live. Leaving the app from the screen stops GNSS as leaving the main screen does, and
