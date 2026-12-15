@@ -416,7 +416,7 @@ the previous subframe for that slot (reported to Google as [issue 583431466](htt
 
 ### Known Android issues screen
 
-**Known Android issues** in the navigation drawer (between Settings and Help) shows which of
+**Known Android issues** (in the navigation drawer, Help → Known Android issues) shows which of
 these bugs the phone has. The checks run on the Galileo pages GPSTest receives anyway, so the
 result is for this phone and this Android build, not from a list of devices:
 
@@ -424,11 +424,13 @@ result is for this phone and this Android build, not from a list of devices:
 | --- | --- | --- |
 | [580675649](https://issuetracker.google.com/issues/580675649) Pages shifted by 4 bits | the layout detection finds the shifted layout | the documented layout is detected |
 | [580885286](https://issuetracker.google.com/issues/580885286) Many pages missing | fewer than half of at least 10 subframes are complete ("likely": poor reception looks the same). Only subframes that have ended count: a subframe ends 10 s after its last page is due, going by the newest page time at least two satellites have reached (so one misplaced page can't end it early), and last pages that arrive a little late still count | at least half are complete |
-| [583449761](https://issuetracker.google.com/issues/583449761) Pages delivered twice | 3 or more repeats were dropped | 300 pages without repeats |
-| [583431466](https://issuetracker.google.com/issues/583431466) Last page with the next subframe's number | 3 or more last pages of a subframe, placed by their number, carried the next one | 10 last pages without |
+| [583449761](https://issuetracker.google.com/issues/583449761) Pages delivered twice | 3 or more repeats were dropped | 300 pages with fewer than 3 repeats (fewer are shown with their count, as chance) |
+| [583431466](https://issuetracker.google.com/issues/583431466) Last page with the next subframe's number | 3 or more last pages of a subframe, placed by their number, carried the next one | 10 last pages without. Not possible on phones whose message IDs aren't subframe numbers (the issue below), which the screen says |
 | [583449762](https://issuetracker.google.com/issues/583449762) Message IDs aren't subframe numbers | more than 1 in 10 of at least 10 IDs don't match the page's time | 10 IDs that match |
 
-Until there's enough data an issue shows "Not checked yet". The results are kept per Android
+Until there's enough data an issue shows "Not checked yet". The shifted layout needs pages in the
+current session: after tracking stopped, the layout is kept but isn't a new result, so the screen
+shows the earlier sessions' result then. The results are kept per Android
 build (`Build.FINGERPRINT`): an issue seen once stays "Detected" on that build. After a system
 update it shows "Seen before update" until it's seen or ruled out on the new build, so the
 screen also tells whether an update fixed it. The screen lists the phone and its Android build,
