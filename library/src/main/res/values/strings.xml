@@ -702,7 +702,6 @@
     <string name="capabilities_adr">Carrier phase (ADR)</string>
     <string name="capabilities_agc">AGC</string>
     <string name="capabilities_antenna_info">Antenna info</string>
-    <string name="capabilities_antennas">%1$d antennas</string>
     <string name="capabilities_satellite_pvt">Satellite positions from chip</string>
     <string name="capabilities_correlation_vectors">Correlation vectors</string>
     <string name="capabilities_nmea">NMEA</string>

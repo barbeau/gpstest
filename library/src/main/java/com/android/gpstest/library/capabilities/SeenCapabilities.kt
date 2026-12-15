@@ -58,11 +58,12 @@ data class SeenCapabilities(
      */
     val signalsInFix: Set<String> = emptySet(),
     /**
-     * Antennas GnssAntennaInfo described (0: none yet). Tracked here, per build and cleared with
-     * the rest: the preferences upstream GPSTest keeps for the device database
-     * (capability_key_num_antenna) are never reset
+     * Most GnssAntennaInfo entries received at once (0: none yet). Android gives one entry per
+     * band, so this isn't the number of physical antennas and isn't shown; > 0 means antenna
+     * info arrived. Tracked here, per build and cleared with the rest: the preferences upstream
+     * GPSTest keeps for the device database (capability_key_num_antenna) are never reset
      */
-    val antennas: Int = 0,
+    val antennaEntries: Int = 0,
     /** The bands of those antennas (CarrierFreqUtils labels, e.g. "L1", "L5") */
     val antennaBands: Set<String> = emptySet()
 ) {
@@ -195,7 +196,7 @@ object SeenCapabilitiesTracker {
     private const val KEY_NMEA = "capabilities_seen_nmea"
     private const val KEY_SIGNALS = "capabilities_seen_signals"
     private const val KEY_SIGNALS_IN_FIX = "capabilities_seen_signals_in_fix"
-    private const val KEY_ANTENNAS = "capabilities_seen_antennas"
+    private const val KEY_ANTENNA_ENTRIES = "capabilities_seen_antenna_entries"
     private const val KEY_ANTENNA_BANDS = "capabilities_seen_antenna_bands"
 
     private var prefs: SharedPreferences? = null
@@ -222,7 +223,7 @@ object SeenCapabilitiesTracker {
             nmea = prefs.getBoolean(KEY_NMEA, false),
             signals = prefs.getStringSet(KEY_SIGNALS, emptySet())?.toSet() ?: emptySet(),
             signalsInFix = prefs.getStringSet(KEY_SIGNALS_IN_FIX, emptySet())?.toSet() ?: emptySet(),
-            antennas = prefs.getInt(KEY_ANTENNAS, 0),
+            antennaEntries = prefs.getInt(KEY_ANTENNA_ENTRIES, 0),
             antennaBands = prefs.getStringSet(KEY_ANTENNA_BANDS, emptySet())?.toSet() ?: emptySet()
         )
         if (stored.build == build) {
@@ -285,12 +286,16 @@ object SeenCapabilitiesTracker {
     }
 
     /**
-     * GnssAntennaInfo arrived: the number of antennas and their bands (the service converts them
-     * with CarrierFreqUtils, so this needs no Android 11 API)
+     * GnssAntennaInfo arrived: how many entries (one per band, see [SeenCapabilities.antennaEntries])
+     * and their bands (the service converts them with CarrierFreqUtils, so this needs no
+     * Android 11 API)
      */
-    fun onAntennas(count: Int, bands: Collection<String>) {
+    fun onAntennas(entries: Int, bands: Collection<String>) {
         val old = _state.value
-        val new = old.copy(antennas = maxOf(old.antennas, count), antennaBands = old.antennaBands + bands)
+        val new = old.copy(
+            antennaEntries = maxOf(old.antennaEntries, entries),
+            antennaBands = old.antennaBands + bands
+        )
         if (new != old) update(new)
     }
 
@@ -308,7 +313,7 @@ object SeenCapabilitiesTracker {
             putBoolean(KEY_NMEA, new.nmea)
             putStringSet(KEY_SIGNALS, new.signals)
             putStringSet(KEY_SIGNALS_IN_FIX, new.signalsInFix)
-            putInt(KEY_ANTENNAS, new.antennas)
+            putInt(KEY_ANTENNA_ENTRIES, new.antennaEntries)
             putStringSet(KEY_ANTENNA_BANDS, new.antennaBands)
         }
     }

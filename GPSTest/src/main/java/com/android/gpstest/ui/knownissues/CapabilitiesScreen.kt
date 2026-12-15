@@ -383,7 +383,8 @@ private fun compareItems(context: Context, caps: GnssCapabilities, seen: SeenCap
         .joinToString(" · ")
     // Antenna info as the tracker recorded it for this build (not the device-database
     // preferences, which are never reset)
-    val antennas = seen.antennas
+    // Only the bands: Android gives one GnssAntennaInfo entry per band, not per physical
+    // antenna, so a count would be misleading
     val antennaCfs = seen.antennaBands.sorted().joinToString(", ")
     return listOf(
         CompareItem(R.string.capabilities_measurements, declared(caps.hasMeasurements()), seen.measurements),
@@ -417,11 +418,8 @@ private fun compareItems(context: Context, caps: GnssCapabilities, seen: SeenCap
         CompareItem(
             R.string.capabilities_antenna_info,
             declared(caps.hasAntennaInfo()),
-            antennas > 0,
-            listOf(
-                context.getString(R.string.capabilities_antennas, antennas),
-                antennaCfs
-            ).filter { it.isNotEmpty() }.joinToString(", ")
+            seen.antennaEntries > 0,
+            antennaCfs
         ),
         CompareItem(R.string.capabilities_nmea, Declared.NONE, seen.nmea)
     )
