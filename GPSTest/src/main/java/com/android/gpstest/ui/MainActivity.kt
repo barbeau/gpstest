@@ -42,6 +42,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.view.GravityCompat
 import androidx.core.view.MenuItemCompat
@@ -505,11 +506,18 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun setupStartState(savedInstanceState: Bundle?) {
+        // GNSS was on, and the Known issues screen stopped it when the user left the app while
+        // no MainActivity was there (KnownIssuesActivity.onStop): start it again, once
+        val stoppedByKnownIssues =
+            prefs.getBoolean(KnownIssuesActivity.PREF_GNSS_STOPPED_ON_LEAVE, false)
+        if (stoppedByKnownIssues) {
+            prefs.edit { remove(KnownIssuesActivity.PREF_GNSS_STOPPED_ON_LEAVE) }
+        }
         // Use "Auto-start GNSS" setting, or existing tracking state (e.g., if service is running)
         if (prefs.getBoolean(
                 getString(R.string.pref_key_auto_start_gps),
                 true
-            ) || isTrackingStarted(prefs)
+            ) || isTrackingStarted(prefs) || stoppedByKnownIssues
         ) {
             gpsStart()
         }

@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.android.gpstest.Application
+import androidx.core.content.edit
 import com.android.gpstest.Application.Companion.prefs
 import com.android.gpstest.ForegroundOnlyLocationService
 import com.android.gpstest.R
@@ -110,8 +111,11 @@ class KnownIssuesActivity : AppCompatActivity() {
             } else if (isTrackingStarted(prefs) && !runInBackground(this, prefs)) {
                 // MainActivity is gone (e.g. Android destroyed it while this screen was open,
                 // as with "Don't keep activities"), so nothing else would stop GNSS: stop it
-                // here, as MainActivity would. When the user comes back, onStart() hands over to
-                // MainActivity, which starts GNSS again as on every start
+                // here, as MainActivity would. The stop saves tracking as off, so a new
+                // MainActivity wouldn't start it again (unless auto-start is on): the marker
+                // tells it to, on whatever way the user comes back (see
+                // MainActivity.setupStartState)
+                prefs.edit { putBoolean(PREF_GNSS_STOPPED_ON_LEAVE, true) }
                 ForegroundOnlyLocationService.stopTracking(this)
             }
         }
@@ -124,7 +128,8 @@ class KnownIssuesActivity : AppCompatActivity() {
         // ended the app in the background and restores only this screen, or when switching
         // back to it in the recent apps after MainActivity was in front (which ends this
         // screen's hold on GNSS). Hand over to MainActivity: it starts GNSS as on every start
-        // (or not, if the user had turned it off) and opens this screen again on top
+        // (or not, if the user had turned it off; it does if onStop() stopped it, see
+        // PREF_GNSS_STOPPED_ON_LEAVE) and opens this screen again on top
         if (gnssHost?.get() == null) {
             startActivity(
                 Intent(this, MainActivity::class.java)
@@ -159,5 +164,12 @@ class KnownIssuesActivity : AppCompatActivity() {
          * reference, so this static field can never keep a destroyed MainActivity in memory.
          */
         var gnssHost: WeakReference<GnssHost>? = null
+
+        /**
+         * Set when this screen stopped GNSS itself on leaving because MainActivity was gone
+         * (onStop): the next MainActivity starts GNSS again and clears it. In the preferences,
+         * as no activity survives in between.
+         */
+        const val PREF_GNSS_STOPPED_ON_LEAVE = "known_issues_gnss_stopped_on_leave"
     }
 }
