@@ -449,8 +449,8 @@ the background, unless "run in background" is on), so the checks continue and th
 update live. Leaving the app from the screen stops GNSS as leaving the main screen does, and
 coming back starts it again, but only if it was on before. If Android ended the main screen
 while this one was open (e.g. with "Don't keep activities"), the screen stops GNSS itself on
-leaving, like the notification's stop button, and coming back opens the main screen first, which
-starts GNSS as on every start.
+leaving, like the notification's stop button, and notes that it did: coming back opens the main
+screen first, which starts GNSS again because of that note (also with "Auto-start GNSS" off).
 
 The unit tests (`KnownIssuesTest`) replay the logs recorded on the Pixel 8 Pro, 10 Pro XL and 11
 Pro (in `library/src/test/resources/osnma`), and each shows the issues it was reported for.
