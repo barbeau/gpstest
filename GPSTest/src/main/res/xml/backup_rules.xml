@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  What was observed on this phone (Known Android issues, KnownIssuesStore.PREFS_FILE) describes
+  this phone and its Android build, not the user's settings: restored on another phone it would be
+  wrong there, so it's left out. Everything else is backed up as before.
+-->
+<!-- Android 11 and older (android:fullBackupContent) -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="device_observations.xml" />
+</full-backup-content>

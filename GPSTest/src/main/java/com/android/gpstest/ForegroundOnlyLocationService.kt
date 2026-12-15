@@ -777,5 +777,23 @@ class ForegroundOnlyLocationService : LifecycleService() {
         private const val OSNMA_NOTIFICATION_CHANNEL = "gpstest_osnma_warnings"
 
         private const val UNBIND_DELAY_MILLIS = 3_000L
+
+        /**
+         * Stops tracking without a bound activity, the same way as the notification's stop
+         * button. Used by the Known issues screen when the user leaves the app from it and
+         * MainActivity, which normally stops GNSS, is gone.
+         */
+        fun stopTracking(context: Context) {
+            try {
+                context.startService(
+                    Intent(context, ForegroundOnlyLocationService::class.java)
+                        .putExtra(EXTRA_CANCEL_LOCATION_TRACKING_FROM_NOTIFICATION, true)
+                )
+            } catch (e: IllegalStateException) {
+                // Android doesn't allow starting a service from the background. With a running
+                // foreground service the app isn't in the background, so this is unlikely
+                Log.e(TAG, "Couldn't stop tracking", e)
+            }
+        }
     }
 }
