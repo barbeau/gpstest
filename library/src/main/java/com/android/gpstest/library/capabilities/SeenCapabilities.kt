@@ -130,42 +130,49 @@ data class SeenCapabilities(
         }
 
         /**
-         * The band of a tracked signal, with the same labels as [declaredSignal]. SBAS by its
-         * frequency (L1 or L5): CarrierFreqUtils names SBAS bands by satellite, which gives e.g.
-         * B1C for the BeiDou SBAS GEO at 1575.42 MHz and nothing for satellites it doesn't list,
-         * while the declarations only have the frequency. Null if the band isn't known.
+         * The band name of [mhz] in [system], with the labels the rest of GPSTest uses
+         * (CarrierFreqUtils). One mapping for tracked ([seenBand]) and declared ([declaredSignal])
+         * signals, so they compare: SBAS by frequency (L1 or L5 at the GPS frequencies, whatever
+         * the system), as CarrierFreqUtils.getSbasCf() names SBAS bands per satellite instead
+         * (e.g. B1C for the BeiDou SBAS GEO at 1575.42 MHz, nothing for GEOs it doesn't list).
+         * Null if the band isn't known.
          */
-        fun seenBand(s: SatelliteStatus): String? {
-            if (!s.hasCarrierFrequency) return null
-            val band = if (s.gnssType == GnssType.SBAS) {
-                CarrierFreqUtils.getNavstarCF(s.carrierFrequencyHz / 1e6)
-            } else {
-                CarrierFreqUtils.getCarrierFrequencyLabel(s)
+        private fun bandOf(system: GnssType, mhz: Double): String? {
+            val band = when (system) {
+                GnssType.NAVSTAR, GnssType.SBAS -> CarrierFreqUtils.getNavstarCF(mhz)
+                GnssType.GLONASS -> CarrierFreqUtils.getGlonassCf(mhz)
+                GnssType.BEIDOU -> CarrierFreqUtils.getBeidoucCf(mhz)
+                GnssType.QZSS -> CarrierFreqUtils.getQzssCf(mhz)
+                GnssType.GALILEO -> CarrierFreqUtils.getGalileoCf(mhz)
+                GnssType.IRNSS -> CarrierFreqUtils.getIrnssCf(mhz)
+                else -> return null
             }
             return band.takeUnless {
                 it == CarrierFreqUtils.CF_UNKNOWN || it == CarrierFreqUtils.CF_UNSUPPORTED
             }
         }
 
+        /** The band of a tracked signal (see [bandOf]); null without a carrier frequency */
+        fun seenBand(s: SatelliteStatus): String? =
+            if (s.hasCarrierFrequency) bandOf(s.gnssType, s.carrierFrequencyHz / 1e6) else null
+
         /**
          * The band of a signal Android declares (GnssSignalType): its constellation
-         * (GnssStatus.CONSTELLATION_*) and carrier frequency, with the same labels the rest of
-         * GPSTest uses (CarrierFreqUtils). Null if the band isn't known.
+         * (GnssStatus.CONSTELLATION_*) and carrier frequency (see [bandOf]). Null if the band
+         * isn't known.
          */
         fun declaredSignal(constellation: Int, carrierFrequencyHz: Double): Pair<GnssType, String>? {
-            val mhz = carrierFrequencyHz / 1e6
-            val (system, band) = when (constellation) {
-                GnssStatus.CONSTELLATION_GPS -> GnssType.NAVSTAR to CarrierFreqUtils.getNavstarCF(mhz)
-                GnssStatus.CONSTELLATION_GLONASS -> GnssType.GLONASS to CarrierFreqUtils.getGlonassCf(mhz)
-                GnssStatus.CONSTELLATION_BEIDOU -> GnssType.BEIDOU to CarrierFreqUtils.getBeidoucCf(mhz)
-                GnssStatus.CONSTELLATION_QZSS -> GnssType.QZSS to CarrierFreqUtils.getQzssCf(mhz)
-                GnssStatus.CONSTELLATION_GALILEO -> GnssType.GALILEO to CarrierFreqUtils.getGalileoCf(mhz)
-                GnssStatus.CONSTELLATION_IRNSS -> GnssType.IRNSS to CarrierFreqUtils.getIrnssCf(mhz)
-                // SBAS: L1 and L5 at the GPS frequencies, whatever the system
-                GnssStatus.CONSTELLATION_SBAS -> GnssType.SBAS to CarrierFreqUtils.getNavstarCF(mhz)
+            val system = when (constellation) {
+                GnssStatus.CONSTELLATION_GPS -> GnssType.NAVSTAR
+                GnssStatus.CONSTELLATION_GLONASS -> GnssType.GLONASS
+                GnssStatus.CONSTELLATION_BEIDOU -> GnssType.BEIDOU
+                GnssStatus.CONSTELLATION_QZSS -> GnssType.QZSS
+                GnssStatus.CONSTELLATION_GALILEO -> GnssType.GALILEO
+                GnssStatus.CONSTELLATION_IRNSS -> GnssType.IRNSS
+                GnssStatus.CONSTELLATION_SBAS -> GnssType.SBAS
                 else -> return null
             }
-            if (band == CarrierFreqUtils.CF_UNKNOWN || band == CarrierFreqUtils.CF_UNSUPPORTED) return null
+            val band = bandOf(system, carrierFrequencyHz / 1e6) ?: return null
             return system to band
         }
     }
