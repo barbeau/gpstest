@@ -22,7 +22,7 @@ GPSTest is an open-source Android GNSS (GPS, GLONASS, QZSS, BeiDou, Galileo, IRN
 | `osmdroid` | `com.android.gpstest.osmdroid` | F-Droid (FOSS) | OSMDroid; **zero** Google Play Services / proprietary dependencies |
 
 - Flavor-specific code lives in `GPSTest/src/google/` and `GPSTest/src/osmdroid/` (e.g., `MapFragment`, `MapUtils`, `BuildUtils`, `OsnmaTimeSources`).
-- **FOSS rule**: Never add Google Play Services or other proprietary dependencies to `:library` or the `osmdroid` flavor. Scope GMS dependencies strictly to `googleImplementation` and `GPSTest/src/google/`, and provide a matching `osmdroid` implementation whenever a flavor-specific API is added or changed.
+- **FOSS rule**: Never add Google Play Services or other proprietary dependencies to `:library` or the `:GPSTest` `osmdroid` flavor. In `:GPSTest`, scope GMS dependencies strictly to `googleImplementation` and `GPSTest/src/google/`, and provide a matching `osmdroid` implementation whenever a flavor-specific API is added or changed. The `:wear` module has no product flavors and may use Wear-specific GMS dependencies (such as `play-services-wearable`).
 
 ## Build, Lint, and Test Commands
 
@@ -52,7 +52,9 @@ Requires **JDK 17** (matching `compileOptions` and CI) and Android SDK with API 
 
 - **Languages (Kotlin-first)**: Mixed Kotlin (`2.1.0`) and legacy Java (JVM 17). The app is **Kotlin-first** going forward—write all new code in idiomatic Kotlin. Keep edits to existing Java files consistent with surrounding style, and perform any Java-to-Kotlin refactors in **small, easily reviewable pull requests** (ideally separate from unrelated feature or bug-fix changes).
 - **UI Toolkit (Hybrid)**:
-  - Jetpack Compose **Material 2** (`androidx.compose.material`, *not* Material 3) is used for `StatusScreen`, `LocationCard`, `OsnmaCard`, and Wear OS (`:wear`). Do not introduce Material 3 dependencies/APIs unless explicitly requested.
+  - Jetpack Compose **Material 2** (`androidx.compose.material`, *not* Material 3) is used for phone screens (`StatusScreen`, `LocationCard`, `OsnmaCard`).
+  - Wear OS (`:wear`) uses **Wear Compose Material** (`androidx.wear.compose.material` and the Wear `MaterialTheme` via `GpstestTheme`), not the phone Material theme.
+  - Do not introduce Material 3 (or Wear Material 3) dependencies/APIs unless explicitly requested.
   - XML layouts + ViewBinding/DataBinding + custom Views (`GpsSkyView`) are used for `MainActivity`, `NavigationDrawerFragment`, `SkyFragment`, `MapFragment`, `Preferences`, and share dialogs.
 - **Dark Theme**: Controlled by an explicit user preference (`PreferenceUtil.darkTheme(app, prefs)`) rather than `isSystemInDarkTheme()` directly. Verify UI changes in **both Light and Dark themes**. When changing theme/dialog XML styles, run `DarkThemeDialogStyleTest` in `:library`.
 - **Dependency Injection**: Hilt (`@HiltAndroidApp`, `@AndroidEntryPoint`, `DataModule` in `:library`) using `kapt`.
