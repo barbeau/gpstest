@@ -21,6 +21,7 @@ import android.content.DialogInterface
 import android.content.Intent
 import android.location.Location
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.text.TextUtils
 import android.widget.CheckBox
@@ -195,10 +196,23 @@ internal object UIUtils {
         return bundle
     }
 
-    fun createHelpDialog(activity: Activity): Dialog {
+    /**
+     * The Help list: What's New, About, Known Android issues and GNSS capabilities.
+     * [openKnownIssues] and [openCapabilities] open the latter two; MainActivity passes functions
+     * that keep GNSS running while they're open.
+     */
+    fun createHelpDialog(
+        activity: Activity,
+        openKnownIssues: () -> Unit,
+        openCapabilities: () -> Unit
+    ): Dialog {
         val builder = AlertDialog.Builder(activity)
         builder.setTitle(R.string.title_help)
-        val options = R.array.main_help_options
+        // GNSS capabilities (the last item) needs Android 14 (API 34); left out before. The other
+        // items keep their index
+        val options = activity.resources.getTextArray(R.array.main_help_options).let {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) it else it.copyOfRange(0, 3)
+        }
         builder.setItems(
             options
         ) { dialog: DialogInterface?, which: Int ->
@@ -207,6 +221,8 @@ internal object UIUtils {
                     LibUIUtils.WHATSNEW_DIALOG
                 )
                 1 -> activity.startActivity(Intent(activity, HelpActivity::class.java))
+                2 -> openKnownIssues()
+                3 -> openCapabilities()
             }
         }
         return builder.create()
