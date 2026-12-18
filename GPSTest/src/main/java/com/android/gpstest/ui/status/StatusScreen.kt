@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import com.android.gpstest.Application.Companion.app
 import com.android.gpstest.Application.Companion.prefs
 import com.android.gpstest.R
+import com.android.gpstest.library.data.FirstFixState
 import com.android.gpstest.library.data.FixState
 import com.android.gpstest.library.data.OsnmaUiState
 import com.android.gpstest.library.model.DilutionOfPrecision
@@ -82,7 +83,7 @@ fun StatusScreen(viewModel: SignalInfoViewModel, osnmaState: StateFlow<OsnmaUiSt
     // Observe LiveData from ViewModel
     //
     val location: Location by viewModel.location.observeAsState(Location("default"))
-    val ttff: String by viewModel.ttff.observeAsState("")
+    val firstFixState by viewModel.firstFixState.observeAsState(FirstFixState.NotAcquired)
     val altitudeMsl: Double by viewModel.altitudeMsl.observeAsState(Double.NaN)
     val dop: DilutionOfPrecision by viewModel.dop.observeAsState(DilutionOfPrecision(Double.NaN,Double.NaN,Double.NaN))
     val satelliteMetadata: SatelliteMetadata by viewModel.filteredSatelliteMetadata.observeAsState(
@@ -102,7 +103,7 @@ fun StatusScreen(viewModel: SignalInfoViewModel, osnmaState: StateFlow<OsnmaUiSt
         Column {
             LocationCard(
                 location,
-                ttff,
+                firstFixState,
                 altitudeMsl,
                 dop,
                 satelliteMetadata,

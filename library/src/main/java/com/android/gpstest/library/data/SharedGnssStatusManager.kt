@@ -72,10 +72,12 @@ class SharedGnssStatusManager constructor(
         val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         val callback: GnssStatus.Callback = object : GnssStatus.Callback() {
             override fun onStarted() {
+                _firstFixState.value = FirstFixState.Waiting(SystemClock.elapsedRealtime())
                 _statusState.value = GnssStatusState.Started
             }
 
             override fun onStopped() {
+                _firstFixState.value = FirstFixState.NotAcquired
                 _statusState.value = GnssStatusState.Stopped
             }
 
@@ -175,6 +177,8 @@ sealed class FixState {
 
 // GNSS first fix state
 sealed class FirstFixState {
+    data class Waiting(val startElapsedMillis: Long) : FirstFixState()
+
     /**
      * [ttffMillis] the time from start of GNSS to first fix in milliseconds.
      */
