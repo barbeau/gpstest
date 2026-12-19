@@ -122,6 +122,13 @@ class SharedGnssStatusManager constructor(
             close() // in case of exception, close the Flow
         }
 
+        // Android doesn't replay onStarted() to a new callback if GNSS is already running (e.g.,
+        // for another app), so start counting from registration. A later onStarted() or
+        // onFirstFix() still takes precedence.
+        if (_firstFixState.value == FirstFixState.NotAcquired) {
+            _firstFixState.value = FirstFixState.Waiting(SystemClock.elapsedRealtime())
+        }
+
         awaitClose {
             Log.d(TAG, "Stopping GnssStatus updates")
             locationManager.unregisterGnssStatusCallback(callback) // clean up when Flow collection ends
