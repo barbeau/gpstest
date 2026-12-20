@@ -130,13 +130,18 @@ class KnownIssuesActivity : AppCompatActivity() {
             val host = gnssHost?.get()
             if (host != null) {
                 host.onKnownIssuesLeftApp()
-            } else if (isTrackingStarted(prefs) && !runInBackground(this, prefs)) {
+            } else if (!mainActivityResumed && isTrackingStarted(prefs) &&
+                !runInBackground(this, prefs)
+            ) {
                 // MainActivity is gone (e.g. Android destroyed it while this screen was open,
                 // as with "Don't keep activities"), so nothing else would stop GNSS: stop it
                 // here, as MainActivity would. The stop saves tracking as off, so a new
                 // MainActivity wouldn't start it again (unless auto-start is on): the marker
                 // tells it to, on whatever way the user comes back (see
-                // MainActivity.setupStartState)
+                // MainActivity.setupStartState). Not if MainActivity is in front: switching from
+                // this screen to it (e.g. in the recent apps) can resume it before this onStop(),
+                // and it clears gnssHost when it resumes, so this isn't leaving the app and
+                // MainActivity runs GNSS
                 setGnssStoppedOnLeave(this, true)
                 ForegroundOnlyLocationService.stopTracking(this)
             }
@@ -220,6 +225,13 @@ class KnownIssuesActivity : AppCompatActivity() {
          * reference, so this static field can never keep a destroyed MainActivity in memory.
          */
         var gnssHost: WeakReference<GnssHost>? = null
+
+        /**
+         * True while MainActivity is resumed (set in its onResume(), cleared in its onPause()).
+         * Then onStop() here never stops GNSS: MainActivity is in front and runs it.
+         */
+        @Volatile
+        var mainActivityResumed = false
 
         /**
          * Set when GNSS was on and was stopped because the user left the app from this screen
