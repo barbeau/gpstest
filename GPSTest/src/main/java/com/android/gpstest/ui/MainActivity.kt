@@ -42,7 +42,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import androidx.core.content.edit
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.view.GravityCompat
 import androidx.core.view.MenuItemCompat
@@ -131,10 +130,6 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
     // onPause() doesn't stop GNSS, so the checks keep running and the screen updates live
     private var knownIssuesOpen = false
 
-    // True if GNSS was stopped because the user left the app from the Known issues screen, so it
-    // is started again when they come back to that screen
-    private var gnssStoppedFromKnownIssues = false
-
     // True if the Known issues screen asked to be reopened (it came back without this activity,
     // see KnownIssuesActivity.onStart); done at the end of the next onResume()
     private var reopenKnownIssues = false
@@ -176,8 +171,9 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
 
     /** Called when the activity is first created.  */
     public override fun onCreate(savedInstanceState: Bundle?) {
-        reopenScreen = intent.getStringExtra(KnownIssuesActivity.EXTRA_SCREEN)
-        reopenKnownIssues = takeOpenKnownIssues(intent)
+        // Asked by the Known issues screen to open it again (and which one); read before taking it
+        reopenScreen = KnownIssuesActivity.requestedScreen()
+        reopenKnownIssues = KnownIssuesActivity.takeReopenRequest()
         // Set theme
         if (darkTheme(app, prefs)) {
             setTheme(R.style.AppTheme_Dark_NoActionBar)
@@ -244,10 +240,11 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.hasExtra(KnownIssuesActivity.EXTRA_SCREEN)) {
-            reopenScreen = intent.getStringExtra(KnownIssuesActivity.EXTRA_SCREEN)
+        val requestedScreen = KnownIssuesActivity.requestedScreen()
+        if (KnownIssuesActivity.takeReopenRequest()) {
+            reopenKnownIssues = true
+            reopenScreen = requestedScreen
         }
-        if (takeOpenKnownIssues(intent)) reopenKnownIssues = true
         // If another app is passing in a ground truth location, recreate the activity to initialize an existing instance
         if (IOUtils.isShowRadarIntent(app, intent) || IOUtils.isGeoIntent(app, intent)) {
             recreateApp(intent)
@@ -285,7 +282,6 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
         // Back from the Known issues screen (if it was open): from here on, onPause() stops GNSS
         // again as usual. GNSS itself is (re)started below as on every resume
         knownIssuesOpen = false
-        gnssStoppedFromKnownIssues = false
         KnownIssuesActivity.gnssHost = null
         shareDialogOpen = false
         if (!userDeniedPermission) {
@@ -477,18 +473,6 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
         return true
     }
 
-    /**
-     * Whether [intent] asks to open the Known issues screen (EXTRA_OPEN_KNOWN_ISSUES). The extra
-     * is removed, so it's acted on only once: Android keeps the activity's intent when it
-     * recreates it (e.g. on rotation), which would otherwise open the screen again.
-     */
-    private fun takeOpenKnownIssues(intent: Intent): Boolean {
-        val open = intent.getBooleanExtra(EXTRA_OPEN_KNOWN_ISSUES, false)
-        intent.removeExtra(EXTRA_OPEN_KNOWN_ISSUES)
-        intent.removeExtra(KnownIssuesActivity.EXTRA_SCREEN)
-        return open
-    }
-
     /** Opens the Known issues screen, keeping GNSS running while it's open (see onPause) */
     private fun openKnownIssues(screen: String? = null) {
         knownIssuesOpen = true
@@ -506,28 +490,25 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
         // if GNSS was actually on: if the user had turned it off with the toolbar switch, coming
         // back must not turn it on
         if (isTrackingStarted(prefs) && stopGnssUnlessRunInBackground()) {
-            gnssStoppedFromKnownIssues = true
+            // Stored, so the restart also happens if Android ends the app before the user comes
+            // back (then setupStartState() of a new MainActivity does it)
+            KnownIssuesActivity.setGnssStoppedOnLeave(this, true)
         }
     }
 
     override fun onKnownIssuesReturned() {
         // Called on every start of the screen, also its first one: only acts if GNSS was stopped
         // in onKnownIssuesLeftApp()
-        if (gnssStoppedFromKnownIssues) {
-            gnssStoppedFromKnownIssues = false
+        if (KnownIssuesActivity.takeGnssStoppedOnLeave(this)) {
             gpsStart()
         }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun setupStartState(savedInstanceState: Bundle?) {
-        // GNSS was on, and the Known issues screen stopped it when the user left the app while
-        // no MainActivity was there (KnownIssuesActivity.onStop): start it again, once
-        val stoppedByKnownIssues =
-            prefs.getBoolean(KnownIssuesActivity.PREF_GNSS_STOPPED_ON_LEAVE, false)
-        if (stoppedByKnownIssues) {
-            prefs.edit { remove(KnownIssuesActivity.PREF_GNSS_STOPPED_ON_LEAVE) }
-        }
+        // GNSS was on, and was stopped when the user left the app from the Known issues screen:
+        // start it again, once (also after Android ended the app in between)
+        val stoppedByKnownIssues = KnownIssuesActivity.takeGnssStoppedOnLeave(this)
         // Use "Auto-start GNSS" setting, or existing tracking state (e.g., if service is running)
         if (prefs.getBoolean(
                 getString(R.string.pref_key_auto_start_gps),
@@ -1050,8 +1031,6 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
     companion object {
         private const val TAG = "GpsTestActivity"
 
-        /** Intent extra: open the Known issues screen once this activity has resumed */
-        const val EXTRA_OPEN_KNOWN_ISSUES = "com.android.gpstest.OPEN_KNOWN_ISSUES"
         private const val SECONDS_TO_MILLISECONDS = 1000
     }
 }

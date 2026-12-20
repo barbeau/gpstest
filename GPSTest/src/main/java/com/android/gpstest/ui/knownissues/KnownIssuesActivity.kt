@@ -34,6 +34,7 @@ import com.android.gpstest.R
 import com.android.gpstest.ui.MainActivity
 import com.android.gpstest.library.data.OsnmaRepository
 import com.android.gpstest.library.util.LibUIUtils
+import com.android.gpstest.library.data.KnownIssuesStore
 import com.android.gpstest.library.util.PreferenceUtil.darkTheme
 import com.android.gpstest.library.util.PreferenceUtil.runInBackground
 import com.android.gpstest.library.util.PreferenceUtils.isTrackingStarted
@@ -136,7 +137,7 @@ class KnownIssuesActivity : AppCompatActivity() {
                 // MainActivity wouldn't start it again (unless auto-start is on): the marker
                 // tells it to, on whatever way the user comes back (see
                 // MainActivity.setupStartState)
-                prefs.edit { putBoolean(PREF_GNSS_STOPPED_ON_LEAVE, true) }
+                setGnssStoppedOnLeave(this, true)
                 ForegroundOnlyLocationService.stopTracking(this)
             }
         }
@@ -150,14 +151,12 @@ class KnownIssuesActivity : AppCompatActivity() {
         // back to it in the recent apps after MainActivity was in front (which ends this
         // screen's hold on GNSS). Hand over to MainActivity: it starts GNSS as on every start
         // (or not, if the user had turned it off; it does if onStop() stopped it, see
-        // PREF_GNSS_STOPPED_ON_LEAVE) and opens this screen again on top
+        // KEY_GNSS_STOPPED_ON_LEAVE) and opens this screen again on top (reopenRequested)
         if (gnssHost?.get() == null) {
-            startActivity(
-                Intent(this, MainActivity::class.java)
-                    .putExtra(MainActivity.EXTRA_OPEN_KNOWN_ISSUES, true)
-                    // Reopen the same screen (Known issues or capabilities)
-                    .putExtra(EXTRA_SCREEN, intent.getStringExtra(EXTRA_SCREEN))
-            )
+            // Reopen the same screen (Known issues or capabilities)
+            reopenScreen = intent.getStringExtra(EXTRA_SCREEN)
+            reopenRequested = true
+            startActivity(Intent(this, MainActivity::class.java))
             finish()
             return
         }
@@ -223,10 +222,51 @@ class KnownIssuesActivity : AppCompatActivity() {
         var gnssHost: WeakReference<GnssHost>? = null
 
         /**
-         * Set when this screen stopped GNSS itself on leaving because MainActivity was gone
-         * (onStop): the next MainActivity starts GNSS again and clears it. In the preferences,
-         * as no activity survives in between.
+         * Set when GNSS was on and was stopped because the user left the app from this screen
+         * (by MainActivity in onKnownIssuesLeftApp(), or by onStop() here when MainActivity is
+         * gone); cleared when GNSS is started again on the way back (onKnownIssuesReturned() or
+         * MainActivity.setupStartState()). Stored, not kept in memory, so it survives Android
+         * ending the app in between, and in the device-local preferences file
+         * (KnownIssuesStore.preferences()), which isn't backed up or moved to another phone: it
+         * describes this phone's tracking session, not a setting.
          */
-        const val PREF_GNSS_STOPPED_ON_LEAVE = "known_issues_gnss_stopped_on_leave"
+        private const val KEY_GNSS_STOPPED_ON_LEAVE = "known_issues_gnss_stopped_on_leave"
+
+        fun setGnssStoppedOnLeave(context: Context, stopped: Boolean) =
+            KnownIssuesStore.preferences(context).edit {
+                if (stopped) putBoolean(KEY_GNSS_STOPPED_ON_LEAVE, true)
+                else remove(KEY_GNSS_STOPPED_ON_LEAVE)
+            }
+
+        /** Whether GNSS was stopped on leaving (see above); clears it, so it's acted on once */
+        fun takeGnssStoppedOnLeave(context: Context): Boolean {
+            val stopped = KnownIssuesStore.preferences(context)
+                .getBoolean(KEY_GNSS_STOPPED_ON_LEAVE, false)
+            if (stopped) setGnssStoppedOnLeave(context, false)
+            return stopped
+        }
+
+        /**
+         * Set by this screen just before it hands over to MainActivity (onStart(), no MainActivity
+         * to run GNSS), taken by MainActivity (takeReopenRequest()). In memory, not an intent
+         * extra: MainActivity is exported, so another app could put an extra into its intent and
+         * open this screen outside the Help list. Both run in the app's process, so nothing
+         * outside the app can set this.
+         */
+        @Volatile
+        private var reopenRequested = false
+
+        // Which screen to reopen ([EXTRA_SCREEN] value; null: Known issues)
+        @Volatile
+        private var reopenScreen: String? = null
+
+        /** The screen asked to reopen (see [reopenRequested]); read before takeReopenRequest() */
+        fun requestedScreen(): String? = reopenScreen
+
+        /** Whether this screen asked to be opened again; clears it, so it's acted on once */
+        fun takeReopenRequest(): Boolean = reopenRequested.also {
+            reopenRequested = false
+            reopenScreen = null
+        }
     }
 }
