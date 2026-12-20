@@ -583,7 +583,8 @@ private fun NavByBandCard(caps: GnssCapabilities, seen: SeenCapabilities) {
             }
         }
         if (!any) {
-            Text(stringResource(R.string.capabilities_no_signals), fontSize = 13.sp, color = grayText)
+            // Same text as the signals table: "declared, but none GPSTest can name" if so
+            Text(stringResource(noSignalsText(caps)), fontSize = 13.sp, color = grayText)
         }
     }
 }
