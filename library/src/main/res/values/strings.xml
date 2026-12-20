@@ -693,6 +693,7 @@
     <string name="capabilities_col_in_fix">In fix</string>
     <string name="capabilities_not_seen">not seen</string>
     <string name="capabilities_no_signals">No signals declared or seen yet</string>
+    <string name="capabilities_signals_not_named">Signals declared, but none that GPSTest can name; none seen yet</string>
     <string name="capabilities_no_nav_messages">No navigation messages delivered so far</string>
     <string name="capabilities_sbas">SBAS</string>
     <string name="capabilities_measurements">Raw measurements</string>

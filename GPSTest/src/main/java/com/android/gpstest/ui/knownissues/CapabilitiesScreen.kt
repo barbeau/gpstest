@@ -468,7 +468,7 @@ private fun SignalsCard(caps: GnssCapabilities, seen: SeenCapabilities) {
         )
         val systems = SYSTEM_ORDER.filter { it in declared || it in tracked }
         if (systems.isEmpty()) {
-            Text(stringResource(R.string.capabilities_no_signals), fontSize = 13.sp, color = grayText)
+            Text(stringResource(noSignalsText(caps)), fontSize = 13.sp, color = grayText)
         }
         val green = greenText
         val blue = blueText
@@ -502,6 +502,15 @@ private fun SignalsCard(caps: GnssCapabilities, seen: SeenCapabilities) {
         }
     }
 }
+
+/**
+ * The text for an empty signals table: the phone declares signals, but none that GPSTest can name
+ * (system and band), or it declares none and none were seen yet
+ */
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+private fun noSignalsText(caps: GnssCapabilities): Int =
+    if (caps.gnssSignalTypes.isEmpty()) R.string.capabilities_no_signals
+    else R.string.capabilities_signals_not_named
 
 /**
  * What the Declared column shows for a system without declared bands: "✗" if the phone declares
@@ -820,7 +829,9 @@ private fun capabilitiesText(
         "${s(R.string.capabilities_section_signals)} (${s(R.string.capabilities_col_declared)} / " +
                 "${s(R.string.capabilities_col_seen)} / ${s(R.string.capabilities_col_in_fix)})"
     )
-    SYSTEM_ORDER.filter { it in declaredBands || it in trackedBands }.forEach { system ->
+    val systems = SYSTEM_ORDER.filter { it in declaredBands || it in trackedBands }
+    if (systems.isEmpty()) appendLine(s(noSignalsText(caps)))
+    systems.forEach { system ->
         val d = declaredBands[system].orEmpty()
         val t = trackedBands[system].orEmpty()
         val seenText = signalParts(d, t, notDeclared, notSeen)
