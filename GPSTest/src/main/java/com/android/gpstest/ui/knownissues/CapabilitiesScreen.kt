@@ -546,6 +546,12 @@ private fun NavByBandCard(caps: GnssCapabilities, seen: SeenCapabilities) {
             bold = true,
             weights = NAV_BY_BAND_WEIGHTS
         )
+        // No navigation message at all yet (e.g. a phone that doesn't deliver them): one line
+        // instead of a row of "not seen" per message type
+        if (seen.navTypes.isEmpty()) {
+            Text(stringResource(R.string.capabilities_no_nav_messages), fontSize = 13.sp, color = grayText)
+            return@CardColumn
+        }
         var any = false
         SYSTEM_ORDER.forEach { system ->
             val bands = (declared[system].orEmpty() + tracked[system].orEmpty()).sorted()
@@ -824,7 +830,8 @@ private fun capabilitiesText(
 
     appendLine()
     appendLine(s(R.string.capabilities_section_nav_by_band))
-    SYSTEM_ORDER.forEach { system ->
+    if (seen.navTypes.isEmpty()) appendLine(s(R.string.capabilities_no_nav_messages))
+    else SYSTEM_ORDER.forEach { system ->
         (declaredBands[system].orEmpty() + trackedBands[system].orEmpty()).sorted().forEach { band ->
             val types = SeenCapabilities.navTypesForBand(system, band)
             if (types.isNotEmpty()) {
