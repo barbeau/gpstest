@@ -449,7 +449,8 @@ the background, unless "run in background" is on), so the checks continue and th
 update live. Leaving the app from the screen stops GNSS as leaving the main screen does, and
 coming back starts it again, but only if it was on before (also with "Auto-start GNSS" off). If
 Android ended the main screen while this one was open (e.g. with "Don't keep activities"), the
-screen stops GNSS itself on leaving, like the notification's stop button. Either way the app
+screen stops GNSS itself on leaving, like the notification's stop button (not when the main
+screen is already in front, e.g. after switching to it in the recent apps). Either way the app
 notes that GNSS was stopped this way, so coming back restarts it even if Android ended the app
 in between; the note is stored in the same device-local file as the results, which isn't backed
 up or moved to another phone.
