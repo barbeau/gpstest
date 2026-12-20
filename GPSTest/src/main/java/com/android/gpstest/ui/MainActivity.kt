@@ -273,6 +273,7 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
         // again as usual. GNSS itself is (re)started below as on every resume
         knownIssuesOpen = false
         KnownIssuesActivity.gnssHost = null
+        KnownIssuesActivity.mainActivityResumed = true
         shareDialogOpen = false
         if (!userDeniedPermission) {
             requestPermissionAndInit(this)
@@ -442,6 +443,7 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
     }
 
     override fun onPause() {
+        KnownIssuesActivity.mainActivityResumed = false
         // Stop GNSS if this isn't a configuration change and the user hasn't opted to run in
         // background. Not when the Known issues screen opens on top of this one: it shows the
         // results of checks that run on the incoming data, so GNSS has to keep running. It tells
