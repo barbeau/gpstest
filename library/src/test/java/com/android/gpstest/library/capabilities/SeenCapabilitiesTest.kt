@@ -43,6 +43,22 @@ class SeenCapabilitiesTest {
         }
 
     @Test
+    fun hardwareNameIsReadable() {
+        // Qualcomm: parts separated by semicolons, one at the end (Samsung S25 Ultra)
+        assertEquals(
+            "qcom, MPSS.DE.7.0-02170.5-PAKALA_GEN_PACK-1",
+            SeenCapabilities.hardwareName("qcom;MPSS.DE.7.0-02170.5-PAKALA_GEN_PACK-1;")
+        )
+        // Broadcom (Pixel 8 Pro): unchanged
+        assertEquals(
+            "Broadcom, BCM4776, GLL ver. 154.20.24 680200",
+            SeenCapabilities.hardwareName("Broadcom, BCM4776, GLL ver. 154.20.24 680200")
+        )
+        assertNull(SeenCapabilities.hardwareName(null))
+        assertNull(SeenCapabilities.hardwareName(" ; "))
+    }
+
+    @Test
     fun seenBandsMatchTheDeclaredOnes() {
         assertEquals("L1", SeenCapabilities.seenBand(sat(GnssType.NAVSTAR, 5, 1575.42)))
         // SBAS by frequency, as declared: the BeiDou SBAS GEO (SVID 130) at 1575.42 MHz is L1, not B1C

@@ -100,6 +100,16 @@ data class SeenCapabilities(
         }
 
         /**
+         * The GNSS hardware name as LocationManager.getGnssHardwareModelName() gives it, readable:
+         * some chips separate its parts with semicolons and end with one (Qualcomm, e.g.
+         * "qcom;MPSS.DE.7.0-02170.5-PAKALA_GEN_PACK-1;"), so the parts are joined with ", ".
+         * Null if there's no name.
+         */
+        fun hardwareName(raw: String?): String? =
+            raw?.split(';')?.map { it.trim() }?.filter { it.isNotEmpty() }
+                ?.joinToString(", ")?.ifEmpty { null }
+
+        /**
          * Short name of a GnssNavigationMessage type, as the signals are usually called (not
          * translated, like the band names elsewhere in the app). Unknown types as their number in
          * hex.

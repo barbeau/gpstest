@@ -228,7 +228,7 @@ private fun DeviceCard(locationManager: LocationManager, seen: SeenCapabilities)
             R.string.known_issues_android,
             stringResource(R.string.known_issues_android_value, Build.VERSION.RELEASE, Build.ID)
         )
-        val name = locationManager.gnssHardwareModelName
+        val name = SeenCapabilities.hardwareName(locationManager.gnssHardwareModelName)
         val year = locationManager.gnssYearOfHardware
         DeviceRow(
             R.string.capabilities_hardware,
@@ -761,7 +761,7 @@ private fun capabilitiesText(
                 context.getString(R.string.known_issues_android_value, Build.VERSION.RELEASE, Build.ID)
     )
     val hardware = listOfNotNull(
-        locationManager.gnssHardwareModelName,
+        SeenCapabilities.hardwareName(locationManager.gnssHardwareModelName),
         locationManager.gnssYearOfHardware.takeIf { it > 0 }?.toString()
     ).joinToString(" · ").ifEmpty { s(R.string.capabilities_unknown) }
     appendLine("${s(R.string.capabilities_hardware)}: $hardware")
