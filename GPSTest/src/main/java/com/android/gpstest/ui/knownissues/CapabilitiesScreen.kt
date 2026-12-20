@@ -474,6 +474,7 @@ private fun SignalsCard(caps: GnssCapabilities, seen: SeenCapabilities) {
         val blue = blueText
         val amber = amberText
         val notDeclared = stringResource(R.string.capabilities_not_declared)
+        val noneDeclared = declaredNone(declared)
         systems.forEach { system ->
             val d = declared[system].orEmpty()
             val t = tracked[system].orEmpty()
@@ -493,7 +494,7 @@ private fun SignalsCard(caps: GnssCapabilities, seen: SeenCapabilities) {
             }
             SignalRow(
                 stringResource(systemName(system)),
-                d.sorted().joinToString(", ").ifEmpty { "–" },
+                d.sorted().joinToString(", ").ifEmpty { noneDeclared },
                 seenText,
                 // A comma, not "+": "+" means "seen, although not declared" in the legend
                 inFix[system].orEmpty().sorted().joinToString(", ").ifEmpty { "–" }
@@ -501,6 +502,14 @@ private fun SignalsCard(caps: GnssCapabilities, seen: SeenCapabilities) {
         }
     }
 }
+
+/**
+ * What the Declared column shows for a system without declared bands: "✗" if the phone declares
+ * signals at all (so it leaves this system out, e.g. SBAS on a Samsung S25 Ultra), "–" if it
+ * declares none (getGnssSignalTypes() empty: then Android says nothing about any system)
+ */
+private fun declaredNone(declared: Map<GnssType, Set<String>>): String =
+    if (declared.isEmpty()) "–" else "✗"
 
 /** The bands Android declares, by system (GnssCapabilities.getGnssSignalTypes()) */
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
@@ -808,7 +817,7 @@ private fun capabilitiesText(
         val seenText = signalParts(d, t, notDeclared, notSeen)
             .joinToString(" · ") { it.first }.ifEmpty { "–" }
         appendLine(
-            "${s(systemName(system))}: ${d.sorted().joinToString(", ").ifEmpty { "–" }} / $seenText / " +
+            "${s(systemName(system))}: ${d.sorted().joinToString(", ").ifEmpty { declaredNone(declaredBands) }} / $seenText / " +
                     inFix[system].orEmpty().sorted().joinToString(", ").ifEmpty { "–" }
         )
     }
