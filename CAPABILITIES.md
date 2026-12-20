@@ -18,6 +18,8 @@ rows, with the symbols of the legend (✓, +, !, ✗, –) instead of colors, an
 
 1. **The phone**: model, Android version and build, GNSS hardware name and year
    (`getGnssHardwareModelName()`, `getGnssYearOfHardware()`), and since when "seen" is collected.
+   Some chips separate the parts of the hardware name with semicolons (Qualcomm:
+   `qcom;MPSS.DE.7.0-…;`); they're shown separated by commas.
 2. **Declared vs. seen**, one row per capability an app can check:
 
    | Capability | Declared (Android flag) | Seen when |
@@ -38,13 +40,17 @@ rows, with the symbols of the legend (✓, +, !, ✗, –) instead of colors, an
    it tracked: declared and seen in green, seen but not declared as **+** in blue, declared but not
    seen yet as **!** in orange. The column **In fix** shows the bands the phone used in its fix at
    least once (e.g. "L1, L5"): tracked isn't the same as used, so this shows whether dual
-   frequency is actually used for the position.
+   frequency is actually used for the position. A system without declared bands shows ✗ in the
+   Declared column if the phone declares other signals (it leaves that system out, e.g. SBAS on a
+   Samsung S25 Ultra), and "–" only if the phone declares no signals at all.
 4. **Navigation messages by band**: for every band declared or tracked, the navigation message
    types sent on it (e.g. GPS L5 → L5 CNAV, Galileo E5a → F/NAV, BeiDou B1I → D1 and D2) and
    whether the phone delivered them. Android doesn't declare navigation messages per type, so
    there's no "declared" column. Galileo I/NAV is sent on E1 and E5b, and Android doesn't say on
    which band a page came, so it's listed for both. Bands without an Android message type (e.g.
-   Galileo E6, BeiDou B2b and B3I) aren't listed.
+   Galileo E6, BeiDou B2b and B3I) aren't listed. While no navigation message has arrived at all
+   (e.g. on a phone that doesn't deliver them), the section is one line saying so instead of a
+   "not seen" row per type.
 5. **Declared only**: the capabilities apps can't check, one row each with ✓ or ✗: satellite
    positions from the chip and correlation vectors (both in the measurements, but only readable
    through system APIs), measurement corrections (and their kinds), low power mode, satellite
@@ -57,6 +63,26 @@ declared, orange **!** declared but not seen yet, gray ✗ not declared and not 
 Android has no flag for. At the bottom, a link opens the Known Android issues, and **Clear what was seen** (on the right)
 starts "seen" again. In the dark theme, section titles and links use a light indigo, as the app's dark
 indigo is hard to read on the dark background.
+
+## Examples
+
+What two phones reported (December 2026, Android 17, in Munich, so QZSS and IRNSS are low or
+below the horizon and "not seen" there says little):
+
+| | Google Pixel 8 Pro | Samsung Galaxy S25 Ultra (SM-S938B) |
+|---|---|---|
+| GNSS hardware | Broadcom BCM4776 (2020) | Qualcomm (2023) |
+| Raw measurements | ✓ | ✓ |
+| Navigation messages | ✓ GPS L1 C/A, Galileo I/NAV, GLONASS L1 C/A, BeiDou D1 | ✗ none, and not declared |
+| Galileo OSNMA, Known Android issues | possible | not possible (no I/NAV pages) |
+| SBAS messages from the phone | ✗ | ✗ |
+| Carrier phase (ADR) | ✓ | ✗ not declared, not seen |
+| Signals | GPS L1/L5, Galileo E1/E5a, GLONASS L1, BeiDou B1I/B2a (B1C declared, not seen) | GPS L1/L5, Galileo E1/E5a, GLONASS L1, BeiDou B1C/B1I/B2a, SBAS L1 (seen, not declared) |
+| In fix | GPS L1/L5, Galileo E1/E5a, BeiDou B1I/B2a | GPS only L1 (L5 tracked), Galileo E1/E5a, BeiDou B1C/B1I/B2a |
+| Power statistics | all kinds | only the total |
+
+So the S25 Ultra tracks more signals, but gives apps no navigation messages and no carrier phase:
+EGNOS on the SBAS card needs EDAS there, and OSNMA isn't possible.
 
 ## How it works
 
