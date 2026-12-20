@@ -695,6 +695,7 @@
     <string name="capabilities_no_signals">No signals declared or seen yet</string>
     <string name="capabilities_signals_not_named">Signals declared, but none that GPSTest can name; none seen yet</string>
     <string name="capabilities_no_nav_messages">No navigation messages delivered so far</string>
+    <string name="capabilities_no_nav_bands">None of these bands has a navigation message type in Android (e.g. Galileo E6)</string>
     <string name="capabilities_sbas">SBAS</string>
     <string name="capabilities_measurements">Raw measurements</string>
     <string name="capabilities_nav_messages">Navigation messages</string>

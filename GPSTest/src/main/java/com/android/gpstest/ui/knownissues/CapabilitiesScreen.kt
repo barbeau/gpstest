@@ -583,8 +583,11 @@ private fun NavByBandCard(caps: GnssCapabilities, seen: SeenCapabilities) {
             }
         }
         if (!any) {
-            // Same text as the signals table: "declared, but none GPSTest can name" if so
-            Text(stringResource(noSignalsText(caps)), fontSize = 13.sp, color = grayText)
+            // No band with a message row: either no signals at all (same text as the signals
+            // table), or only bands without an Android navigation message type (e.g. Galileo E6)
+            val text = if (declared.isEmpty() && tracked.isEmpty()) noSignalsText(caps)
+            else R.string.capabilities_no_nav_bands
+            Text(stringResource(text), fontSize = 13.sp, color = grayText)
         }
     }
 }
@@ -845,20 +848,22 @@ private fun capabilitiesText(
 
     appendLine()
     appendLine(s(R.string.capabilities_section_nav_by_band))
-    if (seen.navTypes.isEmpty()) appendLine(s(R.string.capabilities_no_nav_messages))
-    else SYSTEM_ORDER.forEach { system ->
-        (declaredBands[system].orEmpty() + trackedBands[system].orEmpty()).sorted().forEach { band ->
+    // Same rows as NavByBandCard, and the same texts when there are none
+    val navRows = SYSTEM_ORDER.flatMap { system ->
+        (declaredBands[system].orEmpty() + trackedBands[system].orEmpty()).sorted().mapNotNull { band ->
             val types = SeenCapabilities.navTypesForBand(system, band)
-            if (types.isNotEmpty()) {
-                appendLine(
-                    "${s(systemName(system))} $band: " + types.joinToString(", ") {
-                        SeenCapabilities.navTypeName(it) + if (it in seen.navTypes) " ✓" else " ✗"
-                    }
-                )
+            if (types.isEmpty()) null
+            else "${s(systemName(system))} $band: " + types.joinToString(", ") {
+                SeenCapabilities.navTypeName(it) + if (it in seen.navTypes) " ✓" else " ✗"
             }
         }
     }
-
+    when {
+        seen.navTypes.isEmpty() -> appendLine(s(R.string.capabilities_no_nav_messages))
+        navRows.isNotEmpty() -> navRows.forEach { appendLine(it) }
+        declaredBands.isEmpty() && trackedBands.isEmpty() -> appendLine(s(noSignalsText(caps)))
+        else -> appendLine(s(R.string.capabilities_no_nav_bands))
+    }
     appendLine()
     appendLine(s(R.string.capabilities_section_declared_only))
     declaredOnlyItems(caps).forEach { (label, flag) ->
