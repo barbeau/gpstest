@@ -288,6 +288,14 @@ internal class DsmAssembler {
         return completed(dsmId, entry, krootPaddingSkip)
     }
 
+    /** Clears the completion dedup cache so [recheck] or a future write can re-emit [dsmId] */
+    fun clearLastProcessed(dsmId: Int, generation: Long? = null) {
+        val entry = entries[dsmId] ?: return
+        if (generation != null && entry.generation != generation) return
+        entry.lastProcessed = null
+        entry.lastProcessedPaddingMask = 0
+    }
+
     private fun hasPrefix(entry: Entry, prefix: ByteArray): Boolean {
         if (prefix.size > MAX_BLOCKS * BLOCK_BYTES) return false
         for (pos in prefix.indices) {

@@ -195,7 +195,7 @@ internal class DsmPkr(val data: ByteArray) {
             NewPublicKeyType.P521 -> 67
             NewPublicKeyType.ALERT_MESSAGE -> numberOfBlocks?.let { it * 13 - 130 }
             NewPublicKeyType.RESERVED -> null
-        }
+        }?.takeIf { it >= 0 && 130 + it <= data.size }
 
     val newPublicKey: ByteArray? get() = keySize?.let { data.copyOfRange(130, 130 + it) }
 

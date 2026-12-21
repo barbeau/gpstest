@@ -1718,4 +1718,249 @@ class DsmOptimizationTest {
         assertEquals(1, engine.statistics.pkrVerified)
         assertTrue(engine.exportDsm().contains(",12=1fff/"))
     }
+
+    @Test
+    fun dsmPkr_truncatedP521WithShortNbDp_rejectedWithoutCrashingAndEvictsInferred() {
+        val nmaHeader = ((NmaStatus.OPERATIONAL.ordinal shl 6) or (1 shl 4) or
+            (Cpks.NOMINAL.ordinal shl 1)).toByte()
+        val pubKeySec1 = Bits.fromHex(TestVectors.PUBLIC_KEY_1)
+        val (validPkr, merkleRoot) = buildSyntheticPkr(npkt = 1, npkid = 2, keyOrPayload = pubKeySec1)
+
+        // Direct model check: NB_DP in 7..9 (169, 182, 195 bytes) with NPKT = 3 (P-521 needs 197)
+        for (nbDp in 7..9) {
+            val shortPkr = ByteArray((nbDp + 6) * 13)
+            shortPkr[0] = (nbDp shl 4).toByte()
+            shortPkr[129] = 0x30.toByte() // NPKT = 3 (P-521)
+            val parsed = DsmPkr(shortPkr)
+            assertEquals(NewPublicKeyType.P521, parsed.newPublicKeyType)
+            assertNull(parsed.newPublicKey)
+            assertNull(parsed.merkleLeaf)
+            assertNull(parsed.merkleCoveredLength)
+            assertFalse(MerkleTree(merkleRoot).verifies(parsed))
+        }
+
+        val dsmId = 12
+        val sf0 = Gst(1400, 0)
+        val sf1 = Gst(1400, 30)
+
+        // 1) Confirmed malformed 13-block P-521 PKR fails cleanly without throwing
+        run {
+            val malformed = validPkr.copyOf().also { it[129] = 0x32.toByte() }
+            val engine = OsnmaEngine(merkleRoot, emptyList(), config = OsnmaConfig())
+            for (b in 0 until 13) {
+                feedDsmBlock(
+                    engine,
+                    svn = b + 1,
+                    subframe = sf0,
+                    nmaHeader = nmaHeader,
+                    dsmId = dsmId,
+                    blockId = b,
+                    blockBytes = malformed.copyOfRange(b * 13, (b + 1) * 13)
+                )
+            }
+            assertEquals(0, engine.statistics.pkrVerified)
+            assertEquals(1, engine.statistics.pkrFailed)
+        }
+
+        // 2) Mis-inferred block 9 with NPKT = 3 evicts cleanly and recovers on confirmed block 9
+        run {
+            val badBlock9 = validPkr.copyOfRange(9 * 13, 10 * 13).also { it[12] = 0x32.toByte() }
+            val engine = OsnmaEngine(merkleRoot, emptyList(), config = OsnmaConfig())
+            for (b in 0 until 13) {
+                if (b == 9) continue
+                feedDsmBlock(
+                    engine,
+                    svn = b + 1,
+                    subframe = sf0,
+                    nmaHeader = nmaHeader,
+                    dsmId = dsmId,
+                    blockId = b,
+                    blockBytes = validPkr.copyOfRange(b * 13, (b + 1) * 13)
+                )
+            }
+            // sf1: svn 9 had confirmed block 8 in sf0 -> forward inference files badBlock9 at block 9
+            feedDsmBlock(
+                engine,
+                svn = 9,
+                subframe = sf1,
+                nmaHeader = nmaHeader,
+                dsmId = dsmId,
+                blockId = 9,
+                blockBytes = badBlock9,
+                includePage1 = false
+            )
+            feedDsmBlock(
+                engine,
+                svn = 1,
+                subframe = sf1,
+                nmaHeader = nmaHeader,
+                dsmId = dsmId,
+                blockId = 0,
+                blockBytes = validPkr.copyOfRange(0, 13),
+                includePage1 = true,
+                pages = IntRange.EMPTY
+            )
+            engine.flushSubframe()
+            assertEquals(0, engine.statistics.pkrVerified)
+            assertEquals(0, engine.statistics.pkrFailed)
+            assertTrue(engine.optimizationStatistics.dsmBytesEvicted > 0)
+
+            // Confirmed valid block 9 now verifies cleanly
+            feedDsmBlock(
+                engine,
+                svn = 10,
+                subframe = sf1.addSeconds(30),
+                nmaHeader = nmaHeader,
+                dsmId = dsmId,
+                blockId = 9,
+                blockBytes = validPkr.copyOfRange(9 * 13, 10 * 13)
+            )
+            assertEquals(1, engine.statistics.pkrVerified)
+            assertEquals(2, engine.status().publicKey?.pkid)
+        }
+    }
+
+    @Test
+    fun engine_krootCompletedBeforePage0OrNewHeader_verifiesWhenHeaderArrives() {
+        val real = captureRealKroot()
+        val krootBytes = real.dsmKroot
+        val nmaHeader = real.nmaHeader.toByte()
+        val dsmId = 1
+        val sf0 = Gst(1400, 0)
+        val sf1 = Gst(1400, 30)
+
+        // 1) All 8 blocks (including all padding) arrive before ANY page 0 has been seen
+        run {
+            val engine = OsnmaEngine(
+                Bits.fromHex(TestVectors.MERKLE_ROOT_1),
+                listOf(TestVectors.publicKey1()),
+                config = OsnmaConfig()
+            )
+            for (b in 0 until 8) {
+                val dsmHeader = (((dsmId and 0xF) shl 4) or (b and 0xF)).toByte()
+                engine.feedPage(b + 1, sf0.addSeconds(3), buildDsmPage(dsmHeader))
+                for (p in 2..14) {
+                    engine.feedPage(
+                        b + 1,
+                        sf0.addSeconds(1 + 2 * p),
+                        buildDsmPage(krootBytes[b * 13 + (p - 2)])
+                    )
+                }
+            }
+            assertEquals(0, engine.statistics.krootVerified)
+
+            // First page 0 arrives in sf1 -> already-assembled KROOT must verify immediately
+            engine.feedPage(1, sf1.addSeconds(1), buildDsmPage(nmaHeader))
+            assertEquals(1, engine.statistics.krootVerified)
+            assertNotNull(engine.status().teslaKey)
+        }
+
+        // 2) KROOT completes while only an older NMA header H1 was seen, then H2 arrives on page 0
+        run {
+            val wrongHeader = (real.nmaHeader xor 0x02).toByte()
+            val engine = OsnmaEngine(
+                Bits.fromHex(TestVectors.MERKLE_ROOT_1),
+                listOf(TestVectors.publicKey1()),
+                config = OsnmaConfig()
+            )
+            for (b in 0 until 8) {
+                feedDsmBlock(
+                    engine,
+                    svn = b + 1,
+                    subframe = sf0,
+                    nmaHeader = wrongHeader,
+                    dsmId = dsmId,
+                    blockId = b,
+                    blockBytes = krootBytes.copyOfRange(b * 13, (b + 1) * 13)
+                )
+            }
+            assertEquals(0, engine.statistics.krootVerified)
+            assertTrue(engine.statistics.krootFailed > 0)
+
+            // Matching NMA header arrives on page 0 of sf1 -> KROOT verifies immediately
+            engine.feedPage(1, sf1.addSeconds(1), buildDsmPage(nmaHeader))
+            assertEquals(1, engine.statistics.krootVerified)
+            assertNotNull(engine.status().teslaKey)
+        }
+    }
+
+    @Test
+    fun engine_pendingKroot_survivesUnrelatedFailingAndUnknownPkidKroots() {
+        val real = captureRealKroot()
+        val krootBytes = real.dsmKroot
+        val nmaHeader = real.nmaHeader.toByte()
+        val realPkid = DsmKroot(krootBytes).publicKeyId
+        assertTrue("Expected realPkid > 0 for rotation test", realPkid > 0)
+        val otherKnownPkid = realPkid - 1
+        val unknownPkid = (realPkid + 1) and 0xF
+        val otherKnownKey = OsnmaPublicKey.fromSec1(
+            otherKnownPkid,
+            Bits.fromHex(TestVectors.PUBLIC_KEY_1),
+            KeySource.BUILT_IN
+        )!!
+        val sf0 = Gst(1400, 0)
+        val sf1 = Gst(1400, 30)
+        val sf2 = Gst(1400, 60)
+
+        // Start with only otherKnownKey; realPkid is not loaded yet
+        val engine = OsnmaEngine(
+            Bits.fromHex(TestVectors.MERKLE_ROOT_1),
+            listOf(otherKnownKey),
+            config = OsnmaConfig()
+        )
+
+        // Valid KROOT for realPkid arrives on dsmId = 2 -> stored as pending
+        for (b in 0 until 8) {
+            feedDsmBlock(
+                engine,
+                svn = b + 1,
+                subframe = sf0,
+                nmaHeader = nmaHeader,
+                dsmId = 2,
+                blockId = b,
+                blockBytes = krootBytes.copyOfRange(b * 13, (b + 1) * 13)
+            )
+        }
+        assertEquals(0, engine.statistics.krootVerified)
+
+        // Unrelated dsmId = 3 with otherKnownPkid (known key!) fails ECDSA verification
+        val failingOther = krootBytes.copyOf().also {
+            it[0] = ((it[0].toInt() and 0xF0) or otherKnownPkid).toByte()
+            it[20] = (it[20].toInt() xor 0xFF).toByte()
+        }
+        for (b in 0 until 8) {
+            feedDsmBlock(
+                engine,
+                svn = b + 1,
+                subframe = sf1,
+                nmaHeader = nmaHeader,
+                dsmId = 3,
+                blockId = b,
+                blockBytes = failingOther.copyOfRange(b * 13, (b + 1) * 13)
+            )
+        }
+        assertEquals(0, engine.statistics.krootVerified)
+        assertTrue(engine.statistics.krootFailed > 0)
+
+        // Unrelated dsmId = 4 with another unknown PKID also arrives
+        val bogusUnknown = krootBytes.copyOf().also {
+            it[0] = ((it[0].toInt() and 0xF0) or unknownPkid).toByte()
+        }
+        for (b in 0 until 8) {
+            feedDsmBlock(
+                engine,
+                svn = b + 1,
+                subframe = sf2,
+                nmaHeader = nmaHeader,
+                dsmId = 4,
+                blockId = b,
+                blockBytes = bogusUnknown.copyOfRange(b * 13, (b + 1) * 13)
+            )
+        }
+
+        // Now realPkid arrives -> pending dsmId = 2 must still be retained and verify immediately
+        engine.addPublicKey(TestVectors.publicKey1())
+        assertEquals(1, engine.statistics.krootVerified)
+        assertNotNull(engine.status().teslaKey)
+    }
 }
