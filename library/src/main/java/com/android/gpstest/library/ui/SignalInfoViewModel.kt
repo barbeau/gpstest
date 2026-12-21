@@ -36,7 +36,6 @@ import com.android.gpstest.library.model.SatelliteMetadata
 import com.android.gpstest.library.model.SatelliteStatus
 import com.android.gpstest.library.model.SbasType
 import com.android.gpstest.library.util.CarrierFreqUtils.getCarrierFrequencyLabel
-import com.android.gpstest.library.util.FormatUtils.formatTtff
 import com.android.gpstest.library.util.NmeaUtils
 import com.android.gpstest.library.util.PreferenceUtil
 import com.android.gpstest.library.util.PreferenceUtils
@@ -108,8 +107,8 @@ class SignalInfoViewModel @Inject constructor(
     private val _location = MutableLiveData<Location>()
     val location: LiveData<Location> = _location
 
-    private val _ttff = MutableLiveData("")
-    val ttff: LiveData<String> = _ttff
+    private val _firstFixState = MutableLiveData<FirstFixState>(FirstFixState.NotAcquired)
+    val firstFixState: LiveData<FirstFixState> = _firstFixState
 
     private val _altitudeMsl = MutableLiveData<Double>()
     val altitudeMsl: LiveData<Double> = _altitudeMsl
@@ -178,11 +177,13 @@ class SignalInfoViewModel @Inject constructor(
     private fun observeGnssStates(prefs: SharedPreferences) {
         repository.firstFixState
             .onEach {
+                _firstFixState.value = it
                 when (it) {
-                    is FirstFixState.Acquired -> {
-                        onGnssFirstFix(it.ttffMillis)
+                    is FirstFixState.Acquired -> setGotFirstFix(true)
+                    is FirstFixState.Waiting -> Unit
+                    FirstFixState.NotAcquired -> {
+                        if (PreferenceUtils.isTrackingStarted(prefs)) onGnssFixLost()
                     }
-                    is FirstFixState.NotAcquired -> if (PreferenceUtils.isTrackingStarted(prefs)) onGnssFixLost()
                 }
             }
             .launchIn(viewModelScope)
@@ -366,11 +367,6 @@ class SignalInfoViewModel @Inject constructor(
         )
     }
 
-    private fun onGnssFirstFix(ttffMillis: Int) {
-        _ttff.value = formatTtff(ttffMillis)
-        setGotFirstFix(true)
-    }
-
     private fun onGnssFixAcquired() {
         _fixState.value = FixState.Acquired
     }
@@ -531,7 +527,7 @@ class SignalInfoViewModel @Inject constructor(
         _filteredGnssSatellites.value = emptyMap()
         _filteredSbasSatellites.value = emptyMap()
         _location.value = Location("reset")
-        _ttff.value = ""
+        _firstFixState.value = FirstFixState.NotAcquired
         _altitudeMsl.value = Double.NaN
         _dop.value = DilutionOfPrecision(Double.NaN, Double.NaN, Double.NaN)
         _filteredSatelliteMetadata.value = SatelliteMetadata()

@@ -9,6 +9,7 @@ import android.location.Location
 import android.os.Build
 import androidx.annotation.RequiresApi
 import com.android.gpstest.library.R
+import com.android.gpstest.library.data.FirstFixState
 import com.android.gpstest.library.model.CoordinateType
 import com.android.gpstest.library.model.DilutionOfPrecision
 import com.android.gpstest.library.model.Orientation
@@ -19,6 +20,7 @@ import com.android.gpstest.library.util.SatelliteUtil.isBearingAccuracySupported
 import com.android.gpstest.library.util.SatelliteUtil.isSpeedAccuracySupported
 import com.android.gpstest.library.util.SatelliteUtil.isVerticalAccuracySupported
 import com.android.gpstest.library.util.SatelliteUtil.toGnssStatusConstellationType
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
@@ -141,18 +143,14 @@ object FormatUtils {
         }
     }
 
-    /**
-     * Returns a human-readable description of the time-to-first-fix, such as "38 sec"
-     *
-     * @param ttff time-to-first fix, in milliseconds
-     * @return a human-readable description of the time-to-first-fix, such as "38 sec"
-     */
-    fun formatTtff(ttff: Int): String {
-        return if (ttff == 0) {
-            ""
-        } else {
-            TimeUnit.MILLISECONDS.toSeconds(ttff.toLong()).toString() + " sec"
+    /** Uses elapsed realtime while waiting, then the duration reported by Android. */
+    fun formatTtff(state: FirstFixState, nowElapsedMillis: Long): String {
+        val millis = when (state) {
+            FirstFixState.NotAcquired -> return ""
+            is FirstFixState.Waiting -> (nowElapsedMillis - state.startElapsedMillis).coerceAtLeast(0L)
+            is FirstFixState.Acquired -> state.ttffMillis.toLong()
         }
+        return String.format(Locale.US, "%.1f sec", millis / 1000.0)
     }
 
     fun formatAccuracy(context: Context, location: Location, prefs: SharedPreferences): String {

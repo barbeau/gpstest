@@ -19,6 +19,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.location.Location
 import android.os.Build
+import android.os.SystemClock
 import android.text.TextUtils
 import android.text.format.DateFormat
 import android.widget.Toast
@@ -44,11 +45,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.AlertDialog
 import androidx.compose.material.Card
+import androidx.compose.material.ContentAlpha
 import androidx.compose.material.Icon
+import androidx.compose.material.LocalContentAlpha
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,6 +78,7 @@ import com.android.gpstest.Application
 import com.android.gpstest.Application.Companion.app
 import com.android.gpstest.Application.Companion.prefs
 import com.android.gpstest.R
+import com.android.gpstest.library.data.FirstFixState
 import com.android.gpstest.library.data.FixState
 import com.android.gpstest.library.model.CoordinateType
 import com.android.gpstest.library.model.DilutionOfPrecision
@@ -89,6 +95,7 @@ import com.android.gpstest.library.util.FormatUtils.formatLatOrLon
 import com.android.gpstest.library.util.FormatUtils.formatNumSats
 import com.android.gpstest.library.util.FormatUtils.formatSpeed
 import com.android.gpstest.library.util.FormatUtils.formatSpeedAccuracy
+import com.android.gpstest.library.util.FormatUtils.formatTtff
 import com.android.gpstest.library.util.IOUtils
 import com.android.gpstest.library.util.LibUIUtils
 import com.android.gpstest.library.util.PreferenceUtil.coordinateFormat
@@ -97,6 +104,7 @@ import com.android.gpstest.library.util.PreferenceUtils
 import com.android.gpstest.library.util.PreferenceUtils.gnssFilter
 import com.android.gpstest.library.util.SatelliteUtil.isVerticalAccuracySupported
 import com.android.gpstest.ui.components.LinkifyText
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 
 @Preview
@@ -106,7 +114,7 @@ fun LocationCardPreview(
 ) {
     LocationCard(
         location,
-        "5 sec",
+        FirstFixState.Acquired(5000),
         1.4,
         DilutionOfPrecision(1.0, 2.0, 3.0),
         SatelliteMetadata(),
@@ -139,7 +147,7 @@ fun previewLocation(): Location {
 @Composable
 fun LocationCard(
     location: Location,
-    ttff: String,
+    firstFixState: FirstFixState,
     altitudeMsl: Double,
     dop: DilutionOfPrecision,
     satelliteMetadata: SatelliteMetadata,
@@ -163,7 +171,7 @@ fun LocationCard(
                 LabelColumn1()
                 ValueColumn1(context, location, altitudeMsl, dop)
                 LabelColumn2(location)
-                ValueColumn2(location, ttff, dop, satelliteMetadata)
+                ValueColumn2(location, firstFixState, dop, satelliteMetadata)
             }
             LockIcon(fixState)
         }
@@ -233,7 +241,7 @@ fun Pdop(dop: DilutionOfPrecision) {
 @Composable
 fun ValueColumn2(
     location: Location,
-    ttff: String,
+    firstFixState: FirstFixState,
     dop: DilutionOfPrecision,
     satelliteMetadata: SatelliteMetadata,
 ) {
@@ -246,7 +254,7 @@ fun ValueColumn2(
         horizontalAlignment = Alignment.Start
     ) {
         Time(location)
-        TTFF(ttff)
+        TTFF(firstFixState)
         Accuracy(location)
         NumSats(satelliteMetadata)
         Bearing(location)
@@ -307,8 +315,23 @@ private fun String.trimZeros(): String {
 }
 
 @Composable
-fun TTFF(ttff: String) {
-    LocationValue(ttff)
+fun TTFF(firstFixState: FirstFixState) {
+    if (firstFixState is FirstFixState.Waiting) {
+        var now by remember(firstFixState.startElapsedMillis) {
+            mutableStateOf(SystemClock.elapsedRealtime())
+        }
+        LaunchedEffect(firstFixState.startElapsedMillis) {
+            while (true) {
+                delay(100L)
+                now = SystemClock.elapsedRealtime()
+            }
+        }
+        CompositionLocalProvider(LocalContentAlpha provides ContentAlpha.medium) {
+            LocationValue(formatTtff(firstFixState, now))
+        }
+    } else {
+        LocationValue(formatTtff(firstFixState, SystemClock.elapsedRealtime()))
+    }
 }
 
 /**
