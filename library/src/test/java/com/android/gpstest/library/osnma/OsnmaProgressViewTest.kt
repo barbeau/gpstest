@@ -86,8 +86,9 @@ class OsnmaProgressViewTest {
     }
 
     /**
-     * Pixel 10 Pro XL: every authenticated satellite says whose tags authenticated it. E32 sends
-     * no OSNMA data the phone delivered and is only authenticated by E03's tags.
+     * Pixel 10 Pro XL: every authenticated satellite says whose tags authenticated it. With
+     * Reed-Solomon WT 17-20 recovery, E34's missing CED words are recovered so E34 is authenticated
+     * by E03's tags, and E32 is also authenticated by its own tags in addition to E03's.
      */
     @Test
     fun authenticatedBy() {
@@ -98,6 +99,24 @@ class OsnmaProgressViewTest {
             assertTrue("E${it.svn} has no sender", it.cedAuthenticatedBy.isNotEmpty())
             assertEquals(it.cedAuthenticatedBy.sorted(), it.cedAuthenticatedBy)
         }
+        assertEquals(
+            mapOf(
+                3 to listOf(3), 25 to listOf(25), 30 to listOf(30), 32 to listOf(3, 32),
+                34 to listOf(3), 36 to listOf(36)
+            ),
+            authenticated.associate { it.svn to it.cedAuthenticatedBy.toList() }
+        )
+    }
+
+    /** Preserves the pre-optimization baseline cross-authentication map on Pixel 10 Pro XL */
+    @Test
+    fun authenticatedBy_baseline() {
+        val r = NavLogReplay.replay(
+            "/osnma/pixel10proxl_gal_inav.txt",
+            offsetBits = 0,
+            config = OsnmaConfig.BASELINE
+        )
+        val authenticated = r.engine.status().authenticatedSatellites
         assertEquals(
             mapOf(
                 3 to listOf(3), 25 to listOf(25), 30 to listOf(30), 32 to listOf(3),

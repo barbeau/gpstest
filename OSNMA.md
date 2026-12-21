@@ -276,6 +276,11 @@ OSNMA messages page by page instead of waiting for complete 30 s subframes:
   verified whenever page 1 and the flexible Tag-Info pages arrive even if page 0 is missing;
   without it, flexible tags are skipped. Fixed tags are checked against the MAC look-up table as
   usual.
+- **Reed-Solomon CED recovery (WT 17-20).** Galileo satellites broadcast Reed-Solomon parity words
+  (I/NAV word types 17 to 20, OS SIS ICD Annex B) covering the clock and ephemeris data (word types
+  1 to 4). When any four words from the same IOD epoch arrive for a satellite, GPSTest decodes the
+  shortened RS(255, 195) erasures to recover the missing word types 1 to 4, letting ADKD 0 and
+  ADKD 12 tags verify earlier under page loss.
 - **Warm start.** The last verified TESLA key is saved. On the next start, new keys are verified
   by hashing back to it, so authentication can start within about a minute, without waiting for
   the root key. This works for up to a year after the saved key, as long as the same chain is in
@@ -341,7 +346,7 @@ The unit tests replay logs from three phones (Galileo I/NAV messages only):
 | Bit layout | Shifted by 4 bits | As documented | As documented |
 | Message ID | Subframe number, -1 for a third of the pages | 1 to 30, not the subframe number | Subframe number, by the page's end |
 | Pages delivered twice | No | No | Every third page, others at times |
-| Result | TESLA root key still incomplete, nothing fails | Root key from the signal, 5 satellites authenticated | Root key from the signal, 4 satellites authenticated |
+| Result | TESLA root key still incomplete, nothing fails | Root key from the signal, 6 satellites authenticated | Root key from the signal, 4 satellites authenticated |
 
 In all three logs, no tag fails and every page passes the CRC.
 

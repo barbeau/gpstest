@@ -50,7 +50,11 @@ class Pixel10ProXlLogTest {
         )
     }
 
-    /** The TESLA root key is verified from the signal, then 5 satellites authenticate */
+    /**
+     * The TESLA root key is verified from the signal, then 6 satellites authenticate (with
+     * Reed-Solomon WT 17-20 recovery recovering E34's missing CED words in addition to the 5
+     * baseline satellites), with zero failures.
+     */
     @Test
     fun replay_fromSignal_authenticates() {
         val r = NavLogReplay.replay(log, offsetBits = 0)
@@ -64,8 +68,29 @@ class Pixel10ProXlLogTest {
         assertTrue("subframes ${stats.subframes}", stats.subframes >= 60)
         assertTrue("TESLA keys ${stats.teslaKeysVerified}", stats.teslaKeysVerified >= 60)
         assertTrue("tags ${stats.tagsOk}", stats.tagsOk >= 200)
+        val rsRecovered = r.engine.optimizationStatistics.rsWordsRecovered
+        assertTrue("RS words recovered $rsRecovered", rsRecovered > 0)
+        val authenticated = status.satellites.filter { it.cedAuthenticated }.map { it.svn }
+        assertEquals(listOf(3, 25, 30, 32, 34, 36), authenticated.sorted())
+        assertEquals(0L, stats.crcErrors)
+        assertEquals(0, stats.krootFailed)
+        assertEquals(0, stats.pkrFailed)
+        assertEquals(0, stats.teslaKeysFailed)
+        assertEquals(0, stats.mackFailed)
+        assertEquals(0, stats.tagsFailed)
+    }
+
+    /** Preserves the pre-optimization baseline behavior on the Pixel 10 Pro XL replay */
+    @Test
+    fun replay_fromSignal_baseline_authenticates() {
+        val r = NavLogReplay.replay(log, offsetBits = 0, config = OsnmaConfig.BASELINE)
+        val status = r.engine.status()
+        val stats = r.engine.statistics
+        assertEquals(OsnmaStatus.Phase.AUTHENTICATING, status.phase)
+        assertEquals(1, stats.krootVerified)
         val authenticated = status.satellites.filter { it.cedAuthenticated }.map { it.svn }
         assertEquals(listOf(3, 25, 30, 32, 36), authenticated.sorted())
+        assertEquals(0, r.engine.optimizationStatistics.rsWordsRecovered)
         assertEquals(0L, stats.crcErrors)
         assertEquals(0, stats.krootFailed)
         assertEquals(0, stats.pkrFailed)

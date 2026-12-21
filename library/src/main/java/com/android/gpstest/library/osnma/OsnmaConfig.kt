@@ -28,14 +28,17 @@ internal data class OsnmaConfig(
     /** Infer missing DSM headers (page 1) from neighboring subframes and other satellites */
     val dsmHeaderInference: Boolean = true,
     /** Verify DSM-KROOT as soon as all bytes through the ECDSA signature have arrived */
-    val krootPaddingSkip: Boolean = true
+    val krootPaddingSkip: Boolean = true,
+    /** Recover missing CED words (WT 1-4) from Reed-Solomon parity words (WT 17-20) */
+    val reedSolomonRecovery: Boolean = true
 ) {
     companion object {
         val BASELINE = OsnmaConfig(
             mackFieldExtraction = false,
             teslaKeySearch = false,
             dsmHeaderInference = false,
-            krootPaddingSkip = false
+            krootPaddingSkip = false,
+            reedSolomonRecovery = false
         )
     }
 }
