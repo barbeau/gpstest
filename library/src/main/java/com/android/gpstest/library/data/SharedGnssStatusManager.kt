@@ -80,7 +80,8 @@ class SharedGnssStatusManager constructor(
             }
 
             override fun onFirstFix(ttffMillis: Int) {
-                _firstFixState.value = FirstFixState.Acquired(ttffMillis)
+                _firstFixState.value =
+                    FirstFixState.Acquired(ttffMillis, SystemClock.elapsedRealtime())
                 _fixState.value = FixState.Acquired
             }
 
@@ -178,6 +179,12 @@ sealed class FirstFixState {
     /**
      * [ttffMillis] the time from start of GNSS to first fix in milliseconds.
      */
-    data class Acquired(val ttffMillis: Int) : FirstFixState()
+    /**
+     * @param ttffMillis time to first fix reported by the platform
+     * @param elapsedRealtimeMillis [android.os.SystemClock.elapsedRealtime] when the first fix
+     * arrived, kept with the state so that a screen created later (e.g. a reopened Activity while
+     * tracking continues in the background) counts the time since first fix from the real moment
+     */
+    data class Acquired(val ttffMillis: Int, val elapsedRealtimeMillis: Long) : FirstFixState()
     object NotAcquired : FirstFixState()
 }
