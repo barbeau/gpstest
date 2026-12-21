@@ -254,15 +254,28 @@ quirks*):
 OSNMA was designed for receivers that see every page. Phones often don't, so GPSTest uses the
 OSNMA messages page by page instead of waiting for complete 30 s subframes:
 
-- **TESLA root key assembled across satellites.** All satellites broadcast the same DSM-KROOT
-  message. Each of its bytes needs to arrive only once, from any satellite and any repetition.
-  The result is accepted only if its ECDSA signature is valid.
-- **TESLA keys from several satellites.** All satellites transmit the same TESLA key in a
-  subframe, so it's put together from the pages of any of them. When keys of some subframes
-  are missing, they're derived from the next verified key, so those subframes' tags aren't lost.
+- **TESLA root key assembled across satellites, with header inference and early verification.**
+  All satellites broadcast the same DSM-KROOT message. Each of its bytes needs to arrive only once,
+  from any satellite and any repetition. If a satellite's DSM header (page 1) is missing, GPSTest
+  infers its block ID from the same satellite's adjacent subframe (up to 30 s back or ahead) once
+  the other satellites agree on the DSM ID. Inferred bytes are never saved between sessions and are
+  dropped if verification fails. Verification starts as soon as all bytes through the ECDSA
+  signature have arrived, without waiting for the trailing padding bytes (any padding that did
+  arrive is still checked). Incomplete DSM buffers expire after 1 hour for DSM-KROOT and 13 hours
+  for DSM-PKR.
+- **TESLA keys from several satellites, with 16-bit key search.** All satellites transmit the same
+  TESLA key in a subframe, so it's put together from the pages of any of them. When a subframe ends
+  with a single key page missing across all satellites and that page carries at most 16 bits of the
+  key (page 10 or page 14 for a 128-bit key with 40-bit tags), GPSTest exhaustively searches those
+  bits against the latest verified key up to 2 subframes back (up to 65,536 candidates and 1–2
+  hashes each; tens of milliseconds with SHA-256, longer with SHA3-256). When keys of some
+  subframes are missing, they're derived from the next verified key, so those subframes' tags
+  aren't lost.
 - **Tags from partial MACK messages.** Each tag is checked as soon as its own pages have arrived.
-  The MACSEQ, which protects the flexible tags, is checked when its pages are there; without it,
-  flexible tags are skipped. Fixed tags are checked against the MAC look-up table as usual.
+  The MACSEQ, which protects the flexible tags, sits entirely on page 1 for 40-bit tags, so it is
+  verified whenever page 1 and the flexible Tag-Info pages arrive even if page 0 is missing;
+  without it, flexible tags are skipped. Fixed tags are checked against the MAC look-up table as
+  usual.
 - **Warm start.** The last verified TESLA key is saved. On the next start, new keys are verified
   by hashing back to it, so authentication can start within about a minute, without waiting for
   the root key. This works for up to a year after the saved key, as long as the same chain is in
@@ -328,7 +341,7 @@ The unit tests replay logs from three phones (Galileo I/NAV messages only):
 | Bit layout | Shifted by 4 bits | As documented | As documented |
 | Message ID | Subframe number, -1 for a third of the pages | 1 to 30, not the subframe number | Subframe number, by the page's end |
 | Pages delivered twice | No | No | Every third page, others at times |
-| Result | TESLA root key still incomplete, nothing fails | Root key from the signal, 5 satellites authenticated | 4 satellites authenticated with the built-in root key |
+| Result | TESLA root key still incomplete, nothing fails | Root key from the signal, 5 satellites authenticated | Root key from the signal, 4 satellites authenticated |
 
 In all three logs, no tag fails and every page passes the CRC.
 

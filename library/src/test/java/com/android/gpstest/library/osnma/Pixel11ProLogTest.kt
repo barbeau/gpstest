@@ -69,10 +69,31 @@ class Pixel11ProLogTest {
         assertNoFailures(stats)
     }
 
-    /** Without it, the TESLA root key from the signal is collected and nothing fails */
+    /**
+     * Without the built-in root key, DSM header inference and KROOT verification without trailing
+     * padding complete the DSM-KROOT from the signal on this 31-minute log and authenticate
+     * satellites matching the built-in-KROOT ground truth with zero failures.
+     */
     @Test
     fun replay_fromSignal_noFalseResults() {
         val r = NavLogReplay.replay(log, offsetBits = 0)
+        val status = r.engine.status()
+        val stats = r.engine.statistics
+        assertEquals(NmaStatus.OPERATIONAL, status.nmaHeader?.nmaStatus)
+        assertEquals(2, status.publicKey?.pkid)
+        assertEquals(1, status.chainInForce)
+        assertEquals(1, stats.krootVerified)
+        assertTrue((status.krootProgress?.first ?: 0) >= 5)
+        assertEquals(OsnmaStatus.Phase.AUTHENTICATING, status.phase)
+        val authenticated = status.satellites.filter { it.cedAuthenticated }.map { it.svn }.sorted()
+        assertEquals(listOf(2, 7, 34, 36), authenticated)
+        assertNoFailures(stats)
+    }
+
+    /** Preserves the pre-optimization baseline behavior on the signal-only Pixel 11 Pro replay */
+    @Test
+    fun replay_fromSignal_baseline_noFalseResults() {
+        val r = NavLogReplay.replay(log, offsetBits = 0, config = OsnmaConfig.BASELINE)
         val status = r.engine.status()
         val stats = r.engine.statistics
         assertEquals(NmaStatus.OPERATIONAL, status.nmaHeader?.nmaStatus)
