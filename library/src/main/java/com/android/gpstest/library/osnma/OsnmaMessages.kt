@@ -201,6 +201,9 @@ internal class DsmPkr(val data: ByteArray) {
 
     /** Merkle tree leaf: NPKT || NPKID || NPK */
     val merkleLeaf: ByteArray? get() = keySize?.let { data.copyOfRange(129, 130 + it) }
+
+    /** Number of bytes from the start of [data] covered by Merkle verification */
+    val merkleCoveredLength: Int? get() = keySize?.let { minOf(130 + it, data.size) }
 }
 
 /** ADKD values, ICD Table 14 */

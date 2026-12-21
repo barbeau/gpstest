@@ -260,8 +260,8 @@ OSNMA messages page by page instead of waiting for complete 30 s subframes:
   infers its block ID from the same satellite's adjacent subframe (up to 30 s back or ahead) once
   the other satellites agree on the DSM ID. Inferred bytes are never saved between sessions and are
   dropped if verification fails. Verification starts as soon as all bytes through the ECDSA
-  signature have arrived, without waiting for the trailing padding bytes (any padding that did
-  arrive is still checked). Incomplete DSM buffers expire after 1 hour for DSM-KROOT and 13 hours
+  signature have arrived, without waiting for the trailing padding bytes (any padding already
+  received at verification time is still checked). Incomplete DSM buffers expire after 1 hour for DSM-KROOT and 13 hours
   for DSM-PKR.
 - **TESLA keys from several satellites, with 16-bit key search.** All satellites transmit the same
   TESLA key in a subframe, so it's put together from the pages of any of them. When a subframe ends

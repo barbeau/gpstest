@@ -800,7 +800,10 @@ class OsnmaEngine internal constructor(
                     )
                 } else {
                     stats.pkrVerified++
-                    dsmId?.let { dsmAssembler.markVerified(it, pkr.data, generation) }
+                    val verifiedLen = pkr.merkleCoveredLength ?: pkr.data.size
+                    dsmId?.let {
+                        dsmAssembler.markVerified(it, pkr.data.copyOf(verifiedLen), generation)
+                    }
                     val isNew = storePublicKey(key, notify = true)
                     if (isNew) {
                         event(

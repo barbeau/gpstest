@@ -267,6 +267,8 @@ internal class DsmAssembler {
             verified[prefixPos] != value
         ) {
             entry.verifiedSigned = null
+            entry.lastProcessed = null
+            entry.lastProcessedPaddingMask = 0
             entry.firstSeenSubframe = subframe
         }
         block[index] = value
@@ -321,7 +323,7 @@ internal class DsmAssembler {
             if ((entry.masks[pos / BLOCK_BYTES] and (1 shl (pos % BLOCK_BYTES))) == 0) return null
         }
         val verified = entry.verifiedSigned
-        if (verified != null && verified.size == sigEnd && hasPrefix(entry, verified)) {
+        if (verified != null && verified.size <= sigEnd && hasPrefix(entry, verified)) {
             return null
         }
         val data = ByteArray(totalBytes)

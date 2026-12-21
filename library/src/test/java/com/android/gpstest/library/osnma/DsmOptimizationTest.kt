@@ -1582,4 +1582,140 @@ class DsmOptimizationTest {
             defaultEngine.statistics.krootVerified
         )
     }
+
+    @Test
+    fun dsmAssembler_restoringOriginalPrefixAfterInvalidation_reEmitsForVerification() {
+        val real = captureRealKroot()
+        val krootBytes = real.dsmKroot
+        val sigEnd = DsmKroot(krootBytes).signatureEndByte!!
+        val dsmId = 1
+        val t0 = Gst(1400, 0)
+        val assembler = DsmAssembler()
+
+        var first: DsmAssembler.Completed? = null
+        for (pos in 0 until sigEnd) {
+            val res = assembler.write(
+                dsmId,
+                pos / DsmAssembler.BLOCK_BYTES,
+                pos % DsmAssembler.BLOCK_BYTES,
+                krootBytes[pos],
+                subframe = t0,
+                krootPaddingSkip = true
+            )
+            if (res != null) first = res
+        }
+        assertNotNull(first)
+        assertTrue(assembler.markVerified(dsmId, first!!.data.copyOf(sigEnd), first!!.generation))
+
+        // Mutate byte 0 to a larger 13-block edition (incomplete) -> invalidates verification + cache
+        val t2h = t0.addSeconds(2 * DsmAssembler.KROOT_EXPIRY_SECONDS)
+        val largerNbByte0 = ((7 shl 4) or (krootBytes[0].toInt() and 0x0F)).toByte()
+        assertNull(assembler.write(dsmId, 0, 0, largerNbByte0, subframe = t2h, krootPaddingSkip = true))
+
+        // Restore original byte 0 -> must re-emit completion so the engine can re-verify and
+        // re-exempt the entry from expiry
+        val restored = assembler.write(dsmId, 0, 0, krootBytes[0], subframe = t2h, krootPaddingSkip = true)
+        assertNotNull(restored)
+        assertTrue(assembler.markVerified(dsmId, restored!!.data.copyOf(sigEnd), restored.generation))
+        assertEquals(0, assembler.expireStale(t2h.addSeconds(DsmAssembler.KROOT_EXPIRY_SECONDS + 30)))
+        assertNotNull(assembler.progress(dsmId))
+    }
+
+    @Test
+    fun engine_dsmPkr_markVerified_keepsUnauthenticatedTrailingInferredBytesOutOfExport() {
+        val nmaHeader = ((NmaStatus.OPERATIONAL.ordinal shl 6) or (1 shl 4) or
+            (Cpks.NOMINAL.ordinal shl 1)).toByte()
+        val pubKeySec1 = Bits.fromHex(TestVectors.PUBLIC_KEY_1)
+        val (validPkr, merkleRoot) = buildSyntheticPkr(npkt = 1, npkid = 2, keyOrPayload = pubKeySec1)
+        assertEquals(169, validPkr.size)
+        assertEquals(163, DsmPkr(validPkr).merkleCoveredLength)
+
+        val dsmId = 12
+        val sf0 = Gst(1400, 0)
+        val sf1 = Gst(1400, 30)
+        val sf2 = Gst(1400, 60)
+        val engine = OsnmaEngine(merkleRoot, emptyList(), config = OsnmaConfig())
+
+        // sf0: confirmed blocks 0..11, plus block 12 bytes 0..6 (indices 0..6 = bytes 156..162,
+        // completing the Merkle-authenticated key through byte 162).
+        for (b in 0 until 12) {
+            feedDsmBlock(
+                engine,
+                svn = b + 1,
+                subframe = sf0,
+                nmaHeader = nmaHeader,
+                dsmId = dsmId,
+                blockId = b,
+                blockBytes = validPkr.copyOfRange(b * 13, (b + 1) * 13)
+            )
+        }
+        val block12 = validPkr.copyOfRange(12 * 13, 13 * 13)
+        feedDsmBlock(
+            engine,
+            svn = 13,
+            subframe = sf0,
+            nmaHeader = nmaHeader,
+            dsmId = dsmId,
+            blockId = 12,
+            blockBytes = block12,
+            includePage1 = true,
+            pages = 2..8
+        )
+
+        // sf1: svn 12 (had confirmed block 11 in sf0) misses page 1 and supplies ONLY the 6
+        // unauthenticated trailing padding bytes (block 12 indices 7..12 = pages 9..14).
+        // svn 1 confirms dsmId = 12 in sf1 so forward inference files block 12 pages 9..14.
+        feedDsmBlock(
+            engine,
+            svn = 12,
+            subframe = sf1,
+            nmaHeader = nmaHeader,
+            dsmId = dsmId,
+            blockId = 12,
+            blockBytes = block12,
+            includePage1 = false,
+            pages = 9..14
+        )
+        feedDsmBlock(
+            engine,
+            svn = 1,
+            subframe = sf1,
+            nmaHeader = nmaHeader,
+            dsmId = dsmId,
+            blockId = 0,
+            blockBytes = validPkr.copyOfRange(0, 13),
+            includePage1 = true,
+            pages = IntRange.EMPTY
+        )
+        engine.flushSubframe()
+
+        assertEquals(1, engine.optimizationStatistics.dsmHeadersInferred)
+        assertEquals(1, engine.statistics.pkrVerified)
+        assertEquals(0, engine.statistics.pkrFailed)
+        assertEquals(2, engine.status().publicKey?.pkid)
+
+        // Export must include only the 7 confirmed/authenticated bytes of block 12 (mask 0x7f),
+        // keeping the 6 unauthenticated trailing inferred bytes (indices 7..12) excluded
+        val exported = engine.exportDsm()
+        assertTrue(
+            "Expected block 12 export mask to be 7f (bytes 0..6 only), got: $exported",
+            exported.contains(",12=7f/")
+        )
+
+        // Confirmed arrival of the trailing padding bytes later must NOT double-count pkrVerified
+        // and promotes block 12 to full confirmed mask (1fff)
+        feedDsmBlock(
+            engine,
+            svn = 13,
+            subframe = sf2,
+            nmaHeader = nmaHeader,
+            dsmId = dsmId,
+            blockId = 12,
+            blockBytes = block12,
+            includePage1 = true,
+            pages = 9..14
+        )
+        assertEquals(1, engine.statistics.pkrVerified)
+        assertTrue(engine.exportDsm().contains(",12=1fff/"))
+    }
 }
