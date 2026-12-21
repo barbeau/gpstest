@@ -135,7 +135,8 @@ class OsnmaEngine internal constructor(
         val gst: Gst,
         val dsmId: Int?,
         val receivedPaddingMask: Int,
-        val hasMissingPadding: Boolean
+        val hasMissingPadding: Boolean,
+        val generation: Long?
     )
 
     private var pendingKroot: PendingKroot? = null
@@ -385,7 +386,9 @@ class OsnmaEngine internal constructor(
     private fun onSubframeEnded(endedSf: Gst) {
         if (lastFlushedSubframe != null && endedSf <= lastFlushedSubframe!!) return
         lastFlushedSubframe = endedSf
-        dsmAssembler.expireStale(endedSf)
+        if (config.dsmExpiry) {
+            dsmAssembler.expireStale(endedSf)
+        }
         if (config.dsmHeaderInference) {
             inferDsmHeadersForSubframe(endedSf)
         }
@@ -475,8 +478,16 @@ class OsnmaEngine internal constructor(
         }
     }
 
-    private fun evictInferred(dsmId: Int?, gst: Gst, detail: String): Boolean {
-        val evicted = dsmId?.let { dsmAssembler.dropInferred(it) } ?: 0
+    private fun evictInferred(
+        dsmId: Int?,
+        gst: Gst,
+        detail: String,
+        generation: Long? = null,
+        expectedPrefix: ByteArray? = null
+    ): Boolean {
+        val evicted = dsmId?.let {
+            dsmAssembler.dropInferred(it, generation, expectedPrefix)
+        } ?: 0
         if (evicted <= 0) return false
         optStats.dsmBytesEvicted += evicted
         event(gst, OsnmaEvent.Type.WARNING, "Evicted $evicted inferred $detail")
@@ -526,19 +537,20 @@ class OsnmaEngine internal constructor(
             blockId = blockId,
             index = page - 2,
             value = pages.hkroot[page],
-            subframe = gst,
+            subframe = if (config.dsmExpiry) gst else null,
             inferred = inferred,
             krootPaddingSkip = config.krootPaddingSkip
         ) ?: return
         if (completed.isPkr) {
-            processDsmPkr(DsmPkr(completed.data), gst, completed.id)
+            processDsmPkr(DsmPkr(completed.data), gst, completed.id, completed.generation)
         } else {
             processDsmKroot(
                 DsmKroot(completed.data),
                 gst,
                 completed.id,
                 completed.receivedPaddingMask,
-                completed.hasMissingPadding
+                completed.hasMissingPadding,
+                completed.generation
             )
         }
     }
@@ -552,12 +564,21 @@ class OsnmaEngine internal constructor(
         gst: Gst,
         dsmId: Int?,
         receivedPaddingMask: Int,
-        hasMissingPadding: Boolean
+        hasMissingPadding: Boolean,
+        generation: Long?
     ) {
         val candidates = (listOfNotNull(pageStore.header(gst)) + pageStore.recentHeaders() +
                 listOfNotNull(lastHeader)).distinct()
         if (candidates.isEmpty()) return
-        processDsmKroot(dsm, candidates, gst, dsmId, receivedPaddingMask, hasMissingPadding)
+        processDsmKroot(
+            dsm,
+            candidates,
+            gst,
+            dsmId,
+            receivedPaddingMask,
+            hasMissingPadding,
+            generation
+        )
     }
 
     private fun processDsmKroot(
@@ -566,7 +587,8 @@ class OsnmaEngine internal constructor(
         gst: Gst,
         dsmId: Int?,
         receivedPaddingMask: Int,
-        hasMissingPadding: Boolean
+        hasMissingPadding: Boolean,
+        generation: Long?
     ) {
         val pkid = dsm.publicKeyId
         val pubKey = applicablePubKey(pkid)
@@ -578,7 +600,8 @@ class OsnmaEngine internal constructor(
                 gst,
                 dsmId,
                 receivedPaddingMask,
-                hasMissingPadding
+                hasMissingPadding,
+                generation
             )
             event(
                 gst,
@@ -590,6 +613,7 @@ class OsnmaEngine internal constructor(
         pendingKroot = null
         val chain = TeslaChain.fromDsmKroot(dsm)
         val curve = dsm.curve
+        val signedPrefix = dsm.data.copyOf(dsm.signatureEndByte ?: dsm.data.size)
         var error: String? = null
         var header: NmaHeader? = null
         for (candidate in headers) {
@@ -613,7 +637,14 @@ class OsnmaEngine internal constructor(
             }
         }
         if (header == null) {
-            if (evictInferred(dsmId, gst, "DSM-KROOT bytes after verification failed: $error")) {
+            if (evictInferred(
+                    dsmId,
+                    gst,
+                    "DSM-KROOT bytes after verification failed: $error",
+                    generation,
+                    signedPrefix
+                )
+            ) {
                 val remaining = dsmId?.let { dsmAssembler.recheck(it, config.krootPaddingSkip) }
                 if (remaining != null) {
                     processDsmKroot(
@@ -622,7 +653,8 @@ class OsnmaEngine internal constructor(
                         gst,
                         remaining.id,
                         remaining.receivedPaddingMask,
-                        remaining.hasMissingPadding
+                        remaining.hasMissingPadding,
+                        remaining.generation
                     )
                 }
                 return
@@ -630,15 +662,14 @@ class OsnmaEngine internal constructor(
             stats.krootFailed++
             event(gst, OsnmaEvent.Type.ERROR, "Could not verify KROOT with PKID $pkid: $error")
             // Bytes restored from an earlier session may be outdated: collect those anew
-            dsmId?.let { dsmAssembler.dropRestored(it) }
+            dsmId?.let { dsmAssembler.dropRestored(it, generation, signedPrefix) }
             return
         }
         stats.krootVerified++
         if (hasMissingPadding) optStats.krootVerifiedWithoutPadding++
         val canonicalData = if (hasMissingPadding) dsm.withFilledPadding(header) else dsm.data.copyOf()
         dsmId?.let { id ->
-            val sigEnd = dsm.signatureEndByte ?: dsm.data.size
-            dsmAssembler.markVerified(id, dsm.data.copyOf(sigEnd))
+            dsmAssembler.markVerified(id, signedPrefix, generation)
         }
         makePubKeyCurrent(pkid)
         // The KROOT is the key of the subframe before WN_K / TOWH_K
@@ -691,7 +722,8 @@ class OsnmaEngine internal constructor(
                 pending.gst,
                 pending.dsmId,
                 pending.receivedPaddingMask,
-                pending.hasMissingPadding
+                pending.hasMissingPadding,
+                pending.generation
             )
         }
     }
@@ -738,7 +770,7 @@ class OsnmaEngine internal constructor(
         listener?.onAlertMessage()
     }
 
-    private fun processDsmPkr(pkr: DsmPkr, gst: Gst, dsmId: Int?) {
+    private fun processDsmPkr(pkr: DsmPkr, gst: Gst, dsmId: Int?, generation: Long?) {
         val tree = merkleTree
         if (tree == null) {
             event(gst, OsnmaEvent.Type.INFO, "DSM-PKR received but no Merkle tree root is loaded")
@@ -748,11 +780,18 @@ class OsnmaEngine internal constructor(
             NewPublicKeyType.P256, NewPublicKeyType.P521 -> {
                 val key = tree.publicKeyFrom(pkr)
                 if (key == null) {
-                    if (evictInferred(dsmId, gst, "DSM-PKR bytes after Merkle verification failed")) {
+                    if (evictInferred(
+                            dsmId,
+                            gst,
+                            "DSM-PKR bytes after Merkle verification failed",
+                            generation,
+                            pkr.data
+                        )
+                    ) {
                         return
                     }
                     stats.pkrFailed++
-                    dsmId?.let { dsmAssembler.dropRestored(it) }
+                    dsmId?.let { dsmAssembler.dropRestored(it, generation, pkr.data) }
                     event(
                         gst,
                         OsnmaEvent.Type.ERROR,
@@ -761,7 +800,7 @@ class OsnmaEngine internal constructor(
                     )
                 } else {
                     stats.pkrVerified++
-                    dsmId?.let { dsmAssembler.markVerified(it, pkr.data) }
+                    dsmId?.let { dsmAssembler.markVerified(it, pkr.data, generation) }
                     val isNew = storePublicKey(key, notify = true)
                     if (isNew) {
                         event(
@@ -776,13 +815,15 @@ class OsnmaEngine internal constructor(
             }
             NewPublicKeyType.ALERT_MESSAGE -> {
                 if (tree.verifies(pkr)) {
-                    dsmId?.let { dsmAssembler.markVerified(it, pkr.data) }
+                    dsmId?.let { dsmAssembler.markVerified(it, pkr.data, generation) }
                     alertMessageReceived(gst)
                 } else {
                     if (evictInferred(
                             dsmId,
                             gst,
-                            "DSM-PKR bytes after Alert Message verification failed"
+                            "DSM-PKR bytes after Alert Message verification failed",
+                            generation,
+                            pkr.data
                         )
                     ) {
                         return
@@ -791,7 +832,14 @@ class OsnmaEngine internal constructor(
                 }
             }
             NewPublicKeyType.RESERVED -> {
-                if (evictInferred(dsmId, gst, "DSM-PKR bytes after reserved NPKT")) {
+                if (evictInferred(
+                        dsmId,
+                        gst,
+                        "DSM-PKR bytes after reserved NPKT",
+                        generation,
+                        pkr.data
+                    )
+                ) {
                     return
                 }
                 event(gst, OsnmaEvent.Type.ERROR, "Reserved NPKT in DSM-PKR")

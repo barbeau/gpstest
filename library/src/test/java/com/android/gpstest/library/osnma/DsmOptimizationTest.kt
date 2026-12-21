@@ -470,8 +470,8 @@ class DsmOptimizationTest {
         // Incomplete KROOT (dsmId = 3), incomplete PKR (dsmId = 12), and verified KROOT (dsmId = 5)
         assembler.write(3, 0, 1, 0x01, subframe = t0)
         assembler.write(12, 0, 1, 0x02, subframe = t0)
-        assembler.write(5, 0, 1, 0x03, subframe = t0)
-        assembler.markVerified(5, byteArrayOf(0x03))
+        assembler.write(5, 0, 0, 0x03, subframe = t0)
+        assertTrue(assembler.markVerified(5, byteArrayOf(0x03)))
 
         // Exactly at 3600 s (1 h): KROOT still kept
         assertEquals(0, assembler.expireStale(t0.addSeconds(DsmAssembler.KROOT_EXPIRY_SECONDS)))
@@ -1263,5 +1263,323 @@ class DsmOptimizationTest {
             assertEquals(0, engine.statistics.pkrFailed)
             assertEquals(0, engine.statistics.pkrVerified)
         }
+    }
+
+    @Test
+    fun dsmAssembler_confirmedPrefixMutation_invalidatesVerificationAndResetsExpiryTimer() {
+        val real = captureRealKroot()
+        val krootBytes = real.dsmKroot
+        val sigEnd = DsmKroot(krootBytes).signatureEndByte!!
+        val dsmId = 1
+        val t0 = Gst(1400, 0)
+        val assembler = DsmAssembler()
+
+        var completed: DsmAssembler.Completed? = null
+        for (pos in 0 until sigEnd) {
+            val res = assembler.write(
+                dsmId,
+                pos / DsmAssembler.BLOCK_BYTES,
+                pos % DsmAssembler.BLOCK_BYTES,
+                krootBytes[pos],
+                subframe = t0,
+                krootPaddingSkip = true
+            )
+            if (res != null) completed = res
+        }
+        assertNotNull(completed)
+        assertTrue(assembler.markVerified(dsmId, completed!!.data.copyOf(sigEnd), completed!!.generation))
+
+        // Unchanged confirmed repeat 2 h later keeps the verification exemption
+        val t2h = t0.addSeconds(2 * DsmAssembler.KROOT_EXPIRY_SECONDS)
+        assertNull(assembler.write(dsmId, 0, 0, krootBytes[0], subframe = t2h, krootPaddingSkip = true))
+        assertEquals(0, assembler.expireStale(t2h.addSeconds(30)))
+        assertNotNull(assembler.progress(dsmId))
+
+        // Confirmed write mutates byte 0 to a larger 13-block edition (NB_DK = 7) with missing
+        // trailing blocks -> completed() returns null, verification is invalidated, and expiry
+        // restarts from t2h rather than immediately expiring from t0
+        val largerNbByte0 = ((7 shl 4) or (krootBytes[0].toInt() and 0x0F)).toByte()
+        assertNull(assembler.write(dsmId, 0, 0, largerNbByte0, subframe = t2h, krootPaddingSkip = true))
+        assertEquals(0, assembler.expireStale(t2h.addSeconds(30)))
+        assertNotNull(assembler.progress(dsmId))
+        assertEquals(0, assembler.expireStale(t2h.addSeconds(DsmAssembler.KROOT_EXPIRY_SECONDS)))
+        assertNotNull(assembler.progress(dsmId))
+        assertEquals(1, assembler.expireStale(t2h.addSeconds(DsmAssembler.KROOT_EXPIRY_SECONDS + 30)))
+        assertNull(assembler.progress(dsmId))
+
+        // When mutated with subframe = null, firstSeenSubframe is cleared so the next expireStale
+        // stamps the new clock instead of expiring immediately against the old timestamp
+        val assemblerNullSf = DsmAssembler()
+        var c2: DsmAssembler.Completed? = null
+        for (pos in 0 until sigEnd) {
+            val res = assemblerNullSf.write(
+                dsmId,
+                pos / DsmAssembler.BLOCK_BYTES,
+                pos % DsmAssembler.BLOCK_BYTES,
+                krootBytes[pos],
+                subframe = t0,
+                krootPaddingSkip = true
+            )
+            if (res != null) c2 = res
+        }
+        assertTrue(assemblerNullSf.markVerified(dsmId, c2!!.data.copyOf(sigEnd), c2!!.generation))
+        assertNull(assemblerNullSf.write(dsmId, 0, 0, largerNbByte0, subframe = null, krootPaddingSkip = true))
+        assertEquals(0, assemblerNullSf.expireStale(t2h))
+        assertNotNull(assemblerNullSf.progress(dsmId))
+        assertEquals(1, assemblerNullSf.expireStale(t2h.addSeconds(DsmAssembler.KROOT_EXPIRY_SECONDS + 30)))
+        assertNull(assemblerNullSf.progress(dsmId))
+    }
+
+    @Test
+    fun dsmAssembler_generationAndPrefixOwnershipGuard_protectsReplacedEntries() {
+        val dsmId = 2
+        val t0 = Gst(1400, 0)
+        val assembler = DsmAssembler()
+
+        // Build a synthetic minimal 1-byte check via export/import + generation change after expiry
+        val real = captureRealKroot()
+        val krootBytes = real.dsmKroot
+        val sigEnd = DsmKroot(krootBytes).signatureEndByte!!
+        var completedA: DsmAssembler.Completed? = null
+        for (pos in 0 until sigEnd) {
+            val res = assembler.write(
+                dsmId,
+                pos / DsmAssembler.BLOCK_BYTES,
+                pos % DsmAssembler.BLOCK_BYTES,
+                krootBytes[pos],
+                subframe = t0,
+                krootPaddingSkip = true
+            )
+            if (res != null) completedA = res
+        }
+        val genA = completedA!!.generation
+        val prefixA = completedA!!.data.copyOf(sigEnd)
+
+        // Expire entry A after >1 h and populate a new partial inferred entry B under the same ID
+        val tLater = t0.addSeconds(DsmAssembler.KROOT_EXPIRY_SECONDS + 60)
+        assertEquals(1, assembler.expireStale(tLater))
+        assembler.write(dsmId, 0, 0, 0x55, subframe = tLater, inferred = true)
+        assembler.write(dsmId, 0, 1, 0x66, subframe = tLater, inferred = true)
+
+        // Stale snapshot A must not mark B verified, evict B's inferred bytes, or drop B's restored
+        assertFalse(assembler.markVerified(dsmId, prefixA, genA))
+        assertEquals("", assembler.export())
+        assertEquals(0, assembler.dropInferred(dsmId, genA, prefixA))
+        // Entry B still holds its 2 provisional inferred bytes and still expires after 1 h
+        assertEquals(0, assembler.expireStale(tLater.addSeconds(DsmAssembler.KROOT_EXPIRY_SECONDS)))
+        assertEquals(1, assembler.expireStale(tLater.addSeconds(DsmAssembler.KROOT_EXPIRY_SECONDS + 30)))
+        assertNull(assembler.progress(dsmId))
+
+        // Same check for dropRestored on a restored entry B
+        val savedB = DsmAssembler().apply { write(dsmId, 0, 0, 0x77) }.export()
+        assembler.import(savedB)
+        assembler.dropRestored(dsmId, genA, prefixA)
+        assertEquals(savedB, assembler.export())
+    }
+
+    @Test
+    fun engine_pendingKroot_expiredAndReusedByInferredEntry_keepsNewEntryProvisional() {
+        val real = captureRealKroot()
+        val krootBytes = real.dsmKroot
+        val nmaHeader = real.nmaHeader.toByte()
+        val dsmId = 1
+        val sf0 = Gst(1400, 0)
+        val sfAfterExpiry = sf0.addSeconds(DsmAssembler.KROOT_EXPIRY_SECONDS + 60)
+        val sfNext = sfAfterExpiry.addSeconds(30)
+
+        // 1) Valid pending KROOT A expires, partial inferred B reuses dsmId -> verifying A must
+        //    NOT clear B's inferred flags or make B exportable
+        run {
+            val engine = OsnmaEngine(
+                Bits.fromHex(TestVectors.MERKLE_ROOT_1),
+                initialKeys = emptyList(),
+                config = OsnmaConfig()
+            )
+            // Feed all 8 blocks of valid KROOT A at sf0 -> stored as pendingKroot (no pubKey yet)
+            for (b in 0 until 8) {
+                feedDsmBlock(
+                    engine,
+                    svn = b + 1,
+                    subframe = sf0,
+                    nmaHeader = nmaHeader,
+                    dsmId = dsmId,
+                    blockId = b,
+                    blockBytes = krootBytes.copyOfRange(b * 13, (b + 1) * 13)
+                )
+            }
+            engine.flushSubframe()
+            assertEquals(0, engine.statistics.krootVerified)
+
+            // Past 1 h: at sfAfterExpiry, svn 1 sends confirmed header for dsmId=1 block 1 with no
+            // data pages (expiring entry A when sfAfterExpiry flushes); at sfNext, svn 1 misses
+            // page 1 and sends partial data bytes (inferred as block 2 of dsmId=1) while svn 2
+            // confirms dsmId=1 with no data pages.
+            feedDsmBlock(
+                engine,
+                svn = 1,
+                subframe = sfAfterExpiry,
+                nmaHeader = nmaHeader,
+                dsmId = dsmId,
+                blockId = 1,
+                blockBytes = ByteArray(13),
+                includePage1 = true,
+                pages = IntRange.EMPTY
+            )
+            val partialB = ByteArray(13) { (0xA0 + it).toByte() }
+            feedDsmBlock(
+                engine,
+                svn = 1,
+                subframe = sfNext,
+                nmaHeader = nmaHeader,
+                dsmId = dsmId,
+                blockId = 2,
+                blockBytes = partialB,
+                includePage1 = false,
+                pages = 2..4
+            )
+            feedDsmBlock(
+                engine,
+                svn = 2,
+                subframe = sfNext,
+                nmaHeader = nmaHeader,
+                dsmId = dsmId,
+                blockId = 3,
+                blockBytes = ByteArray(13),
+                includePage1 = true,
+                pages = IntRange.EMPTY
+            )
+            engine.flushSubframe()
+            assertEquals(1, engine.optimizationStatistics.dsmHeadersInferred)
+            assertEquals("Unverified inferred bytes B must not export before pubKey", "", engine.exportDsm())
+
+            // Public key arrives -> retries snapshot A, verifies A, but B MUST stay provisional!
+            engine.addPublicKey(TestVectors.publicKey1())
+            assertEquals(1, engine.statistics.krootVerified)
+            assertEquals("Partial inferred entry B must remain excluded from export", "", engine.exportDsm())
+        }
+
+        // 2) Corrupted pending KROOT A expires, partial inferred B reuses dsmId -> failing A must
+        //    NOT evict B's inferred bytes
+        run {
+            val engine = OsnmaEngine(
+                Bits.fromHex(TestVectors.MERKLE_ROOT_1),
+                initialKeys = emptyList(),
+                config = OsnmaConfig()
+            )
+            val corruptedA = krootBytes.copyOf().also { it[20] = (it[20].toInt() xor 0xFF).toByte() }
+            for (b in 0 until 8) {
+                feedDsmBlock(
+                    engine,
+                    svn = b + 1,
+                    subframe = sf0,
+                    nmaHeader = nmaHeader,
+                    dsmId = dsmId,
+                    blockId = b,
+                    blockBytes = corruptedA.copyOfRange(b * 13, (b + 1) * 13)
+                )
+            }
+            engine.flushSubframe()
+
+            feedDsmBlock(
+                engine,
+                svn = 1,
+                subframe = sfAfterExpiry,
+                nmaHeader = nmaHeader,
+                dsmId = dsmId,
+                blockId = 1,
+                blockBytes = ByteArray(13),
+                includePage1 = true,
+                pages = IntRange.EMPTY
+            )
+            val partialB = ByteArray(13) { (0xB0 + it).toByte() }
+            feedDsmBlock(
+                engine,
+                svn = 1,
+                subframe = sfNext,
+                nmaHeader = nmaHeader,
+                dsmId = dsmId,
+                blockId = 2,
+                blockBytes = partialB,
+                includePage1 = false,
+                pages = 2..4
+            )
+            feedDsmBlock(
+                engine,
+                svn = 2,
+                subframe = sfNext,
+                nmaHeader = nmaHeader,
+                dsmId = dsmId,
+                blockId = 3,
+                blockBytes = ByteArray(13),
+                includePage1 = true,
+                pages = IntRange.EMPTY
+            )
+            engine.flushSubframe()
+            assertEquals(1, engine.optimizationStatistics.dsmHeadersInferred)
+
+            engine.addPublicKey(TestVectors.publicKey1())
+            assertEquals(0, engine.statistics.krootVerified)
+            assertEquals(1, engine.statistics.krootFailed)
+            assertEquals(
+                "Stale pending KROOT failure must not evict newer entry B's inferred bytes",
+                0,
+                engine.optimizationStatistics.dsmBytesEvicted
+            )
+        }
+    }
+
+    @Test
+    fun engine_baselineConfig_disablesDsmExpiryForDelayedKroot() {
+        val real = captureRealKroot()
+        val krootBytes = real.dsmKroot
+        val nmaHeader = real.nmaHeader.toByte()
+        val dsmId = 1
+        val sf0 = Gst(1400, 0)
+        val sfAfterExpiry = sf0.addSeconds(DsmAssembler.KROOT_EXPIRY_SECONDS + 60)
+
+        fun runDelayed(config: OsnmaConfig): OsnmaEngine {
+            val engine = OsnmaEngine(
+                Bits.fromHex(TestVectors.MERKLE_ROOT_1),
+                listOf(TestVectors.publicKey1()),
+                config = config
+            )
+            for (b in 0 until 7) {
+                feedDsmBlock(
+                    engine,
+                    svn = b + 1,
+                    subframe = sf0,
+                    nmaHeader = nmaHeader,
+                    dsmId = dsmId,
+                    blockId = b,
+                    blockBytes = krootBytes.copyOfRange(b * 13, (b + 1) * 13)
+                )
+            }
+            // Final block arrives >1 h after collection started
+            feedDsmBlock(
+                engine,
+                svn = 8,
+                subframe = sfAfterExpiry,
+                nmaHeader = nmaHeader,
+                dsmId = dsmId,
+                blockId = 7,
+                blockBytes = krootBytes.copyOfRange(7 * 13, 8 * 13)
+            )
+            engine.flushSubframe()
+            return engine
+        }
+
+        val baselineEngine = runDelayed(OsnmaConfig.BASELINE)
+        assertEquals(
+            "BASELINE must preserve pre-optimization behavior without DSM expiry",
+            1,
+            baselineEngine.statistics.krootVerified
+        )
+
+        val defaultEngine = runDelayed(OsnmaConfig())
+        assertEquals(
+            "Default config must expire incomplete KROOT after 1 h",
+            0,
+            defaultEngine.statistics.krootVerified
+        )
     }
 }

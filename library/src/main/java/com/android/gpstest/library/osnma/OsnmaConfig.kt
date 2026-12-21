@@ -28,14 +28,17 @@ internal data class OsnmaConfig(
     /** Infer missing DSM headers (page 1) from neighboring subframes and other satellites */
     val dsmHeaderInference: Boolean = true,
     /** Verify DSM-KROOT as soon as all bytes through the ECDSA signature have arrived */
-    val krootPaddingSkip: Boolean = true
+    val krootPaddingSkip: Boolean = true,
+    /** Expire unverified DSM buffers after 1 h (KROOT) / 13 h (PKR) per Receiver Guidelines */
+    val dsmExpiry: Boolean = true
 ) {
     companion object {
         val BASELINE = OsnmaConfig(
             mackFieldExtraction = false,
             teslaKeySearch = false,
             dsmHeaderInference = false,
-            krootPaddingSkip = false
+            krootPaddingSkip = false,
+            dsmExpiry = false
         )
     }
 }

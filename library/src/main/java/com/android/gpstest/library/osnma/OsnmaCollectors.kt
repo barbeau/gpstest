@@ -186,7 +186,9 @@ internal object SubframeLayout {
  */
 internal class DsmAssembler {
 
-    private class Entry {
+    private var nextGeneration = 1L
+
+    private class Entry(val generation: Long) {
         val blocks = arrayOfNulls<ByteArray>(MAX_BLOCKS)
         val masks = IntArray(MAX_BLOCKS)
         /** Bytes restored from an earlier session and not received again since */
@@ -206,7 +208,8 @@ internal class DsmAssembler {
         val isPkr: Boolean,
         val data: ByteArray,
         val receivedPaddingMask: Int = -1,
-        val hasMissingPadding: Boolean = false
+        val hasMissingPadding: Boolean = false,
+        val generation: Long = 0L
     )
 
     /**
@@ -245,7 +248,7 @@ internal class DsmAssembler {
         krootPaddingSkip: Boolean = false
     ): Completed? {
         if (subframe != null) expireStale(subframe)
-        val entry = entries.getOrPut(dsmId) { Entry() }
+        val entry = entries.getOrPut(dsmId) { Entry(nextGeneration++) }
         if (entry.firstSeenSubframe == null && subframe != null) {
             entry.firstSeenSubframe = subframe
         }
@@ -258,6 +261,14 @@ internal class DsmAssembler {
         }
         val block = entry.blocks[blockId]
             ?: ByteArray(BLOCK_BYTES).also { entry.blocks[blockId] = it }
+        val prefixPos = blockId * BLOCK_BYTES + index
+        val verified = entry.verifiedSigned
+        if (!inferred && verified != null && prefixPos < verified.size &&
+            verified[prefixPos] != value
+        ) {
+            entry.verifiedSigned = null
+            entry.firstSeenSubframe = subframe
+        }
         block[index] = value
         entry.masks[blockId] = entry.masks[blockId] or bit
         if (inferred) {
@@ -275,10 +286,24 @@ internal class DsmAssembler {
         return completed(dsmId, entry, krootPaddingSkip)
     }
 
-    private fun matchesPrefix(entry: Entry, prefix: ByteArray): Boolean {
+    private fun hasPrefix(entry: Entry, prefix: ByteArray): Boolean {
+        if (prefix.size > MAX_BLOCKS * BLOCK_BYTES) return false
         for (pos in prefix.indices) {
-            if (entry.blocks[pos / BLOCK_BYTES]!![pos % BLOCK_BYTES] != prefix[pos]) return false
+            val b = pos / BLOCK_BYTES
+            val idx = pos % BLOCK_BYTES
+            if ((entry.masks[b] and (1 shl idx)) == 0) return false
+            if (entry.blocks[b]!![idx] != prefix[pos]) return false
         }
+        return true
+    }
+
+    private fun ownsEntry(
+        entry: Entry,
+        generation: Long?,
+        expectedPrefix: ByteArray?
+    ): Boolean {
+        if (generation != null && entry.generation != generation) return false
+        if (expectedPrefix != null && !hasPrefix(entry, expectedPrefix)) return false
         return true
     }
 
@@ -296,7 +321,7 @@ internal class DsmAssembler {
             if ((entry.masks[pos / BLOCK_BYTES] and (1 shl (pos % BLOCK_BYTES))) == 0) return null
         }
         val verified = entry.verifiedSigned
-        if (verified != null && verified.size == sigEnd && matchesPrefix(entry, verified)) {
+        if (verified != null && verified.size == sigEnd && hasPrefix(entry, verified)) {
             return null
         }
         val data = ByteArray(totalBytes)
@@ -344,27 +369,40 @@ internal class DsmAssembler {
             isPkr = isPkr,
             data = data,
             receivedPaddingMask = receivedPaddingMask,
-            hasMissingPadding = hasMissingPadding
+            hasMissingPadding = hasMissingPadding,
+            generation = entry.generation
         )
     }
 
     /**
      * Records the verified signed prefix so arriving trailing padding does not re-trigger, and
-     * clears inferred flags on the cryptographically verified bytes.
+     * clears inferred flags on the cryptographically verified bytes. Does nothing if the entry
+     * was replaced (different [generation]) or its assembled bytes no longer match [signedBytes].
      */
-    fun markVerified(dsmId: Int, signedBytes: ByteArray) {
-        val entry = entries[dsmId] ?: return
+    fun markVerified(dsmId: Int, signedBytes: ByteArray, generation: Long? = null): Boolean {
+        val entry = entries[dsmId] ?: return false
+        if (!ownsEntry(entry, generation, signedBytes)) return false
         entry.verifiedSigned = signedBytes.copyOf()
         for (pos in signedBytes.indices) {
             val b = pos / BLOCK_BYTES
             val bit = 1 shl (pos % BLOCK_BYTES)
             entry.inferredMasks[b] = entry.inferredMasks[b] and bit.inv()
         }
+        return true
     }
 
-    /** Removes all bytes filed under an inferred DSM header, returning how many bytes were dropped */
-    fun dropInferred(dsmId: Int): Int {
+    /**
+     * Removes all bytes filed under an inferred DSM header, returning how many bytes were dropped.
+     * When [generation] or [expectedPrefix] is supplied, skips eviction if the entry no longer
+     * belongs to that snapshot.
+     */
+    fun dropInferred(
+        dsmId: Int,
+        generation: Long? = null,
+        expectedPrefix: ByteArray? = null
+    ): Int {
         val entry = entries[dsmId] ?: return 0
+        if (!ownsEntry(entry, generation, expectedPrefix)) return 0
         var evicted = 0
         for (b in 0 until MAX_BLOCKS) {
             val toDrop = entry.masks[b] and entry.inferredMasks[b]
@@ -423,9 +461,16 @@ internal class DsmAssembler {
      * Called when the assembled DSM [dsmId] failed verification: drops the bytes restored from an
      * earlier session that haven't been received again, since they may be outdated. Bytes
      * received in this session are kept; wrong ones get overwritten as pages keep coming.
+     * When [generation] or [expectedPrefix] is supplied, does nothing if the entry no longer
+     * belongs to that snapshot.
      */
-    fun dropRestored(dsmId: Int) {
+    fun dropRestored(
+        dsmId: Int,
+        generation: Long? = null,
+        expectedPrefix: ByteArray? = null
+    ) {
         val entry = entries[dsmId] ?: return
+        if (!ownsEntry(entry, generation, expectedPrefix)) return
         for (b in 0 until MAX_BLOCKS) {
             entry.masks[b] = entry.masks[b] and entry.restoredMasks[b].inv()
             entry.restoredMasks[b] = 0
@@ -463,7 +508,7 @@ internal class DsmAssembler {
                 if (part.isBlank()) continue
                 val id = part.substringBefore(':').toInt()
                 if (id !in 0 until MAX_BLOCKS) continue
-                val entry = Entry()
+                val entry = Entry(nextGeneration++)
                 for (block in part.substringAfter(':').split(',')) {
                     if (block.isBlank()) continue
                     val blockId = block.substringBefore('=').toInt()
