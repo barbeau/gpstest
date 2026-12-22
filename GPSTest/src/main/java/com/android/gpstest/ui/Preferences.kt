@@ -384,7 +384,10 @@ class Preferences : PreferenceActivity(), OnSharedPreferenceChangeListener {
                 initialContentPaddingRight + insets.right,
                 initialContentPaddingBottom + insets.bottom
             )
-            windowInsets
+            // The wrapper handled the insets (the toolbar above covers the status bar). Passing
+            // them on let the framework's preference list below apply them again, which added
+            // a status-bar-high empty space above the first category
+            WindowInsetsCompat.CONSUMED
         }
 
         window.setContentView(contentView)
