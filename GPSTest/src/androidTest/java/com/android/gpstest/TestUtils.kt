@@ -237,8 +237,26 @@ fun glonassL1Cdma(): SatelliteStatus {
             72f,
             25f);
     glonassL1Cdma.hasCarrierFrequency = true
-    glonassL1Cdma.carrierFrequencyHz = 1575420000.0
+    glonassL1Cdma.carrierFrequencyHz = 1600995000.0
     return glonassL1Cdma
+}
+
+/**
+ * Returns a status for a GLONASS signal on 1575.42 MHz, which isn't a GLONASS carrier frequency but
+ * is reported by some devices
+ */
+fun glonassInvalidCf(): SatelliteStatus {
+    val glonassInvalidCf = SatelliteStatus(1,
+            GnssType.GLONASS,
+            30f,
+            true,
+            true,
+            true,
+            72f,
+            25f);
+    glonassInvalidCf.hasCarrierFrequency = true
+    glonassInvalidCf.carrierFrequencyHz = 1575420000.0
+    return glonassInvalidCf
 }
 
 /**

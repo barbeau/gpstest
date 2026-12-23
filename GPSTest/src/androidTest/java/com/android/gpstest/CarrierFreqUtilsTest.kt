@@ -72,7 +72,9 @@ class CarrierFreqUtilsTest {
         label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL5())
         assertEquals("L5", label)
         label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL1Cdma())
-        assertEquals("L1-C", label)
+        assertEquals("G1a", label)
+        label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassInvalidCf())
+        assertEquals(CF_UNKNOWN, label)
 
         // QZSS
 
@@ -628,7 +630,7 @@ class CarrierFreqUtilsTest {
       sdcm125L1.sbasType = SbasType.SDCM
 
       label = CarrierFreqUtils.getCarrierFrequencyLabel(sdcm125L1)
-      assertEquals("L1-C", label)
+      assertEquals("L1", label)
 
       // SDCM L5 - 141
       val sdcm125L5 = SatelliteStatus(141,
@@ -726,6 +728,19 @@ class CarrierFreqUtilsTest {
     }
 
     /**
+     * Test that all GLONASS L1 FDMA channels are labeled as L1, and not as the G1a CDMA signal that
+     * is in the same range
+     */
+    @Test
+    fun testGlonassL1FdmaChannels() {
+        for (channel in -7..6) {
+            val carrierFrequencyMhz = 1602.0 + channel * 0.5625
+            assertEquals("L1", CarrierFreqUtils.getGlonassCf(carrierFrequencyMhz))
+        }
+        assertEquals("G1a", CarrierFreqUtils.getGlonassCf(1600.995))
+    }
+
+    /**
      * Tests detecting if a carrier frequency label is for a primary frequency such as L1 and not
      * L5
      */
@@ -735,7 +750,7 @@ class CarrierFreqUtilsTest {
         assertTrue(CarrierFreqUtils.isPrimaryCarrier("E1"))
         assertTrue(CarrierFreqUtils.isPrimaryCarrier("B1I"))
         assertTrue(CarrierFreqUtils.isPrimaryCarrier("B1C"))
-        assertTrue(CarrierFreqUtils.isPrimaryCarrier("L1-C"))
+        assertTrue(CarrierFreqUtils.isPrimaryCarrier("G1a"))
 
         assertFalse(CarrierFreqUtils.isPrimaryCarrier("L2"))
         assertFalse(CarrierFreqUtils.isPrimaryCarrier("L3"))
