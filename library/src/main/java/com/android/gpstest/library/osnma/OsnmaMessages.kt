@@ -60,10 +60,7 @@ internal class DsmKroot(val data: ByteArray) {
 
     /** TESLA key size in bits (all values are whole bytes) */
     val keySizeBits: Int?
-        get() = when (Bits.readInt(data, 16, 4)) {
-            0 -> 96; 1 -> 104; 2 -> 112; 3 -> 120; 4 -> 128; 5 -> 160; 6 -> 192; 7 -> 224; 8 -> 256
-            else -> null
-        }
+        get() = keySizeBitsFromCode(Bits.readInt(data, 16, 4))
 
     /** MAC tag size in bits */
     val tagSizeBits: Int?
@@ -83,16 +80,7 @@ internal class DsmKroot(val data: ByteArray) {
     val curve: OsnmaCrypto.Curve?
         get() {
             val krootLen = (keySizeBits ?: return null) / 8
-            val remaining = data.size - 13 - krootLen
-            fun fits(sigLen: Int): Boolean {
-                val padding = (13 - (krootLen + sigLen) % 13) % 13
-                return remaining == sigLen + padding
-            }
-            return when {
-                fits(64) -> OsnmaCrypto.Curve.P256
-                fits(132) -> OsnmaCrypto.Curve.P521
-                else -> null
-            }
+            return inferCurve(data.size, krootLen)
         }
 
     val signature: ByteArray?
@@ -102,12 +90,11 @@ internal class DsmKroot(val data: ByteArray) {
             return data.copyOfRange(start, start + 2 * c.coordBytes)
         }
 
+    val signatureEndByte: Int?
+        get() = curve?.let { 13 + keySizeBits!! / 8 + 2 * it.coordBytes }
+
     val padding: ByteArray?
-        get() {
-            val c = curve ?: return null
-            val start = 13 + keySizeBits!! / 8 + 2 * c.coordBytes
-            return data.copyOfRange(start, data.size)
-        }
+        get() = signatureEndByte?.let { data.copyOfRange(it, data.size) }
 
     /**
      * Message signed by the ECDSA signature: NMA header || DSM-KROOT fields after NB_DK and PKID
@@ -120,11 +107,67 @@ internal class DsmKroot(val data: ByteArray) {
         return m
     }
 
-    /** ICD Eq. 7: the padding is a truncated SHA-256 of the signed message and the signature */
-    fun paddingOk(nmaHeader: NmaHeader): Boolean {
+    /**
+     * ICD Eq. 7: the padding is a truncated SHA-256 of the signed message and the signature.
+     * Only padding bytes whose bit is set in [receivedPaddingMask] are checked (default -1 checks
+     * all padding bytes).
+     */
+    fun paddingOk(nmaHeader: NmaHeader, receivedPaddingMask: Int = -1): Boolean {
         val p = padding ?: return false
-        val h = OsnmaCrypto.sha256(signedMessage(nmaHeader), signature!!)
-        return h.copyOf(p.size).contentEquals(p)
+        val sig = signature ?: return false
+        val h = OsnmaCrypto.sha256(signedMessage(nmaHeader), sig)
+        for (i in p.indices) {
+            if ((receivedPaddingMask and (1 shl i)) != 0 && h[i] != p[i]) return false
+        }
+        return true
+    }
+
+    /**
+     * Returns a copy of [data] with the trailing padding bytes filled from the expected SHA-256
+     * digest so a DSM-KROOT verified without all padding can be persisted in its transmitted form.
+     */
+    fun withFilledPadding(nmaHeader: NmaHeader): ByteArray {
+        val out = data.copyOf()
+        val sigEnd = signatureEndByte ?: return out
+        val sig = signature ?: return out
+        val h = OsnmaCrypto.sha256(signedMessage(nmaHeader), sig)
+        val padLen = out.size - sigEnd
+        if (padLen > 0) {
+            System.arraycopy(h, 0, out, sigEnd, minOf(padLen, h.size))
+        }
+        return out
+    }
+
+    companion object {
+        private fun keySizeBitsFromCode(code: Int): Int? = when (code) {
+            0 -> 96; 1 -> 104; 2 -> 112; 3 -> 120; 4 -> 128; 5 -> 160; 6 -> 192; 7 -> 224; 8 -> 256
+            else -> null
+        }
+
+        private fun inferCurve(totalBytes: Int, krootLen: Int): OsnmaCrypto.Curve? {
+            val remaining = totalBytes - 13 - krootLen
+            fun fits(sigLen: Int): Boolean {
+                val padding = (13 - (krootLen + sigLen) % 13) % 13
+                return remaining == sigLen + padding
+            }
+            return when {
+                fits(64) -> OsnmaCrypto.Curve.P256
+                fits(132) -> OsnmaCrypto.Curve.P521
+                else -> null
+            }
+        }
+
+        /**
+         * Byte offset where the ECDSA signature ends (`13 + krootLen + sigLen`), computed purely
+         * from the 13 bytes of block 0, or null if NB_DK, KS, or the resulting length is invalid.
+         */
+        fun signatureEndByte(block0: ByteArray): Int? {
+            if (block0.size < 13) return null
+            val nb = Bits.readInt(block0, 0, 4).let { if (it in 1..8) it + 6 else return null }
+            val krootLen = (keySizeBitsFromCode(Bits.readInt(block0, 16, 4)) ?: return null) / 8
+            val curve = inferCurve(nb * 13, krootLen) ?: return null
+            return 13 + krootLen + 2 * curve.coordBytes
+        }
     }
 }
 

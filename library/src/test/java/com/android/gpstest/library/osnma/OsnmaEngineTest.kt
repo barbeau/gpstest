@@ -68,6 +68,36 @@ class OsnmaEngineTest {
     }
 
     @Test
+    fun configuration1_baselineConfig_matchesPreOptimizationCounts() {
+        val engine = OsnmaEngine(
+            Bits.fromHex(TestVectors.MERKLE_ROOT_1),
+            listOf(TestVectors.publicKey1()),
+            config = OsnmaConfig.BASELINE
+        )
+        for (p in TestVectors.configuration1()) {
+            assertTrue(engine.feedPage(p.svn, p.gst, p.page))
+        }
+        engine.flushSubframe()
+        val stats = engine.statistics
+        assertEquals(0L, stats.crcErrors)
+        assertEquals(1219, stats.tagsOk + stats.dummyTagsOk)
+        assertEquals(988, stats.tagsOkAdkd0)
+        assertEquals(123, stats.tagsOkAdkd4)
+        assertEquals(108, stats.tagsOkAdkd12)
+        assertEquals(0, stats.tagsFailed)
+        assertEquals(0, stats.dummyTagsFailed)
+        assertEquals(0, stats.teslaKeysFailed)
+        assertEquals(0, stats.krootFailed)
+        assertTrue(stats.krootVerified > 0)
+        val opt = engine.optimizationStatistics
+        assertEquals(0, opt.teslaKeysSearched)
+        assertEquals(0, opt.dsmHeadersInferred)
+        assertEquals(0, opt.krootVerifiedWithoutPadding)
+        assertEquals(0, opt.dsmBytesEvicted)
+        assertEquals(0, opt.rsWordsRecovered)
+    }
+
+    @Test
     fun withoutPublicKey_waitsForKey() {
         val engine = newEngine(keys = emptyList())
         TestVectors.configuration1().forEach { engine.feedPage(it.svn, it.gst, it.page) }

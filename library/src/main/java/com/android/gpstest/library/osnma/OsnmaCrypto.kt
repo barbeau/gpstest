@@ -287,10 +287,18 @@ internal object Keccak {
         18, 2, 61, 56, 14
     )
 
-    private fun f(a: LongArray) {
+    private const val RATE = 136
+
+    /** Reusable working buffers for zero-allocation SHA3-256 hashing */
+    internal class Scratch {
+        val state = LongArray(25)
         val b = LongArray(25)
         val c = LongArray(5)
         val d = LongArray(5)
+        val block = ByteArray(RATE)
+    }
+
+    private fun f(a: LongArray, b: LongArray, c: LongArray, d: LongArray) {
         for (round in 0 until 24) {
             for (x in 0 until 5) c[x] = a[x] xor a[x + 5] xor a[x + 10] xor a[x + 15] xor a[x + 20]
             for (x in 0 until 5) {
@@ -309,26 +317,56 @@ internal object Keccak {
         }
     }
 
-    internal fun sha3_256(msg: ByteArray): ByteArray {
-        val rate = 136
-        val state = LongArray(25)
-        val padded = ByteArray(((msg.size / rate) + 1) * rate)
-        System.arraycopy(msg, 0, padded, 0, msg.size)
-        padded[msg.size] = (padded[msg.size].toInt() xor 0x06).toByte()
-        padded[padded.size - 1] = (padded[padded.size - 1].toInt() xor 0x80).toByte()
-        for (block in 0 until padded.size / rate) {
-            for (i in 0 until rate / 8) {
-                var lane = 0L
-                for (k in 0 until 8) {
-                    val byte = padded[block * rate + i * 8 + k].toLong() and 0xFF
-                    lane = lane or (byte shl (8 * k))
-                }
-                state[i] = state[i] xor lane
+    private fun absorbBlock(
+        state: LongArray,
+        buf: ByteArray,
+        offset: Int,
+        b: LongArray,
+        c: LongArray,
+        d: LongArray
+    ) {
+        for (i in 0 until RATE / 8) {
+            var lane = 0L
+            val base = offset + i * 8
+            for (k in 0 until 8) {
+                val byte = buf[base + k].toLong() and 0xFF
+                lane = lane or (byte shl (8 * k))
             }
-            f(state)
+            state[i] = state[i] xor lane
         }
-        val out = ByteArray(32)
+        f(state, b, c, d)
+    }
+
+    /**
+     * Computes SHA3-256 of `msg[0 until msgLen]` into `out[0 until 32]` using [scratch] with
+     * zero heap allocations.
+     */
+    internal fun sha3_256Into(
+        msg: ByteArray,
+        msgLen: Int,
+        out: ByteArray,
+        scratch: Scratch
+    ) {
+        val state = scratch.state
+        state.fill(0L)
+        var offset = 0
+        while (offset + RATE <= msgLen) {
+            absorbBlock(state, msg, offset, scratch.b, scratch.c, scratch.d)
+            offset += RATE
+        }
+        val rem = msgLen - offset
+        val block = scratch.block
+        if (rem > 0) System.arraycopy(msg, offset, block, 0, rem)
+        block.fill(0, rem, RATE)
+        block[rem] = (block[rem].toInt() xor 0x06).toByte()
+        block[RATE - 1] = (block[RATE - 1].toInt() xor 0x80).toByte()
+        absorbBlock(state, block, 0, scratch.b, scratch.c, scratch.d)
         for (i in 0 until 32) out[i] = (state[i / 8] ushr (8 * (i % 8))).toByte()
+    }
+
+    internal fun sha3_256(msg: ByteArray): ByteArray {
+        val out = ByteArray(32)
+        sha3_256Into(msg, msg.size, out, Scratch())
         return out
     }
 }
