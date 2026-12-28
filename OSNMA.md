@@ -319,18 +319,18 @@ Real phones don't always deliver Galileo I/NAV pages the way the Android documen
 describes. GPSTest detects and works around these differences. Each one is shown in the
 expanded card.
 
-The unit tests replay logs from three phones (Galileo I/NAV messages only):
+The unit tests replay logs from four phones (Galileo I/NAV messages only):
 
-| | Pixel 8 Pro | Pixel 10 Pro XL | Pixel 11 Pro |
-| --- | --- | --- | --- |
-| GNSS chip | GNSS hardware year 2020 | Samsung (S.LSI SPOTNAV) | MediaTek (MNL) |
-| Log | 18 min, GPSTest | 88 min, GnssLogger | 31 min, GnssLogger |
-| Bit layout | Shifted by 4 bits | As documented | As documented |
-| Message ID | Subframe number, -1 for a third of the pages | 1 to 30, not the subframe number | Subframe number, by the page's end |
-| Pages delivered twice | No | No | Every third page, others at times |
-| Result | TESLA root key still incomplete, nothing fails | Root key from the signal, 5 satellites authenticated | 4 satellites authenticated with the built-in root key |
+| | Pixel 8 Pro | Pixel 10 Pro XL | Pixel 11 Pro | POCO M4 Pro 5G |
+| --- | --- | --- | --- | --- |
+| GNSS chip | GNSS hardware year 2020 | Samsung (S.LSI SPOTNAV) | MediaTek (MNL) | MediaTek Dimensity 810 (MT6833) |
+| Log | 18 min, GPSTest | 88 min, GnssLogger | 31 min, GnssLogger | 16 min, GPSTest |
+| Bit layout | Shifted by 4 bits | As documented | As documented | Repacked bytes 3, 7, 11, 13, 15, 28 (CRC-recovered) |
+| Message ID | Subframe number, -1 for a third of the pages | 1 to 30, not the subframe number | Subframe number, by the page's end | Subframe number, incremented at slot 13 |
+| Pages delivered twice | No | No | Every third page, others at times | No |
+| Result | TESLA root key still incomplete, nothing fails | Root key from the signal, 5 satellites authenticated | 4 satellites authenticated with the built-in root key | All 449 pages recovered; TESLA keys verified with built-in root key, nothing fails |
 
-In all three logs, no tag fails and every page passes the CRC.
+In all four logs, no tag fails and every page passes the CRC.
 
 ### Bit layout of `TYPE_GAL_I` data
 
@@ -351,10 +351,20 @@ week number of 2904 instead of 1418). Read with the 4-bit offset, every page in 
 was nominal and passed the CRC. Reported to Google as
 [issue 580675649](https://issuetracker.google.com/issues/580675649).
 
-`InavLayoutDetector` checks each message with both layouts and uses the one under which the
-page passes the CRC. Once a few pages pass with one layout and none with the other, that layout
-is adopted. The **Data layout** row in the details shows the result ("As documented" or
-"Shifted by 4 bits").
+A POCO M4 Pro 5G (Xiaomi 21091116AG, MediaTek Dimensity 810 / MT6833, Android 13) exhibits a
+deterministic HAL byte-packing bug: bytes 3, 7 and 11 are shifted left by 2 bits (losing their top
+2 bits), byte 13 is overwritten with original byte 15, byte 15 is zeroed, and byte 28 is shifted
+right by 4 bits. Because the 24-bit CRC-24Q is intact and linear over GF(2), the 24×14 syndrome
+matrix for the 14 fixed lost bit positions has full rank 14, so all 14 bits are uniquely
+reconstructed in O(1) time while keeping 10 bits of residual CRC-24Q integrity checking (and full
+cryptographic OSNMA verification on top). Reported as
+[issue #910](https://github.com/barbeau/gpstest/issues/910).
+
+`InavLayoutDetector` checks each message against the direct layouts first (documented and 4-bit
+shifted) and, if neither passes the CRC, against the MediaTek CRC-recovered layout. Once a few
+pages pass with one layout and none with the others, that layout is adopted. The **Data layout**
+row in the details shows the result ("As documented", "Shifted by 4 bits (device specific)", or
+"Recovered via CRC (device specific)").
 
 On that device, `getMessageId()` was the subframe number, or -1 for about a third of the pages,
 and `getSubmessageId()` held the word type, which matches the documentation for

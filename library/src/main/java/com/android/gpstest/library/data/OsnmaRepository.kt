@@ -25,6 +25,7 @@ import android.util.Log
 import com.android.gpstest.library.R
 import com.android.gpstest.library.osnma.BuiltInKroot
 import com.android.gpstest.library.osnma.GalileoKeys
+import com.android.gpstest.library.osnma.InavLayout
 import com.android.gpstest.library.osnma.InavLayoutDetector
 import com.android.gpstest.library.osnma.InavPage
 import com.android.gpstest.library.osnma.InavPageAssembler
@@ -93,8 +94,8 @@ data class OsnmaUiState(
     val pagesRepaired: Long = 0,
     /** Pages dropped because the platform delivered them twice */
     val pagesRepeated: Long = 0,
-    /** Bit offset of the page in the platform's data (0 as documented, 4 on some devices) */
-    val layoutOffsetBits: Int? = null,
+    /** Detected I/NAV data layout in the platform's 29-byte messages, or null while undecided */
+    val dataLayout: InavLayout? = null,
     /** Page times are estimated with the receiver's GNSS clock (GnssClock) */
     val timingUsesReceiverClock: Boolean = false,
     /** Why the receiver clock is or isn't used for page timing */
@@ -600,7 +601,7 @@ class OsnmaRepository @Inject constructor(
             inavSeenBefore = inavSeen,
             pagesRepaired = assembler.repaired,
             pagesRepeated = assembler.repeated,
-            layoutOffsetBits = layout.offsetBits,
+            dataLayout = layout.layout,
             timingUsesReceiverClock = timeTracker.usingReceiverClock,
             receiverClockStatus = receiverClockStatus,
             lastVerifiedKroot = lastVerifiedKroot,

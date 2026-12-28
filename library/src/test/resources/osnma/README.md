@@ -11,7 +11,7 @@ receiver developers to validate their OSNMA implementations:
   Merkle tree and public key of that scenario. They are test material only and unrelated to the
   operational Galileo keys.
 
-The other file is a real recording:
+The other files are real recordings:
 
 - `pixel8pro_gal_inav.txt`: a GPSTest log file (see LOGGING.md) with the Galileo E1-B I/NAV
   messages (`GnssNavigationMessage` `TYPE_GAL_I`) a Pixel 8 Pro (Android 17) delivered over
@@ -20,3 +20,8 @@ The other file is a real recording:
   are kept: no measurements, locations or other data. It shows the device quirks described in
   OSNMA.md: the page shifted by 4 bits in the data, most pages missing, and no subframe
   numbers.
+- `pocom4pro5g_gal_inav.txt`: a GPSTest log file with the 449 Galileo E1-B I/NAV messages
+  (`TYPE_GAL_I`, type 1537) delivered by a POCO M4 Pro 5G (Xiaomi 21091116AG, MediaTek
+  Dimensity 810 / MT6833, Android 13) on 24 December 2026 (from
+  https://github.com/barbeau/gpstest/issues/910). It shows the MediaTek HAL byte-packing
+  corruption of bytes 3, 7, 11, 13, 15, and 28 that is recovered via GF(2) CRC-24Q.

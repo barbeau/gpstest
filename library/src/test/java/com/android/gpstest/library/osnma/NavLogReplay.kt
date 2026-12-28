@@ -54,13 +54,13 @@ object NavLogReplay {
      * previous one within a few messages gets its arrival time, as it was delivered together
      * with it.
      *
-     * @param offsetBits position of the page in the data (see [InavLayoutDetector])
+     * @param layout how the 228 I/NAV page bits are packed (see [InavLayoutDetector])
      */
-    fun arrivalTimes(messages: List<Message>, offsetBits: Int): LongArray {
+    fun arrivalTimes(messages: List<Message>, layout: InavLayout): LongArray {
         val anchors = sortedMapOf<Int, Long>()
         var wn: Int? = null
         messages.forEachIndexed { i, m ->
-            val page = InavPage.fromAndroid(m.data, offsetBits) ?: return@forEachIndexed
+            val page = InavPage.fromAndroid(m.data, layout) ?: return@forEachIndexed
             if (!page.crcOk) return@forEachIndexed
             val gst = page.gstFromWord(wn) ?: return@forEachIndexed
             if (page.wordType != 6) wn = gst.wn
@@ -92,18 +92,30 @@ object NavLogReplay {
         offsetBits: Int,
         builtInKroots: List<BuiltInKroot> = emptyList(),
         onPage: (OsnmaEngine) -> Unit = {}
+    ): Result = replay(
+        resource,
+        if (offsetBits == 4) InavLayout.SHIFTED_4 else InavLayout.STANDARD,
+        builtInKroots,
+        onPage
+    )
+
+    fun replay(
+        resource: String,
+        layout: InavLayout,
+        builtInKroots: List<BuiltInKroot> = emptyList(),
+        onPage: (OsnmaEngine) -> Unit = {}
     ): Result {
         val messages = messages(resource)
-        val arrival = arrivalTimes(messages, offsetBits)
+        val arrival = arrivalTimes(messages, layout)
         val root = Bits.fromHex(GalileoKeys.MERKLE_ROOT)
         val engine = OsnmaEngine(root, GalileoKeys.builtInKeys(root), builtInKroots = builtInKroots)
-        val layout = InavLayoutDetector()
+        val detector = InavLayoutDetector()
         val assembler = InavPageAssembler()
         val tracker = InavTimeTracker()
         var used = 0
         var stamped = 0
         messages.forEachIndexed { i, m ->
-            val page = layout.read(m.data) ?: return@forEachIndexed
+            val page = detector.read(m.data) ?: return@forEachIndexed
             val assembled = assembler.assemble(m.svid, page, arrival[i]) ?: return@forEachIndexed
             if (!assembled.page.crcOk) return@forEachIndexed
             val gst = tracker.gstFor(m.svid, assembled.page, assembled.arrivalMillis, m.messageId)
@@ -113,7 +125,7 @@ object NavLogReplay {
             used++
             onPage(engine)
         }
-        return Result(messages.size, used, stamped, layout, assembler, tracker, engine)
+        return Result(messages.size, used, stamped, detector, assembler, tracker, engine)
     }
 
     /** Pages that fail the CRC once the layout is known */
@@ -122,7 +134,7 @@ object NavLogReplay {
         var failures = 0
         messages(resource).forEach { m ->
             val page = layout.read(m.data)!!
-            if (layout.offsetBits != null && !page.crcOk) failures++
+            if (layout.layout != null && !page.crcOk) failures++
         }
         return layout to failures
     }

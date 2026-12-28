@@ -316,12 +316,91 @@ class OsnmaEngineTest {
             engine.feedPage(p.svn, p.gst, page)
         }
         assertEquals(4, detector.offsetBits)
+        assertEquals(InavLayout.SHIFTED_4, detector.layout)
         assertEquals(1219, engine.statistics.tagsOk + engine.statistics.dummyTagsOk)
 
         // The documented layout is detected too
         val documented = InavLayoutDetector()
         TestVectors.configuration1().take(50).forEach { documented.read(it.page.toByteArray()) }
         assertEquals(0, documented.offsetBits)
+        assertEquals(InavLayout.STANDARD, documented.layout)
+    }
+
+    /**
+     * MediaTek Dimensity 810 (MT6833) devices deterministically corrupt bytes 3, 7, 11, 13, 15,
+     * and 28 of TYPE_GAL_I messages, losing 14 fixed bits while leaving CRC-24Q intact. All 14
+     * bits must be uniquely recovered via GF(2) CRC-24Q and authenticate identically to uncorrupted
+     * messages. See https://github.com/barbeau/gpstest/issues/910.
+     */
+    @Test
+    fun mediaTekDimensity810Layout_isDetectedAndRecovered() {
+        val detector = InavLayoutDetector()
+        val engine = newEngine()
+        TestVectors.configuration1().forEach { p ->
+            val original = p.page.toByteArray()
+            val corrupted = corruptMediaTekDimensity810(original)
+            val page = detector.read(corrupted)!!
+            assertTrue(page.crcOk)
+            assertTrue(original.contentEquals(page.toByteArray()))
+            engine.feedPage(p.svn, p.gst, page)
+        }
+        assertEquals(InavLayout.MEDIATEK_RECOVERED, detector.layout)
+        assertNull(detector.offsetBits)
+        val stats = engine.statistics
+        assertEquals(0L, stats.crcErrors)
+        assertEquals(1219, stats.tagsOk + stats.dummyTagsOk)
+        assertEquals(988, stats.tagsOkAdkd0)
+        assertEquals(123, stats.tagsOkAdkd4)
+        assertEquals(108, stats.tagsOkAdkd12)
+        assertEquals(0, stats.tagsFailed)
+    }
+
+    /** Corrupted or structurally invalid messages are rejected by MediaTek CRC-24Q recovery */
+    @Test
+    fun mediaTekRecovery_rejectsCorruptedPages() {
+        val detector = InavLayoutDetector()
+        val pages = TestVectors.configuration1()
+        // Adopt MEDIATEK_RECOVERED layout
+        pages.take(10).forEach { p ->
+            val page = detector.read(corruptMediaTekDimensity810(p.page.toByteArray()))!!
+            assertTrue(page.crcOk)
+        }
+        assertEquals(InavLayout.MEDIATEK_RECOVERED, detector.layout)
+
+        val valid = corruptMediaTekDimensity810(pages[10].page.toByteArray())
+
+        // Short message still returns null
+        assertNull(detector.read(valid.copyOf(InavPage.SIZE_BYTES - 1)))
+
+        // Violating any of the structural zero-bit invariants returns a page with crcOk == false
+        val structuralFlipBytes = listOf(3 to 0x01, 7 to 0x02, 11 to 0x01, 15 to 0x04, 28 to 0x10)
+        for ((byteIndex, mask) in structuralFlipBytes) {
+            val bad = valid.copyOf()
+            bad[byteIndex] = (bad[byteIndex].toInt() xor mask).toByte()
+            val page = detector.read(bad)
+            assertNotNull(page)
+            assertFalse("byte $byteIndex mask $mask should fail CRC", page!!.crcOk)
+        }
+
+        // Flipping an intact bit (e.g. in byte 1 or CRC byte 25) fails the 10-bit residual check
+        for (byteIndex in listOf(1, 5, 17, 25)) {
+            val bad = valid.copyOf()
+            bad[byteIndex] = (bad[byteIndex].toInt() xor 0x04).toByte()
+            val page = detector.read(bad)
+            assertNotNull(page)
+            assertFalse("intact byte $byteIndex flip should fail CRC", page!!.crcOk)
+        }
+    }
+
+    private fun corruptMediaTekDimensity810(orig: ByteArray): ByteArray {
+        val hal = orig.copyOf()
+        hal[3] = ((orig[3].toInt() and 0xFF) shl 2).toByte()
+        hal[7] = ((orig[7].toInt() and 0xFF) shl 2).toByte()
+        hal[11] = ((orig[11].toInt() and 0xFF) shl 2).toByte()
+        hal[13] = orig[15]
+        hal[15] = 0
+        hal[28] = ((orig[28].toInt() and 0xFF) ushr 4).toByte()
+        return hal
     }
 
     /**

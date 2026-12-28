@@ -16,46 +16,82 @@
 package com.android.gpstest.library.osnma
 
 /**
- * Works out where the 228 I/NAV page bits sit in the 29 bytes Android delivers.
+ * Works out how the 228 I/NAV page bits are packed into the 29 bytes Android delivers.
  *
- * The Android documentation puts them at the start, with the 4 unused bits at the end. Some
- * devices (a Pixel 8 Pro, Android 17) put the 4 unused bits at the start instead, reported as
- * https://issuetracker.google.com/issues/580675649. Each message is checked with both layouts;
- * a layout is adopted once several pages pass the CRC with it and none with the other. Until
- * then, the layout under which a page passes the CRC is used for that page.
+ * The Android documentation puts them at the start, with the 4 unused bits at the end. Known
+ * device quirks handled here:
+ * - Pixel 8 Pro (Android 17) puts the 4 unused bits at the start instead (4-bit shift), reported
+ *   as https://issuetracker.google.com/issues/580675649.
+ * - MediaTek Dimensity 810 (MT6833, e.g. POCO M4 Pro 5G) deterministically shifts bytes 3, 7, 11
+ *   left by 2 bits, places original byte 15 into byte 13, zeroes byte 15, and shifts byte 28 right
+ *   by 4 bits; the 14 lost bits are uniquely recovered via CRC-24Q over GF(2), reported as
+ *   https://github.com/barbeau/gpstest/issues/910.
+ *
+ * Each message is checked against the direct layouts first (documented and 4-bit shifted) and, if
+ * neither passes the CRC, against the MediaTek CRC-recovered layout. A layout is adopted once
+ * several pages pass the CRC with it and none with the others. Until then, the layout under which
+ * a page passes the CRC is used for that page.
  */
 class InavLayoutDetector {
 
-    private val passes = IntArray(OFFSETS.size)
+    private val passes = IntArray(InavLayout.entries.size)
 
-    /** The layout in use, in bits from the start of the data, or null while still undecided */
-    var offsetBits: Int? = null
+    /** The layout in use, or null while still undecided */
+    var layout: InavLayout? = null
         private set
+
+    /**
+     * The bit offset in use (0 or 4), or null while undecided or when using a non-offset layout
+     * such as [InavLayout.MEDIATEK_RECOVERED].
+     */
+    val offsetBits: Int?
+        get() = when (layout) {
+            InavLayout.STANDARD -> 0
+            InavLayout.SHIFTED_4 -> 4
+            else -> null
+        }
 
     /** Returns the page read with the best layout for this message */
     fun read(data: ByteArray): InavPage? {
-        offsetBits?.let { return InavPage.fromAndroid(data, it) }
-        val candidates = OFFSETS.map { InavPage.fromAndroid(data, it) ?: return null }
-        val passing = candidates.indices.filter { candidates[it].isNominal && candidates[it].crcOk }
-        if (passing.size == 1) {
-            val i = passing[0]
-            passes[i]++
-            if (passes[i] >= ADOPT_AFTER && passes.indices.all { it == i || passes[it] == 0 }) {
-                offsetBits = OFFSETS[i]
-            }
-            return candidates[i]
+        layout?.let { return InavPage.fromAndroid(data, it) }
+
+        val standard = InavPage.fromAndroid(data, InavLayout.STANDARD) ?: return null
+        val shifted = InavPage.fromAndroid(data, InavLayout.SHIFTED_4) ?: return null
+
+        val standardOk = standard.isNominal && standard.crcOk
+        val shiftedOk = shifted.isNominal && shifted.crcOk
+        if (standardOk != shiftedOk) {
+            val chosen = if (standardOk) InavLayout.STANDARD else InavLayout.SHIFTED_4
+            recordPass(chosen)
+            return if (standardOk) standard else shifted
         }
-        // Undecided and the CRC fails with both: use the documented layout (the page is rejected)
-        return candidates[0]
+
+        if (!standardOk) {
+            val mediaTek = InavPage.fromAndroid(data, InavLayout.MEDIATEK_RECOVERED)
+            if (mediaTek != null && mediaTek.isNominal && mediaTek.crcOk) {
+                recordPass(InavLayout.MEDIATEK_RECOVERED)
+                return mediaTek
+            }
+        }
+
+        // Undecided and the CRC fails with all layouts: use the documented layout (rejected by CRC)
+        return standard
+    }
+
+    private fun recordPass(chosen: InavLayout) {
+        val i = chosen.ordinal
+        passes[i]++
+        if (passes[i] >= ADOPT_AFTER && passes.indices.all { it == i || passes[it] == 0 }) {
+            layout = chosen
+        }
     }
 
     fun reset() {
         passes.fill(0)
-        offsetBits = null
+        layout = null
     }
 
     companion object {
-        private val OFFSETS = intArrayOf(0, 4)
         private const val ADOPT_AFTER = 5
     }
 }
