@@ -31,7 +31,7 @@ class OsnmaProgressViewTest {
         var sawUnknownTotal = false
         var sawKnownTotal = false
         var sawPartial = false
-        NavLogReplay.replay(log, offsetBits = 0) { engine ->
+        NavLogReplay.replay(log) { engine ->
             val status = engine.status()
             val blocks = status.krootBlocks ?: return@replay
             val progress = status.krootProgress!!
@@ -59,7 +59,7 @@ class OsnmaProgressViewTest {
     fun pageGrid() {
         var views = 0
         var sawBeforeTracking = false
-        NavLogReplay.replay(log, offsetBits = 0) { engine ->
+        NavLogReplay.replay(log) { engine ->
             val status = engine.status()
             val view = status.pages
             if (status.gst == null) {
@@ -91,7 +91,7 @@ class OsnmaProgressViewTest {
      */
     @Test
     fun authenticatedBy() {
-        val r = NavLogReplay.replay("/osnma/pixel10proxl_gal_inav.txt", offsetBits = 0)
+        val r = NavLogReplay.replay("/osnma/pixel10proxl_gal_inav.txt")
         val authenticated = r.engine.status().authenticatedSatellites
         assertTrue(authenticated.isNotEmpty())
         authenticated.forEach {

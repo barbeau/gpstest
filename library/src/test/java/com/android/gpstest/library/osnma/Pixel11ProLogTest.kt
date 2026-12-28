@@ -41,7 +41,7 @@ class Pixel11ProLogTest {
 
     @Test
     fun repeatedPages_droppedAndSubframeNumbersUsed() {
-        val r = NavLogReplay.replay(log, offsetBits = 0)
+        val r = NavLogReplay.replay(log)
         assertEquals(813L, r.assembler.repeated)
         assertEquals(0, r.assembler.repaired)
         assertTrue(r.tracker.usingSubframeNumbers)
@@ -56,7 +56,7 @@ class Pixel11ProLogTest {
     /** With the built-in TESLA root key, the pages of this log authenticate 4 satellites */
     @Test
     fun replay_builtInKroot_authenticates() {
-        val r = NavLogReplay.replay(log, offsetBits = 0, GalileoKeys.builtInKroots())
+        val r = NavLogReplay.replay(log, GalileoKeys.builtInKroots())
         val status = r.engine.status()
         val stats = r.engine.statistics
         assertEquals(OsnmaStatus.Phase.AUTHENTICATING, status.phase)
@@ -72,7 +72,7 @@ class Pixel11ProLogTest {
     /** Without it, the TESLA root key from the signal is collected and nothing fails */
     @Test
     fun replay_fromSignal_noFalseResults() {
-        val r = NavLogReplay.replay(log, offsetBits = 0)
+        val r = NavLogReplay.replay(log)
         val status = r.engine.status()
         val stats = r.engine.statistics
         assertEquals(NmaStatus.OPERATIONAL, status.nmaHeader?.nmaStatus)
