@@ -360,14 +360,19 @@ class OsnmaEngineTest {
     fun mediaTekRecovery_rejectsCorruptedPages() {
         val detector = InavLayoutDetector()
         val pages = TestVectors.configuration1()
-        // Adopt REPACKED_CRC_RECOVERED layout
+        // Adopt REPACKED_CRC_RECOVERED layout and confirm submessageId = wordType
         pages.take(10).forEach { p ->
-            val page = detector.read(corruptMediaTekDimensity810(p.page.toByteArray()))!!
+            val page = detector.read(
+                corruptMediaTekDimensity810(p.page.toByteArray()),
+                submessageId = p.page.wordType
+            )!!
             assertTrue(page.crcOk)
         }
         assertEquals(InavLayout.REPACKED_CRC_RECOVERED, detector.layout)
+        assertTrue(detector.usingSubmessageWordType)
 
-        val valid = corruptMediaTekDimensity810(pages[10].page.toByteArray())
+        val validOrig = pages[10].page.toByteArray()
+        val valid = corruptMediaTekDimensity810(validOrig)
 
         // Short message still returns null
         assertNull(detector.read(valid.copyOf(InavPage.SIZE_BYTES - 1)))
@@ -380,7 +385,22 @@ class OsnmaEngineTest {
             val page = detector.read(bad)
             assertNotNull(page)
             assertFalse("byte $byteIndex mask $mask should fail CRC", page!!.crcOk)
+            assertFalse(page.layoutValid)
         }
+
+        // An invalid Galileo SSP (outside {0x04, 0x2B, 0x2F, 0xFD} / dummy 0x55) is rejected even
+        // though SSP bits 220..227 sit outside the 196-bit CRC-24Q span
+        val badSspOrig = validOrig.copyOf()
+        Bits.write(badSspOrig, 220, 8, 0x12L)
+        val badSspPage = detector.read(corruptMediaTekDimensity810(badSspOrig))!!
+        assertFalse(badSspPage.layoutValid)
+        assertFalse(badSspPage.crcOk)
+
+        // A mismatching submessageId (once confirmed reliable) invalidates the recovered page
+        val wrongWordType = (pages[10].page.wordType + 1) and 0x3F
+        val mismatchedWordType = detector.read(valid, submessageId = wrongWordType)!!
+        assertFalse(mismatchedWordType.layoutValid)
+        assertFalse(mismatchedWordType.crcOk)
 
         // Flipping an intact bit (e.g. in byte 1 or CRC byte 25) fails the 10-bit residual check
         for (byteIndex in listOf(1, 5, 17, 25)) {
@@ -390,6 +410,123 @@ class OsnmaEngineTest {
             assertNotNull(page)
             assertFalse("intact byte $byteIndex flip should fail CRC", page!!.crcOk)
         }
+
+        // Pages with layoutValid == false pass straight through InavPageAssembler without being
+        // buffered as swapped-half candidates or incrementing repaired
+        val assembler = InavPageAssembler()
+        repeat(2) { step ->
+            val rawSwappedLooking = valid.copyOf()
+            rawSwappedLooking[15] = 0x55 // Force layoutValid = false
+            Bits.set(rawSwappedLooking, 0, 1)
+            Bits.set(rawSwappedLooking, 114, 0)
+            val failedPage = detector.read(rawSwappedLooking)!!
+            assertFalse(failedPage.layoutValid)
+            val assembled = assembler.assemble(11, failedPage, 10_000L + step * 2_000L)
+            assertNotNull(assembled)
+            assertFalse(assembled!!.page.layoutValid)
+            assertFalse(assembled.page.crcOk)
+        }
+        assertEquals(0L, assembler.repaired)
+        assertEquals(0L, assembler.repeated)
+    }
+
+    /**
+     * An isolated early false pass or noisy frames before adoption must not permanently lock out
+     * layout adoption, and reset() clears detector state cleanly.
+     */
+    @Test
+    fun layoutDetector_dominanceAdoptionAndReset() {
+        val detector = InavLayoutDetector()
+        val pages = TestVectors.configuration1()
+
+        // 1 pass on STANDARD + noisy garbage frames before 10 passes on REPACKED_CRC_RECOVERED
+        assertTrue(detector.read(pages[0].page.toByteArray())!!.crcOk)
+        assertNull(detector.layout)
+        val garbage = ByteArray(InavPage.SIZE_BYTES) { 0x3C }
+        assertFalse(detector.read(garbage)!!.crcOk)
+
+        // After 9 repacked passes (9 < 1 * 10), still undecided; on the 10th pass (10 >= 10),
+        // REPACKED_CRC_RECOVERED dominates 10:1 and is adopted
+        for (i in 1..9) {
+            val p = detector.read(corruptMediaTekDimensity810(pages[i].page.toByteArray()))!!
+            assertTrue(p.crcOk)
+            assertNull(detector.layout)
+        }
+        val tenth = detector.read(corruptMediaTekDimensity810(pages[10].page.toByteArray()))!!
+        assertTrue(tenth.crcOk)
+        assertEquals(InavLayout.REPACKED_CRC_RECOVERED, detector.layout)
+
+        // reset() clears adopted layout and counts
+        detector.reset()
+        assertNull(detector.layout)
+        pages.take(5).forEach {
+            val shifted = ByteArray(InavPage.SIZE_BYTES)
+            Bits.copy(it.page.toByteArray(), 0, shifted, 4, InavPage.PAGE_BITS)
+            assertTrue(detector.read(shifted)!!.crcOk)
+        }
+        assertEquals(InavLayout.SHIFTED_4, detector.layout)
+    }
+
+    /**
+     * Simulates an isolated corrupted exact GST timestamp (e.g. a Word Type 0 page whose WN jumped
+     * +32 weeks after slipping past a residual CRC check): InavTimeTracker must reject it without
+     * poisoning weekNumber, authenticated satellites, or latestGst, while two corroborating
+     * timestamps at startup still re-anchor if the very first timestamp was corrupted.
+     */
+    @Test
+    fun timeTracker_rejectsIsolatedTimestampOutlierAndRecoversBadFirstSample() {
+        val pages = TestVectors.configuration1()
+        val tracker = InavTimeTracker()
+        val engine = newEngine()
+
+        // Find a Word Type 0 page Carrying time mid-session and build a valid-CRC copy with WN + 32
+        val midIndex = pages.size / 2
+        var injectedOutlier = false
+        pages.forEachIndexed { idx, p ->
+            val arrival = (p.gst.totalSeconds - 756_000_000L) * 1000 + 2080
+            if (idx >= midIndex && !injectedOutlier && p.page.gstFromWord(null) != null &&
+                p.page.wordType == 0
+            ) {
+                injectedOutlier = true
+                val outlier = alterWordType0Week(p.page, p.gst.wn + 32)
+                assertNull(tracker.gstFor(p.svn, outlier, arrival))
+                assertFalse(tracker.lastWasExact)
+                assertEquals(1, tracker.outliersRejected)
+            }
+            val gst = tracker.gstFor(p.svn, p.page, arrival) ?: return@forEachIndexed
+            engine.feedPage(p.svn, gst, p.page, timeCertain = tracker.lastTimeCertain)
+        }
+        assertTrue(injectedOutlier)
+        assertEquals(1, tracker.outliersRejected)
+        assertEquals(0, engine.statistics.tagsFailed)
+        assertTrue(engine.status().authenticatedSatellites.size >= 20)
+        assertEquals(pages.last().gst.wn, engine.status().gst?.wn)
+
+        // If the very first time-stamped page was corrupted (+32 weeks), two subsequent real
+        // time-stamped pages re-anchor the tracker to the true week number
+        val coldTracker = InavTimeTracker()
+        val stampedPages = pages.filter { it.page.wordType == 0 && it.page.gstFromWord(null) != null }
+        val firstBad = alterWordType0Week(stampedPages[0].page, stampedPages[0].gst.wn + 32)
+        val t0 = (stampedPages[0].gst.totalSeconds - 756_000_000L) * 1000 + 2080
+        assertEquals(stampedPages[0].gst.wn + 32, coldTracker.gstFor(stampedPages[0].svn, firstBad, t0)?.wn)
+
+        // First real timestamp sets pendingJump (rejected once); second real timestamp corroborates
+        // and re-anchors to the real week number
+        val t1 = (stampedPages[1].gst.totalSeconds - 756_000_000L) * 1000 + 2080
+        assertNull(coldTracker.gstFor(stampedPages[1].svn, stampedPages[1].page, t1))
+        val t2 = (stampedPages[2].gst.totalSeconds - 756_000_000L) * 1000 + 2080
+        assertEquals(stampedPages[2].gst, coldTracker.gstFor(stampedPages[2].svn, stampedPages[2].page, t2))
+    }
+
+    private fun alterWordType0Week(page: InavPage, newWn: Int): InavPage {
+        val bits = page.toByteArray()
+        // Word Type 0 WN sits at word bits 96..107 -> even-part page bits 98..109
+        Bits.write(bits, 2 + 96, 12, newWn.toLong())
+        val crc = Crc24q.compute(bits, 0, InavPage.CRC_OFFSET)
+        Bits.write(bits, InavPage.CRC_OFFSET, 24, crc.toLong())
+        val tampered = InavPage.fromAndroid(bits)!!
+        assertTrue(tampered.crcOk)
+        return tampered
     }
 
     private fun corruptMediaTekDimensity810(orig: ByteArray): ByteArray {

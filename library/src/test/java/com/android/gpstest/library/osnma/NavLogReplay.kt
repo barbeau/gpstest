@@ -25,7 +25,12 @@ object NavLogReplay {
     /** How many messages later a repeat can come (other satellites' messages in between) */
     private const val MAX_REPEAT_DISTANCE = 4
 
-    class Message(val svid: Int, val messageId: Int, val data: ByteArray)
+    class Message(
+        val svid: Int,
+        val messageId: Int,
+        val submessageId: Int,
+        val data: ByteArray
+    )
 
     class Result(
         val messages: Int,
@@ -44,23 +49,22 @@ object NavLogReplay {
         return text.lines().filter { it.startsWith("Nav,") }.map { line ->
             val f = line.split(',')
             val data = ByteArray(f.size - 6) { f[6 + it].toInt().toByte() }
-            Message(f[1].toInt(), f[4].toInt(), data)
+            Message(f[1].toInt(), f[4].toInt(), f[5].toInt(), data)
         }
     }
 
     /**
      * The logs have no arrival times. They're reconstructed from the pages that carry their own
-     * time, interpolated over the order of the messages. A message that repeats the satellite's
-     * previous one within a few messages gets its arrival time, as it was delivered together
-     * with it.
-     *
-     * @param layout how the 228 I/NAV page bits are packed (see [InavLayoutDetector])
+     * time (decoded via [InavLayoutDetector] without any pre-supplied layout hint), interpolated
+     * over the order of the messages. A message that repeats the satellite's previous one within
+     * a few messages gets its arrival time, as it was delivered together with it.
      */
-    fun arrivalTimes(messages: List<Message>, layout: InavLayout): LongArray {
+    fun arrivalTimes(messages: List<Message>): LongArray {
+        val detector = InavLayoutDetector()
         val anchors = sortedMapOf<Int, Long>()
         var wn: Int? = null
         messages.forEachIndexed { i, m ->
-            val page = InavPage.fromAndroid(m.data, layout) ?: return@forEachIndexed
+            val page = detector.read(m.data, m.submessageId) ?: return@forEachIndexed
             if (!page.crcOk) return@forEachIndexed
             val gst = page.gstFromWord(wn) ?: return@forEachIndexed
             if (page.wordType != 6) wn = gst.wn
@@ -89,24 +93,11 @@ object NavLogReplay {
 
     fun replay(
         resource: String,
-        offsetBits: Int,
-        builtInKroots: List<BuiltInKroot> = emptyList(),
-        onPage: (OsnmaEngine) -> Unit = {}
-    ): Result = replay(
-        resource,
-        if (offsetBits == 4) InavLayout.SHIFTED_4 else InavLayout.STANDARD,
-        builtInKroots,
-        onPage
-    )
-
-    fun replay(
-        resource: String,
-        layout: InavLayout,
         builtInKroots: List<BuiltInKroot> = emptyList(),
         onPage: (OsnmaEngine) -> Unit = {}
     ): Result {
         val messages = messages(resource)
-        val arrival = arrivalTimes(messages, layout)
+        val arrival = arrivalTimes(messages)
         val root = Bits.fromHex(GalileoKeys.MERKLE_ROOT)
         val engine = OsnmaEngine(root, GalileoKeys.builtInKeys(root), builtInKroots = builtInKroots)
         val detector = InavLayoutDetector()
@@ -115,7 +106,7 @@ object NavLogReplay {
         var used = 0
         var stamped = 0
         messages.forEachIndexed { i, m ->
-            val page = detector.read(m.data) ?: return@forEachIndexed
+            val page = detector.read(m.data, m.submessageId) ?: return@forEachIndexed
             val assembled = assembler.assemble(m.svid, page, arrival[i]) ?: return@forEachIndexed
             if (!assembled.page.crcOk) return@forEachIndexed
             val gst = tracker.gstFor(m.svid, assembled.page, assembled.arrivalMillis, m.messageId)
@@ -133,7 +124,7 @@ object NavLogReplay {
         val layout = InavLayoutDetector()
         var failures = 0
         messages(resource).forEach { m ->
-            val page = layout.read(m.data)!!
+            val page = layout.read(m.data, m.submessageId)!!
             if (layout.layout != null && !page.crcOk) failures++
         }
         return layout to failures

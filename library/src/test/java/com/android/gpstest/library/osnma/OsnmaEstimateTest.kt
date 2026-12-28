@@ -29,11 +29,11 @@ class OsnmaEstimateTest {
     /** One estimate per page: GST seconds, the estimate, and when it authenticated (or null) */
     private class Run(val estimates: List<Pair<Long, OsnmaEstimate?>>, val authenticatedAt: Long?)
 
-    private fun run(log: String, offsetBits: Int, builtInKroots: List<BuiltInKroot>): Run {
+    private fun run(log: String, builtInKroots: List<BuiltInKroot>): Run {
         val estimator = OsnmaEstimator()
         val estimates = ArrayList<Pair<Long, OsnmaEstimate?>>()
         var authenticatedAt: Long? = null
-        NavLogReplay.replay(log, offsetBits, builtInKroots) { engine ->
+        NavLogReplay.replay(log, builtInKroots) { engine ->
             val status = engine.status()
             val now = status.gst?.totalSeconds ?: return@replay
             val estimate = estimator.update(status, status.statistics.subframeCompleteness)
@@ -48,7 +48,7 @@ class OsnmaEstimateTest {
     /** Pixel 10 Pro XL: the root key comes from the signal; the estimate tracks it */
     @Test
     fun rootKeyFromSignal_predictsAuthentication() {
-        val r = run("/osnma/pixel10proxl_gal_inav.txt", 0, emptyList())
+        val r = run("/osnma/pixel10proxl_gal_inav.txt", emptyList())
         val authenticated = r.authenticatedAt!!
         val start = r.estimates.first().first
         // From 3 minutes on, every predicted time is within 2 minutes of the real one
@@ -73,7 +73,7 @@ class OsnmaEstimateTest {
     /** Pixel 11 Pro with the built-in root key: waiting for the first tags from the start */
     @Test
     fun builtInRootKey_waitsForTags() {
-        val r = run("/osnma/pixel11pro_gal_inav.txt", 0, GalileoKeys.builtInKroots())
+        val r = run("/osnma/pixel11pro_gal_inav.txt", GalileoKeys.builtInKroots())
         val first = r.estimates.first().second!!
         assertEquals(WaitingFor.TAGS, first.waitingFor)
         assertEquals(OsnmaEstimator.TAGS_SECONDS.toLong(), first.seconds)
@@ -86,7 +86,7 @@ class OsnmaEstimateTest {
      */
     @Test
     fun tooFewPages_overdueUntilPartsArrive() {
-        val r = run("/osnma/pixel8pro_gal_inav.txt", 4, emptyList())
+        val r = run("/osnma/pixel8pro_gal_inav.txt", emptyList())
         assertNull(r.authenticatedAt)
         val start = r.estimates.first().first
         val estimates = r.estimates.mapNotNull { (t, e) -> e?.let { t - start to it } }
@@ -109,7 +109,7 @@ class OsnmaEstimateTest {
     /** Pixel 11 Pro without the built-in root key: stuck at 7 of 8 parts, which becomes overdue */
     @Test
     fun stuckRootKey_overdue() {
-        val r = run("/osnma/pixel11pro_gal_inav.txt", 0, emptyList())
+        val r = run("/osnma/pixel11pro_gal_inav.txt", emptyList())
         val last = r.estimates.last().second!!
         assertEquals(WaitingFor.KROOT, last.waitingFor)
         assertEquals(7 to 8, last.parts)
@@ -123,7 +123,7 @@ class OsnmaEstimateTest {
     @Test
     fun rootKeyStall_overdueAfterUsualInterval() {
         var template: OsnmaStatus? = null
-        NavLogReplay.replay("/osnma/pixel10proxl_gal_inav.txt", 0) { engine ->
+        NavLogReplay.replay("/osnma/pixel10proxl_gal_inav.txt") { engine ->
             val status = engine.status()
             if (template == null && status.phase == OsnmaStatus.Phase.WAITING_FOR_KROOT) {
                 template = status

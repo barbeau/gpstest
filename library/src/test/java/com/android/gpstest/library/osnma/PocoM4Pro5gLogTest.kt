@@ -15,10 +15,12 @@
  */
 package com.android.gpstest.library.osnma
 
+import com.android.gpstest.library.data.OsnmaRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 /**
  * Regression test with Galileo I/NAV messages recorded with GPSTest on a POCO M4 Pro 5G
@@ -34,51 +36,55 @@ class PocoM4Pro5gLogTest {
     fun mediaTekLayout_detectedAndAllPagesPassCrc() {
         val (detector, crcFailures) = NavLogReplay.crcFailures(log)
         assertEquals(InavLayout.REPACKED_CRC_RECOVERED, detector.layout)
+        assertTrue(detector.usingSubmessageWordType)
         assertNull(detector.offsetBits)
         assertEquals(0, crcFailures)
     }
 
     @Test
-    fun recoveredPages_matchSubMessageIdsAndMonotonicGst() {
-        val lines = NavLogReplay::class.java.getResourceAsStream(log)!!
-            .bufferedReader()
-            .use { it.readText() }
-            .lines()
-            .filter { it.startsWith("Nav,") }
+    fun recoveredPages_matchSubMessageIdsMonotonicGstAndLoggedUtcReference() {
+        val messages = NavLogReplay.messages(log)
         val detector = InavLayoutDetector()
         var wn: Int? = null
-        var stampedCount = 0
-        var minTow = Int.MAX_VALUE
-        var maxTow = Int.MIN_VALUE
-        lines.forEach { line ->
-            val f = line.split(',')
-            val expectedWordType = f[5].toInt()
-            val data = ByteArray(f.size - 6) { f[6 + it].toInt().toByte() }
-            val page = detector.read(data)!!
+        val stampedGsts = ArrayList<Gst>()
+        messages.forEach { m ->
+            val page = detector.read(m.data, m.submessageId)!!
             assertTrue(page.isNominal)
             assertTrue(page.crcOk)
-            assertEquals(expectedWordType, page.wordType)
+            assertEquals(m.submessageId, page.wordType)
             val gst = page.gstFromWord(wn)
             if (gst != null) {
                 if (page.wordType != 6) wn = gst.wn
                 assertEquals(1426, gst.wn)
-                stampedCount++
-                if (gst.tow < minTow) minTow = gst.tow
-                if (gst.tow > maxTow) maxTow = gst.tow
+                stampedGsts.add(gst)
             }
         }
-        assertEquals(449, lines.size)
+        assertEquals(449, messages.size)
         assertEquals(InavLayout.REPACKED_CRC_RECOVERED, detector.layout)
-        assertTrue("stamped $stampedCount", stampedCount >= 120)
-        assertTrue("TOW range $minTow..$maxTow", minTow >= 385000 && maxTow <= 386100)
+        assertTrue("stamped ${stampedGsts.size}", stampedGsts.size >= 150)
+        assertEquals(385045, stampedGsts.minOf { it.tow })
+        assertEquals(386007, stampedGsts.maxOf { it.tow })
+
+        // Cross-check against the final OSNMA CSV record in the original issue #910 log
+        // (OSNMA,1798110760302,... -> pre-fix buggy TOW 492469, +106,493 s off): the nearest
+        // recovered GST timestamp matches the device's UTC clock within full OSNMA time sync.
+        val finalLoggedUtcMillis = 1798110760302L
+        val referenceGstSeconds = OsnmaRepository.deviceGstSeconds(finalLoggedUtcMillis) - 2
+        val nearestStamped = stampedGsts.minByOrNull { abs(it.totalSeconds - referenceGstSeconds) }!!
+        val clockOffsetSeconds = referenceGstSeconds - nearestStamped.totalSeconds
+        assertTrue("clock offset $clockOffsetSeconds s", abs(clockOffsetSeconds) <= 5L)
+        assertEquals(TimeSync.FULL, TimeSync.forOffset(clockOffsetSeconds))
     }
 
     @Test
-    fun replay_noFalseResults() {
-        val r = NavLogReplay.replay(log, InavLayout.REPACKED_CRC_RECOVERED)
+    fun replay_noFalseResultsAndSubframeNumbersUsed() {
+        val r = NavLogReplay.replay(log)
         val status = r.engine.status()
         val stats = r.engine.statistics
         assertEquals(InavLayout.REPACKED_CRC_RECOVERED, r.layout.layout)
+        assertTrue(r.layout.usingSubmessageWordType)
+        assertTrue(r.tracker.usingSubframeNumbers)
+        assertEquals(0, r.tracker.outliersRejected)
         assertEquals(449, r.messages)
         assertTrue("used ${r.used} of ${r.messages}", r.used > r.messages * 9 / 10)
         assertTrue(
@@ -106,11 +112,7 @@ class PocoM4Pro5gLogTest {
 
     @Test
     fun replay_builtInKroot_verifiesTeslaKeysWithoutFailures() {
-        val r = NavLogReplay.replay(
-            log,
-            InavLayout.REPACKED_CRC_RECOVERED,
-            GalileoKeys.builtInKroots()
-        )
+        val r = NavLogReplay.replay(log, GalileoKeys.builtInKroots())
         val status = r.engine.status()
         val stats = r.engine.statistics
         assertEquals(InavLayout.REPACKED_CRC_RECOVERED, r.layout.layout)
