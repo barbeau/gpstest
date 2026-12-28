@@ -356,8 +356,9 @@ deterministic HAL byte-packing bug: bytes 3, 7 and 11 are shifted left by 2 bits
 2 bits), byte 13 is overwritten with original byte 15, byte 15 is zeroed, and byte 28 is shifted
 right by 4 bits. Because the 24-bit CRC-24Q is intact and linear over GF(2), the 24×14 syndrome
 matrix for the 14 fixed lost bit positions has full rank 14, so all 14 bits are uniquely
-reconstructed in O(1) time while keeping 10 bits of residual CRC-24Q integrity checking (and full
-cryptographic OSNMA verification on top). Reported as
+reconstructed in O(1) time while keeping 10 bits of residual CRC-24Q integrity checking, SSP and
+`submessageId` word-type validation, time-stamp outlier rejection, and full cryptographic OSNMA
+verification on top. Reported as
 [issue #910](https://github.com/barbeau/gpstest/issues/910).
 
 `InavLayoutDetector` checks each message against the direct layouts first (documented and 4-bit
@@ -419,10 +420,11 @@ time read from the signal is still compared with the reference time (see [Time c
 `getMessageId()` should be the subframe number (1 to 24) of a Galileo I/NAV page. GPSTest only
 uses it once it agrees with the time stamps in the data, which settles pages whose word type
 fits several slots. The Pixel 11 Pro numbers each page by the subframe it *ends* in, so the
-last page of a subframe (slot 14) carries the next subframe's number; GPSTest also considers
-the previous subframe for that slot (reported to Google as [issue 583431466](https://issuetracker.google.com/issues/583431466)). The Pixel
-10 Pro XL reports numbers from 1 to 30 that don't match the subframes, so they're not used there
-(reported as [issue 583449762](https://issuetracker.google.com/issues/583449762)).
+last page of a subframe (slot 14) carries the next subframe's number (reported to Google as
+[issue 583431466](https://issuetracker.google.com/issues/583431466)), and the POCO M4 Pro 5G
+increments one page earlier at slot 13; GPSTest also considers the previous subframe for slots 13
+and 14. The Pixel 10 Pro XL reports numbers from 1 to 30 that don't match the subframes, so
+they're not used there (reported as [issue 583449762](https://issuetracker.google.com/issues/583449762)).
 
 ## Logging
 
