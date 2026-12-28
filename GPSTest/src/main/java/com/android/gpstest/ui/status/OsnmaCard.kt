@@ -573,7 +573,7 @@ private fun Expanded(state: OsnmaUiState) {
                 null -> unknown
                 InavLayout.STANDARD -> stringResource(R.string.osnma_layout_standard)
                 InavLayout.SHIFTED_4 -> stringResource(R.string.osnma_layout_shifted)
-                InavLayout.MEDIATEK_RECOVERED -> stringResource(R.string.osnma_layout_recovered)
+                InavLayout.REPACKED_CRC_RECOVERED -> stringResource(R.string.osnma_layout_recovered)
             }
         )
         DetailRow(

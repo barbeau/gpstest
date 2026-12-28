@@ -33,7 +33,7 @@ class PocoM4Pro5gLogTest {
     @Test
     fun mediaTekLayout_detectedAndAllPagesPassCrc() {
         val (detector, crcFailures) = NavLogReplay.crcFailures(log)
-        assertEquals(InavLayout.MEDIATEK_RECOVERED, detector.layout)
+        assertEquals(InavLayout.REPACKED_CRC_RECOVERED, detector.layout)
         assertNull(detector.offsetBits)
         assertEquals(0, crcFailures)
     }
@@ -68,17 +68,17 @@ class PocoM4Pro5gLogTest {
             }
         }
         assertEquals(449, lines.size)
-        assertEquals(InavLayout.MEDIATEK_RECOVERED, detector.layout)
+        assertEquals(InavLayout.REPACKED_CRC_RECOVERED, detector.layout)
         assertTrue("stamped $stampedCount", stampedCount >= 120)
         assertTrue("TOW range $minTow..$maxTow", minTow >= 385000 && maxTow <= 386100)
     }
 
     @Test
     fun replay_noFalseResults() {
-        val r = NavLogReplay.replay(log, InavLayout.MEDIATEK_RECOVERED)
+        val r = NavLogReplay.replay(log, InavLayout.REPACKED_CRC_RECOVERED)
         val status = r.engine.status()
         val stats = r.engine.statistics
-        assertEquals(InavLayout.MEDIATEK_RECOVERED, r.layout.layout)
+        assertEquals(InavLayout.REPACKED_CRC_RECOVERED, r.layout.layout)
         assertEquals(449, r.messages)
         assertTrue("used ${r.used} of ${r.messages}", r.used > r.messages * 9 / 10)
         assertTrue(
@@ -106,10 +106,14 @@ class PocoM4Pro5gLogTest {
 
     @Test
     fun replay_builtInKroot_verifiesTeslaKeysWithoutFailures() {
-        val r = NavLogReplay.replay(log, InavLayout.MEDIATEK_RECOVERED, GalileoKeys.builtInKroots())
+        val r = NavLogReplay.replay(
+            log,
+            InavLayout.REPACKED_CRC_RECOVERED,
+            GalileoKeys.builtInKroots()
+        )
         val status = r.engine.status()
         val stats = r.engine.statistics
-        assertEquals(InavLayout.MEDIATEK_RECOVERED, r.layout.layout)
+        assertEquals(InavLayout.REPACKED_CRC_RECOVERED, r.layout.layout)
         assertEquals(0L, stats.crcErrors)
         assertEquals(NmaStatus.OPERATIONAL, status.nmaHeader?.nmaStatus)
         assertEquals(1, status.chainInForce)

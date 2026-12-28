@@ -344,7 +344,7 @@ class OsnmaEngineTest {
             assertTrue(original.contentEquals(page.toByteArray()))
             engine.feedPage(p.svn, p.gst, page)
         }
-        assertEquals(InavLayout.MEDIATEK_RECOVERED, detector.layout)
+        assertEquals(InavLayout.REPACKED_CRC_RECOVERED, detector.layout)
         assertNull(detector.offsetBits)
         val stats = engine.statistics
         assertEquals(0L, stats.crcErrors)
@@ -360,12 +360,12 @@ class OsnmaEngineTest {
     fun mediaTekRecovery_rejectsCorruptedPages() {
         val detector = InavLayoutDetector()
         val pages = TestVectors.configuration1()
-        // Adopt MEDIATEK_RECOVERED layout
+        // Adopt REPACKED_CRC_RECOVERED layout
         pages.take(10).forEach { p ->
             val page = detector.read(corruptMediaTekDimensity810(p.page.toByteArray()))!!
             assertTrue(page.crcOk)
         }
-        assertEquals(InavLayout.MEDIATEK_RECOVERED, detector.layout)
+        assertEquals(InavLayout.REPACKED_CRC_RECOVERED, detector.layout)
 
         val valid = corruptMediaTekDimensity810(pages[10].page.toByteArray())
 

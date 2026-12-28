@@ -42,7 +42,7 @@ class InavLayoutDetector {
 
     /**
      * The bit offset in use (0 or 4), or null while undecided or when using a non-offset layout
-     * such as [InavLayout.MEDIATEK_RECOVERED].
+     * such as [InavLayout.REPACKED_CRC_RECOVERED].
      */
     val offsetBits: Int?
         get() = when (layout) {
@@ -67,10 +67,10 @@ class InavLayoutDetector {
         }
 
         if (!standardOk) {
-            val mediaTek = InavPage.fromAndroid(data, InavLayout.MEDIATEK_RECOVERED)
-            if (mediaTek != null && mediaTek.isNominal && mediaTek.crcOk) {
-                recordPass(InavLayout.MEDIATEK_RECOVERED)
-                return mediaTek
+            val recovered = InavPage.fromAndroid(data, InavLayout.REPACKED_CRC_RECOVERED)
+            if (recovered != null && recovered.isNominal && recovered.crcOk) {
+                recordPass(InavLayout.REPACKED_CRC_RECOVERED)
+                return recovered
             }
         }
 
