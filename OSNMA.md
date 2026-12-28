@@ -227,8 +227,8 @@ same results as galileo-osnma, tag for tag, on all
 [GSC OSNMA test vector](https://www.gsc-europa.eu/support-to-developers/osnma-test-vectors)
 scenarios and on a real receiver recording. The unit tests in
 `library/src/test/java/com/android/gpstest/library/osnma` run on a trimmed test vector and on
-Galileo messages recorded on a Pixel 8 Pro, a Pixel 10 Pro XL and a Pixel 11 Pro (see *Device
-quirks*):
+Galileo messages recorded on a Pixel 8 Pro, a Pixel 10 Pro XL, a Pixel 11 Pro and a POCO M4 Pro 5G
+(see *Device quirks*):
 
 ```
 ./gradlew :library:testDebugUnitTest --tests "com.android.gpstest.library.osnma.*"
@@ -244,10 +244,11 @@ quirks*):
   without a secure time source, it can't detect all replay or delay attacks.
 - **Data must be complete.** A satellite is only authenticated once all the words covered by
   its tags have been received, so weak or intermittent signals can delay it.
-- **Devices that skip the CRC bits.** If the CRC fails on practically every page while the device
-  says they passed its parity check, GPSTest assumes the device doesn't fill in the CRC bits,
-  uses the device's check instead and says so in the details. Some devices mark every page as
-  passed, damaged or not, so this fallback is only used when no page at all passes the CRC.
+- **Devices that skip the CRC bits.** If the CRC fails on practically every page with a zero CRC
+  field while the device says they passed its parity check, GPSTest assumes the device doesn't fill
+  in the CRC bits, uses the device's check instead and says so in the details. Some devices mark
+  every page as passed, damaged or not, so this fallback is only used when no page at all passes
+  the CRC and the CRC bits are zero.
 
 ## Speeding things up
 
@@ -367,10 +368,10 @@ pages pass with one layout and none with the others, that layout is adopted. The
 row in the details shows the result ("As documented", "Shifted by 4 bits (device specific)", or
 "Recovered via CRC (device specific)").
 
-On that device, `getMessageId()` was the subframe number, or -1 for about a third of the pages,
-and `getSubmessageId()` held the word type, which matches the documentation for
-`submessage_id` ("the word type"). The Pixel 10 Pro XL and Pixel 11 Pro also put the word type
-there.
+On the Pixel 8 Pro, `getMessageId()` was the subframe number, or -1 for about a third of the
+pages, and `getSubmessageId()` held the word type, which matches the documentation for
+`submessage_id` ("the word type"). The Pixel 10 Pro XL, Pixel 11 Pro and POCO M4 Pro 5G also put
+the word type there.
 
 ### Page halves paired the wrong way
 
