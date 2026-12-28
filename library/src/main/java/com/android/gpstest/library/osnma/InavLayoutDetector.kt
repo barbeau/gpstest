@@ -27,14 +27,21 @@ package com.android.gpstest.library.osnma
  *   by 4 bits; the 14 lost bits are uniquely recovered via CRC-24Q over GF(2), reported as
  *   https://github.com/barbeau/gpstest/issues/910.
  *
+ * Note: layout detection runs before [InavPageAssembler], so swapped even/odd page halves are only
+ * repaired on devices using the standard layout (or after a layout has been adopted).
+ *
  * Each message is checked against the direct layouts first (documented and 4-bit shifted) and, if
- * neither passes the CRC, against the MediaTek CRC-recovered layout. A layout is adopted once
- * several pages pass the CRC with it and none with the others. Until then, the layout under which
- * a page passes the CRC is used for that page.
+ * neither passes the CRC, against the repacked CRC-recovered layout. A layout is adopted once at
+ * least [ADOPT_AFTER] pages pass with it and it dominates any isolated false pass on other layouts
+ * by at least [DOMINANCE_RATIO] to 1. When the platform also reports the I/NAV word type in
+ * `GnssNavigationMessage.submessageId`, its consistency is tracked and enforced on CRC-recovered
+ * pages.
  */
 class InavLayoutDetector {
 
     private val passes = IntArray(InavLayout.entries.size)
+    private var wordTypeAgree = 0
+    private var wordTypeDisagree = 0
 
     /** The layout in use, or null while still undecided */
     var layout: InavLayout? = null
@@ -51,9 +58,21 @@ class InavLayoutDetector {
             else -> null
         }
 
-    /** Returns the page read with the best layout for this message */
-    fun read(data: ByteArray): InavPage? {
-        layout?.let { return InavPage.fromAndroid(data, it) }
+    /** The platform's `submessageId` has been confirmed to report the I/NAV word type */
+    val usingSubmessageWordType: Boolean
+        get() = wordTypesTrusted()
+
+    /**
+     * Returns the page read with the best layout for this message.
+     *
+     * @param submessageId `GnssNavigationMessage.submessageId` (expected to be the I/NAV word type
+     * 0..63 when provided by the HAL), or -1 if unavailable
+     */
+    fun read(data: ByteArray, submessageId: Int = -1): InavPage? {
+        layout?.let { adopted ->
+            val page = InavPage.fromAndroid(data, adopted) ?: return null
+            return validateWordType(page, adopted, submessageId)
+        }
 
         val standard = InavPage.fromAndroid(data, InavLayout.STANDARD) ?: return null
         val shifted = InavPage.fromAndroid(data, InavLayout.SHIFTED_4) ?: return null
@@ -62,15 +81,24 @@ class InavLayoutDetector {
         val shiftedOk = shifted.isNominal && shifted.crcOk
         if (standardOk != shiftedOk) {
             val chosen = if (standardOk) InavLayout.STANDARD else InavLayout.SHIFTED_4
+            val page = if (standardOk) standard else shifted
+            recordWordType(page, submessageId)
             recordPass(chosen)
-            return if (standardOk) standard else shifted
+            return page
         }
 
         if (!standardOk) {
             val recovered = InavPage.fromAndroid(data, InavLayout.REPACKED_CRC_RECOVERED)
             if (recovered != null && recovered.isNominal && recovered.crcOk) {
-                recordPass(InavLayout.REPACKED_CRC_RECOVERED)
-                return recovered
+                val checked = validateWordType(
+                    recovered,
+                    InavLayout.REPACKED_CRC_RECOVERED,
+                    submessageId
+                )
+                if (checked.crcOk) {
+                    recordPass(InavLayout.REPACKED_CRC_RECOVERED)
+                    return checked
+                }
             }
         }
 
@@ -78,20 +106,53 @@ class InavLayoutDetector {
         return standard
     }
 
+    private fun validateWordType(
+        page: InavPage,
+        chosen: InavLayout,
+        submessageId: Int
+    ): InavPage {
+        if (submessageId !in 0..MAX_WORD_TYPE || !page.isNominal || !page.crcOk) return page
+        if (chosen == InavLayout.REPACKED_CRC_RECOVERED && wordTypesTrusted() &&
+            page.wordType != submessageId
+        ) {
+            return page.invalidated()
+        }
+        recordWordType(page, submessageId)
+        return page
+    }
+
+    private fun recordWordType(page: InavPage, submessageId: Int) {
+        if (submessageId in 0..MAX_WORD_TYPE && page.isNominal && page.crcOk) {
+            if (page.wordType == submessageId) {
+                wordTypeAgree++
+            } else {
+                wordTypeDisagree++
+            }
+        }
+    }
+
+    private fun wordTypesTrusted(): Boolean =
+        wordTypeAgree >= 3 && wordTypeDisagree * 10 <= wordTypeAgree
+
     private fun recordPass(chosen: InavLayout) {
         val i = chosen.ordinal
         passes[i]++
-        if (passes[i] >= ADOPT_AFTER && passes.indices.all { it == i || passes[it] == 0 }) {
+        val otherPasses = passes.sum() - passes[i]
+        if (passes[i] >= ADOPT_AFTER && passes[i] >= otherPasses * DOMINANCE_RATIO) {
             layout = chosen
         }
     }
 
     fun reset() {
         passes.fill(0)
+        wordTypeAgree = 0
+        wordTypeDisagree = 0
         layout = null
     }
 
     companion object {
         private const val ADOPT_AFTER = 5
+        private const val DOMINANCE_RATIO = 10
+        private const val MAX_WORD_TYPE = 63
     }
 }
