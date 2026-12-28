@@ -124,10 +124,11 @@ class SharedGnssStatusManager constructor(
 
         // Android doesn't replay onStarted() to a new callback if GNSS is already running (e.g.,
         // for another app), so start counting from registration. A later onStarted() or
-        // onFirstFix() still takes precedence.
-        if (_firstFixState.value == FirstFixState.NotAcquired) {
-            _firstFixState.value = FirstFixState.Waiting(SystemClock.elapsedRealtime())
-        }
+        // onFirstFix() still takes precedence, even if it arrives on the main thread right now.
+        _firstFixState.compareAndSet(
+            FirstFixState.NotAcquired,
+            FirstFixState.Waiting(SystemClock.elapsedRealtime())
+        )
 
         awaitClose {
             Log.d(TAG, "Stopping GnssStatus updates")
