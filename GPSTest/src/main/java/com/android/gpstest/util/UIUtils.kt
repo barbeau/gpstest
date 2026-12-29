@@ -208,13 +208,20 @@ internal object UIUtils {
     ): Dialog {
         val builder = AlertDialog.Builder(activity)
         builder.setTitle(R.string.title_help)
-        // GNSS capabilities (the last item) needs Android 14 (API 34); left out before. The other
-        // items keep their index
-        val options = activity.resources.getTextArray(R.array.main_help_options).let {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) it else it.copyOfRange(0, 3)
-        }
+        // The translated array only has the first two items. The names of the screens are added
+        // here, so the translation service can't overwrite them. GNSS capabilities needs Android
+        // 14 (API 34)
+        val options = activity.resources.getStringArray(R.array.main_help_options).take(2) +
+            listOfNotNull(
+                activity.getString(R.string.navdrawer_item_known_issues),
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    activity.getString(R.string.navdrawer_item_capabilities)
+                } else {
+                    null
+                }
+            )
         builder.setItems(
-            options
+            options.toTypedArray()
         ) { dialog: DialogInterface?, which: Int ->
             when (which) {
                 0 -> activity.showDialog(
