@@ -25,12 +25,14 @@ import android.location.LocationManager
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.AlertDialog
 import androidx.compose.material.Card
@@ -49,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -527,8 +530,12 @@ private fun NavRow(band: String, message: String, arrived: Boolean) {
     Row(modifier = Modifier.padding(vertical = 4.dp)) {
         Text(band, fontSize = 13.sp, modifier = Modifier.weight(0.42f).padding(end = 8.dp))
         Text(message, fontSize = 13.sp, modifier = Modifier.weight(0.58f).padding(end = 8.dp))
-        // Takes the width it needs, so the text in it stays on one line with a large font too
-        SeenChip(arrived, Declared.NONE)
+        // At least as wide as "NOT SEEN", so the messages of all rows start at the same place. In sp,
+        // so it grows with the font size; a longer translation takes the width it needs
+        val chipWidth = with(LocalDensity.current) { 72.sp.toDp() }
+        Box(modifier = Modifier.widthIn(min = chipWidth), contentAlignment = Alignment.TopEnd) {
+            SeenChip(arrived, Declared.NONE)
+        }
     }
 }
 
