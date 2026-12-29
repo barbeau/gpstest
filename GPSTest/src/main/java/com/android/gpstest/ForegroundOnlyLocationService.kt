@@ -15,7 +15,6 @@
  */
 package com.android.gpstest
 
-import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -82,7 +81,6 @@ import com.android.gpstest.library.util.PreferenceUtil.writeStatusToFile
 import com.android.gpstest.library.util.PreferenceUtils
 import com.android.gpstest.library.util.SatelliteUtil.toSatelliteGroup
 import com.android.gpstest.library.util.SatelliteUtil.toSatelliteStatus
-import com.android.gpstest.library.util.SatelliteUtils
 import com.android.gpstest.osnma.OsnmaTimeSources
 import com.android.gpstest.ui.MainActivity
 import dagger.hilt.android.AndroidEntryPoint
@@ -293,7 +291,6 @@ class ForegroundOnlyLocationService : LifecycleService() {
         }
     }
 
-    @SuppressLint("NewApi")
     @ExperimentalCoroutinesApi
     private fun observeFlows() {
         observeLocationFlow()
@@ -303,7 +300,10 @@ class ForegroundOnlyLocationService : LifecycleService() {
         observeMeasurementsFlow()
         observeSensorFlow()
         observeOsnmaFlow()
-        if (SatelliteUtils.isGnssAntennaInfoSupported(getSystemService(Context.LOCATION_SERVICE) as LocationManager)) {
+        // Whatever GnssCapabilities.hasAntennaInfo() says, like the measurements and navigation
+        // messages: some phones don't declare what they deliver, and Android can report the
+        // capabilities only after GNSS started
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             observeAntennaFlow()
         }
     }
