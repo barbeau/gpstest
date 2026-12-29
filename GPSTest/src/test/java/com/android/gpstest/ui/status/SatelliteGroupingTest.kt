@@ -52,10 +52,10 @@ class SatelliteGroupingTest {
         return status
     }
 
-    private fun List<SatelliteGroup>.ids(index: Int) = this[index].satellites.map { it.svid }
+    private fun List<ConstellationGroup>.ids(index: Int) = this[index].satellites.map { it.svid }
 
     @Test
-    fun countsReceivedAboveHorizonAndConstellationSize() {
+    fun countsReceivedAndAboveHorizon() {
         val groups = groupSatellites(
             listOf(
                 // Received, on two signals
@@ -79,8 +79,40 @@ class SatelliteGroupingTest {
         assertEquals(1, galileo.numUsed)
         assertEquals(2, galileo.numReceived)
         assertEquals(3, galileo.numAboveHorizon)
-        assertEquals(ConstellationSizes.of(GnssType.GALILEO), galileo.constellationSize)
-        assertNull(ConstellationSizes.of(GnssType.SBAS))
+    }
+
+    /** Some devices don't report the elevation and azimuth for every signal */
+    @Test
+    fun positionComesFromASignalThatHasIt() {
+        val satellites = listOf(
+            signal(
+                GnssType.GALILEO, 4, cn0 = SatelliteStatus.NO_DATA,
+                elevation = SatelliteStatus.NO_DATA, azimuth = SatelliteStatus.NO_DATA
+            ),
+            signal(
+                GnssType.GALILEO, 4, cn0 = SatelliteStatus.NO_DATA, frequencyHz = l5,
+                elevation = 60f, azimuth = 120f
+            ),
+            signal(GnssType.GALILEO, 6, elevation = 30f)
+        )
+        val group = groupSatellites(satellites, true, GroupedSortOrder.ELEVATION).single()
+        assertEquals(listOf(4, 6), group.satellites.map { it.svid })
+        assertEquals(60f, group.satellites[0].position.elevationDegrees)
+        assertEquals(2, group.numAboveHorizon)
+    }
+
+    @Test
+    fun satelliteIds() {
+        fun id(type: GnssType, svid: Int) =
+            groupSatellites(listOf(signal(type, svid)), true).single().satellites.single().id
+        assertEquals("E06", id(GnssType.GALILEO, 6))
+        assertEquals("G32", id(GnssType.NAVSTAR, 32))
+        assertEquals("194", id(GnssType.QZSS, 194))
+        assertEquals("R24", id(GnssType.GLONASS, 24))
+        // GLONASS without a known slot: the frequency channel (-7 to +6) plus 100
+        assertEquals("93", id(GnssType.GLONASS, 93))
+        assertEquals("99", id(GnssType.GLONASS, 99))
+        assertEquals("106", id(GnssType.GLONASS, 106))
     }
 
     @Test

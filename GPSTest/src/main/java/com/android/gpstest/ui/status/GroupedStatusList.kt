@@ -93,7 +93,7 @@ import kotlinx.coroutines.flow.SharedFlow
  */
 @OptIn(ExperimentalFoundationApi::class)
 fun LazyListScope.groupedStatusItems(
-    groups: List<SatelliteGroup>,
+    groups: List<ConstellationGroup>,
     isGnss: Boolean,
     osnmaMarks: Map<Int, OsnmaMark>,
     cn0History: Cn0History?,
@@ -228,7 +228,7 @@ object StatusDetails {
 
 @Composable
 private fun GroupHeader(
-    group: SatelliteGroup,
+    group: ConstellationGroup,
     name: String,
     expanded: Boolean,
     onToggle: () -> Unit
@@ -282,7 +282,7 @@ private fun GroupHeader(
 }
 
 @Composable
-private fun groupName(group: SatelliteGroup): String {
+private fun groupName(group: ConstellationGroup): String {
     if (group.gnssType == GnssType.SBAS) {
         return stringResource(
             when (group.sbasType) {
@@ -309,22 +309,6 @@ private fun groupName(group: SatelliteGroup): String {
             GnssType.SBAS, GnssType.UNKNOWN -> R.string.status_group_unknown
         }
     )
-}
-
-/** Satellite ID with the usual one-letter constellation prefix, e.g. "E06" */
-private fun satelliteId(satellite: GroupedSatellite): String {
-    val prefix = when (satellite.gnssType) {
-        GnssType.NAVSTAR -> "G"
-        GnssType.GLONASS -> "R"
-        GnssType.GALILEO -> "E"
-        GnssType.BEIDOU -> "C"
-        GnssType.IRNSS -> "I"
-        // QZSS and SBAS use PRNs above 99 on Android, so these are shown as plain numbers
-        GnssType.QZSS, GnssType.SBAS, GnssType.UNKNOWN -> ""
-    }
-    // GLONASS satellites without a known slot are reported with their frequency channel (93-106)
-    if (prefix.isEmpty() || satellite.svid > 99) return satellite.svid.toString()
-    return prefix + String.format(Locale.getDefault(), "%02d", satellite.svid)
 }
 
 @Composable
@@ -359,7 +343,7 @@ private fun SatelliteRow(
             modifier = Modifier.width(54.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = satelliteId(satellite), fontSize = 13.sp)
+            Text(text = satellite.id, fontSize = 13.sp)
             Spacer(modifier = Modifier.width(2.dp))
             OsnmaMarkIcon(osnmaMark)
         }
@@ -377,7 +361,7 @@ private fun SatelliteRow(
         if (wide) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = elevationAzimuth(satellite.first),
+                    text = elevationAzimuth(satellite.position),
                     fontSize = 12.sp,
                     textAlign = TextAlign.End,
                     maxLines = 1,
@@ -393,7 +377,7 @@ private fun SatelliteRow(
         } else {
             Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(76.dp)) {
                 Text(
-                    text = elevationAzimuth(satellite.first),
+                    text = elevationAzimuth(satellite.position),
                     fontSize = 12.sp,
                     textAlign = TextAlign.End,
                     maxLines = 1
@@ -582,15 +566,15 @@ private fun SatelliteDetails(
                 modifier = Modifier.alpha(0.7f)
             )
         }
-        val first = satellite.first
-        if (first.elevationDegrees != SatelliteStatus.NO_DATA ||
-            first.azimuthDegrees != SatelliteStatus.NO_DATA
+        val position = satellite.position
+        if (position.elevationDegrees != SatelliteStatus.NO_DATA ||
+            position.azimuthDegrees != SatelliteStatus.NO_DATA
         ) {
             Text(
                 text = stringResource(
                     R.string.status_details_position,
-                    first.elevationDegrees,
-                    first.azimuthDegrees
+                    position.elevationDegrees,
+                    position.azimuthDegrees
                 ),
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 2.dp)
@@ -600,36 +584,31 @@ private fun SatelliteDetails(
 }
 
 /**
- * The "in view" part of a group header: "8/12 in view of 31" (received / above the horizon /
- * operational in the constellation). Parts the device or the constellation table doesn't provide
- * are left out, e.g. "8 in view of 31" or "8 in view".
+ * The "in view" part of a group header: "8/12 in view" (received / above the horizon), or
+ * "8 in view" if the device only lists the satellites it receives
  */
 @Composable
-private fun inViewSummary(group: SatelliteGroup): String {
+private fun inViewSummary(group: ConstellationGroup): String {
     val received = group.numReceived
     val aboveHorizon = group.numAboveHorizon
-    val inView = if (aboveHorizon > received) {
+    return if (aboveHorizon > received) {
         stringResource(R.string.status_group_in_view_possible, received, aboveHorizon)
     } else {
         stringResource(R.string.status_group_in_view, received)
     }
-    val total = group.constellationSize ?: return inView
-    return stringResource(R.string.status_group_of_total, inView, total)
 }
 
 /** Screen reader text for a group header */
 @Composable
-private fun groupDescription(group: SatelliteGroup, name: String): String {
+private fun groupDescription(group: ConstellationGroup, name: String): String {
     val averageCn0 = group.averageCn0
-    val total = group.constellationSize
     return stringResource(
         R.string.status_a11y_group,
         name,
         group.numUsed,
         group.numReceived,
         group.numAboveHorizon
-    ) + (if (total != null) stringResource(R.string.status_a11y_group_total, total) else "") +
-        (if (averageCn0 != null) stringResource(R.string.status_a11y_group_cn0, averageCn0) else "")
+    ) + (if (averageCn0 != null) stringResource(R.string.status_a11y_group_cn0, averageCn0) else "")
 }
 
 /**
@@ -665,15 +644,15 @@ private fun satelliteDescription(
             parts.add(label)
         }
     }
-    val first = satellite.first
-    if (first.elevationDegrees != SatelliteStatus.NO_DATA ||
-        first.azimuthDegrees != SatelliteStatus.NO_DATA
+    val position = satellite.position
+    if (position.elevationDegrees != SatelliteStatus.NO_DATA ||
+        position.azimuthDegrees != SatelliteStatus.NO_DATA
     ) {
         parts.add(
             stringResource(
                 R.string.status_a11y_position,
-                first.elevationDegrees,
-                first.azimuthDegrees
+                position.elevationDegrees,
+                position.azimuthDegrees
             )
         )
     }

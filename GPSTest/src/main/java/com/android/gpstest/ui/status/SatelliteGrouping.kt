@@ -18,6 +18,7 @@ package com.android.gpstest.ui.status
 import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.SatelliteStatus
 import com.android.gpstest.library.model.SbasType
+import java.util.Locale
 
 /**
  * Order of the satellites within a group of the grouped Status list. The index of each value
@@ -50,8 +51,39 @@ class GroupedSatellite(
     /** Identifies the satellite across updates, e.g. to remember which one shows its details */
     val key: String get() = gnssType.name + "_" + svid
 
-    /** The first signal, used for elevation, azimuth and the flag */
+    /** The first signal, used for the flag */
     val first: SatelliteStatus get() = signals.first()
+
+    /**
+     * The signal to take the elevation and azimuth from: the first one that has them, as some
+     * devices don't report them for every signal of a satellite
+     */
+    val position: SatelliteStatus
+        get() = signals.firstOrNull {
+            it.elevationDegrees != SatelliteStatus.NO_DATA ||
+                    it.azimuthDegrees != SatelliteStatus.NO_DATA
+        } ?: first
+
+    /**
+     * The usual satellite ID with a one-letter constellation prefix and two digits, e.g. "E06".
+     * QZSS and SBAS use PRNs above 99 on Android, so these are plain numbers. So are GLONASS
+     * satellites without a known slot, which Android reports with their frequency channel (-7 to
+     * +6) plus 100 instead, so 93 to 106.
+     */
+    val id: String
+        get() {
+            val prefix = when (gnssType) {
+                GnssType.NAVSTAR -> "G"
+                GnssType.GLONASS -> if (svid >= GLONASS_MIN_CHANNEL) "" else "R"
+                GnssType.GALILEO -> "E"
+                GnssType.BEIDOU -> "C"
+                GnssType.IRNSS -> "I"
+                GnssType.QZSS, GnssType.SBAS, GnssType.UNKNOWN -> ""
+            }
+            if (prefix.isEmpty() || svid > 99) return svid.toString()
+            return prefix + String.format(Locale.getDefault(), "%02d", svid)
+        }
+
     val usedInFix: Boolean get() = signals.any { it.usedInFix }
     val hasAlmanac: Boolean get() = signals.any { it.hasAlmanac }
     val hasEphemeris: Boolean get() = signals.any { it.hasEphemeris }
@@ -70,7 +102,7 @@ class GroupedSatellite(
 }
 
 /** A constellation (GNSS) or SBAS system with its satellites */
-class SatelliteGroup(
+class ConstellationGroup(
     val key: String,
     val gnssType: GnssType,
     val sbasType: SbasType,
@@ -87,10 +119,7 @@ class SatelliteGroup(
      * list satellites they receive. Buildings, trees or a car roof can block some of them.
      */
     val numAboveHorizon: Int
-        get() = satellites.count { it.maxCn0 > 0f || it.first.elevationDegrees > 0f }
-
-    /** Operational satellites of the constellation ([ConstellationSizes]), or null if unknown */
-    val constellationSize: Int? get() = ConstellationSizes.of(gnssType)
+        get() = satellites.count { it.maxCn0 > 0f || it.position.elevationDegrees > 0f }
 
     /**
      * Average of each satellite's strongest C/N0 (in view, not only used in fix), or null if no
@@ -106,23 +135,8 @@ class SatelliteGroup(
     val representative: SatelliteStatus get() = satellites.first().first
 }
 
-/**
- * Number of operational satellites per constellation, as of November 2026. Update these when
- * satellites enter or leave service. Sources: official constellation status pages and
- * https://en.wikipedia.org/wiki/List_of_Galileo_satellites (Galileo: 28 usable, September 2026).
- */
-object ConstellationSizes {
-    fun of(gnssType: GnssType): Int? = when (gnssType) {
-        GnssType.NAVSTAR -> 31
-        GnssType.GLONASS -> 24
-        GnssType.GALILEO -> 28
-        GnssType.BEIDOU -> 45
-        GnssType.QZSS -> 5
-        GnssType.IRNSS -> 7
-        // SBAS systems are listed per system, and their sizes change often
-        else -> null
-    }
-}
+/** The lowest number of a GLONASS satellite that's a frequency channel (-7), not a slot */
+private const val GLONASS_MIN_CHANNEL = 93
 
 /** Fixed order of the constellation groups */
 private val gnssOrder = listOf(
@@ -148,7 +162,7 @@ fun groupSatellites(
     satStatuses: List<SatelliteStatus>,
     isGnss: Boolean,
     sortOrder: GroupedSortOrder = GroupedSortOrder.ID,
-): List<SatelliteGroup> {
+): List<ConstellationGroup> {
     val byGroup = LinkedHashMap<String, MutableList<SatelliteStatus>>()
     satStatuses.forEach { status ->
         val key = if (isGnss) status.gnssType.name else "SBAS_" + status.sbasType.name
@@ -168,7 +182,7 @@ fun groupSatellites(
                 }
             )
         }
-        SatelliteGroup(
+        ConstellationGroup(
             key = key,
             gnssType = statuses.first().gnssType,
             sbasType = statuses.first().sbasType,
@@ -191,10 +205,10 @@ private fun comparatorFor(sortOrder: GroupedSortOrder): Comparator<GroupedSatell
             compareByDescending<GroupedSatellite> { it.maxCn0 }.then(byId)
         GroupedSortOrder.ELEVATION ->
             compareByDescending<GroupedSatellite> {
-                if (it.first.elevationDegrees == SatelliteStatus.NO_DATA) {
+                if (it.position.elevationDegrees == SatelliteStatus.NO_DATA) {
                     Float.NEGATIVE_INFINITY
                 } else {
-                    it.first.elevationDegrees
+                    it.position.elevationDegrees
                 }
             }.then(byId)
         GroupedSortOrder.USED_IN_FIX ->
