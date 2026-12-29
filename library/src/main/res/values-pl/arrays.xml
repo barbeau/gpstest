@@ -29,6 +29,14 @@
         <item>Konstelacja, używane w określeniu pozycji</item>
     </string-array>
 
+    <!-- Order of the satellites within each constellation in the Status screen's grouped list.
+         Must match GroupedSortOrder. -->
+    <string-array name="sort_sats_grouped">
+        <item>Identyfikator satelity</item>
+        <item>Siła sygnału</item>
+        <item>Elewacja</item>
+    </string-array>
+
     <!-- Let the user choose between map views -->
     <string-array name="map_type_entries">
         <item>Widok mapy</item>
