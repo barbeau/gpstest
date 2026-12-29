@@ -30,6 +30,7 @@ import com.android.gpstest.Application
 import com.android.gpstest.Application.Companion.prefs
 import com.android.gpstest.ForegroundOnlyLocationService
 import com.android.gpstest.R
+import com.android.gpstest.library.capabilities.SeenCapabilitiesTracker
 import com.android.gpstest.library.data.KnownIssuesStore
 import com.android.gpstest.library.data.OsnmaRepository
 import com.android.gpstest.library.util.LibUIUtils
@@ -40,6 +41,7 @@ import com.android.gpstest.ui.MainActivity
 import com.android.gpstest.ui.Preferences
 import com.android.gpstest.ui.theme.AppTheme
 import com.android.gpstest.util.WindowInsetsUtils
+import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import java.lang.ref.WeakReference
 import javax.inject.Inject
@@ -61,6 +63,10 @@ class KnownIssuesActivity : AppCompatActivity() {
 
     @Inject
     lateinit var osnmaRepository: OsnmaRepository
+
+    /** What the phone delivered, only needed (and created) for the GNSS capabilities screen */
+    @Inject
+    lateinit var seenCapabilities: Lazy<SeenCapabilitiesTracker>
 
     /** The theme this screen was created with */
     private var dark = false
@@ -89,18 +95,24 @@ class KnownIssuesActivity : AppCompatActivity() {
         setSupportActionBar(toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
 
+        // Created before the composition (reads its preferences). null: this is the Known issues
+        // screen, or Android is too old
+        val seen = if (capabilities) seenCapabilities.get() else null
+
         val content: ComposeView = findViewById(R.id.known_issues_content)
         content.setContent {
             AppTheme(darkTheme = dark) {
-                if (capabilities && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    CapabilitiesScreen(onOpenKnownIssues = {
-                        // Same activity, other screen; this one closes, so back leads to the
-                        // main screen as before
-                        startActivity(
-                            Intent(this, KnownIssuesActivity::class.java)
-                        )
-                        finish()
-                    })
+                if (seen != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    CapabilitiesScreen(
+                        seen.state,
+                        onClear = { seen.clear() },
+                        onOpenKnownIssues = {
+                            // Same activity, other screen; this one closes, so back leads to the
+                            // main screen as before
+                            startActivity(Intent(this, KnownIssuesActivity::class.java))
+                            finish()
+                        }
+                    )
                 } else {
                     KnownIssuesScreen(
                         osnmaRepository.state,
@@ -193,7 +205,9 @@ class KnownIssuesActivity : AppCompatActivity() {
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_SUBJECT, getString(R.string.navdrawer_item_capabilities))
-                putExtra(Intent.EXTRA_TEXT, capabilitiesShareText(this@KnownIssuesActivity))
+                putExtra(Intent.EXTRA_TEXT, capabilitiesShareText(
+                    this@KnownIssuesActivity, seenCapabilities.get().state.value
+                ))
             }
             startActivity(Intent.createChooser(send, getString(R.string.capabilities_share)))
             return true

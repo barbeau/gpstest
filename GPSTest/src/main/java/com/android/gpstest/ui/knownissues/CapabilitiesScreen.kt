@@ -59,9 +59,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.android.gpstest.R
 import com.android.gpstest.library.capabilities.SeenCapabilities
-import com.android.gpstest.library.capabilities.SeenCapabilitiesTracker
-import com.android.gpstest.library.data.KnownIssuesStore
 import com.android.gpstest.library.model.GnssType
+import kotlinx.coroutines.flow.StateFlow
 import java.text.DateFormat
 import java.util.Date
 
@@ -98,18 +97,19 @@ private enum class Declared { YES, NO, NONE }
 /**
  * The GNSS capabilities screen. Compares what Android declares
  * (LocationManager.getGnssCapabilities(), its flags and getGnssSignalTypes()) with what the phone
- * actually delivered ([SeenCapabilitiesTracker], kept per Android build): the declarations are
- * often wrong. Then the capabilities apps can't check, one row each. Shown by
+ * actually delivered ([seenState], from SeenCapabilitiesTracker, kept per Android build): the
+ * declarations are often wrong. Then the capabilities apps can't check, one row each. Shown by
  * KnownIssuesActivity, so GNSS keeps running while it's open and "seen" keeps filling in.
  */
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 @Composable
-fun CapabilitiesScreen(onOpenKnownIssues: () -> Unit) {
+fun CapabilitiesScreen(
+    seenState: StateFlow<SeenCapabilities>,
+    onClear: () -> Unit,
+    onOpenKnownIssues: () -> Unit
+) {
     val context = LocalContext.current
-    // Also when the service hasn't started yet (the tracker loads what was seen earlier)
-    // In its own preferences file, which isn't backed up (KnownIssuesStore.PREFS_FILE)
-    remember { SeenCapabilitiesTracker.init(KnownIssuesStore.preferences(context)) }
-    val seen: SeenCapabilities by SeenCapabilitiesTracker.state.collectAsState()
+    val seen: SeenCapabilities by seenState.collectAsState()
     val locationManager = remember {
         context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
     }
@@ -178,7 +178,7 @@ fun CapabilitiesScreen(onOpenKnownIssues: () -> Unit) {
                     fontSize = 14.sp,
                     color = accentText,
                     modifier = Modifier
-                        .clickable { SeenCapabilitiesTracker.clear() }
+                        .clickable { onClear() }
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                 )
             }
@@ -759,14 +759,13 @@ private fun signalParts(
 
 /**
  * The screen as text for the toolbar's share button (KnownIssuesActivity): reads the capabilities
- * and what was seen itself, so it works without the composable
+ * itself, so it works without the composable
  */
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-fun capabilitiesShareText(context: Context): String {
-    SeenCapabilitiesTracker.init(KnownIssuesStore.preferences(context))
+fun capabilitiesShareText(context: Context, seen: SeenCapabilities): String {
     val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
     return capabilitiesText(
-        context, locationManager, locationManager.gnssCapabilities, SeenCapabilitiesTracker.state.value
+        context, locationManager, locationManager.gnssCapabilities, seen
     )
 }
 

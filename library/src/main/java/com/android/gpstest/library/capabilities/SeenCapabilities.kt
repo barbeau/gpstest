@@ -15,18 +15,22 @@
  */
 package com.android.gpstest.library.capabilities
 
+import android.content.Context
 import android.content.SharedPreferences
 import android.location.GnssMeasurementsEvent
 import android.location.GnssNavigationMessage
 import android.location.GnssStatus
 import android.os.Build
 import androidx.core.content.edit
+import com.android.gpstest.library.data.KnownIssuesStore
 import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.SatelliteStatus
 import com.android.gpstest.library.util.CarrierFreqUtils
 import com.android.gpstest.library.util.SatelliteUtils
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * What the phone has actually delivered, for the GNSS capabilities
@@ -197,92 +201,105 @@ data class SeenCapabilities(
 }
 
 /**
- * Collects [SeenCapabilities] from what the service receives, and keeps them in the preferences
- * [init] gets: KnownIssuesStore.preferences(), the file for what was observed on this phone, which
- * isn't backed up or moved to another phone. Called on the main thread (the service's flows);
- * [init] first.
+ * Collects [SeenCapabilities] from what the service receives, and keeps them in [prefs]. Called on
+ * the main thread, about once a second per method for as long as GNSS runs, although nearly every
+ * call brings nothing new after the first seconds: those return early, without building new sets
+ * or keys.
+ *
+ * One instance for the app (Hilt), which loads what was seen on this Android build; after a system
+ * update it starts again (and saves that right away).
+ *
+ * @param prefs KnownIssuesStore.preferences(), the file for what was observed on this phone, which
+ * isn't backed up or moved to another phone
+ * @param build the Android build, Build.FINGERPRINT
+ * @param currentTimeMillis the clock for [SeenCapabilities.sinceMillis]
  */
-object SeenCapabilitiesTracker {
+@Singleton
+class SeenCapabilitiesTracker(
+    private val prefs: SharedPreferences,
+    private val build: String,
+    private val currentTimeMillis: () -> Long
+) {
+    @Inject
+    constructor(context: Context) : this(
+        KnownIssuesStore.preferences(context),
+        KnownIssuesStore.currentBuild,
+        System::currentTimeMillis
+    )
 
-    private const val KEY_BUILD = "capabilities_seen_build"
-    private const val KEY_SINCE = "capabilities_seen_since"
-    private const val KEY_MEASUREMENTS = "capabilities_seen_measurements"
-    private const val KEY_NAV_TYPES = "capabilities_seen_nav_types"
-    private const val KEY_ADR = "capabilities_seen_adr"
-    private const val KEY_AGC = "capabilities_seen_agc"
-    private const val KEY_NMEA = "capabilities_seen_nmea"
-    private const val KEY_SIGNALS = "capabilities_seen_signals"
-    private const val KEY_SIGNALS_IN_FIX = "capabilities_seen_signals_in_fix"
-    private const val KEY_ANTENNA_ENTRIES = "capabilities_seen_antenna_entries"
-    private const val KEY_ANTENNA_BANDS = "capabilities_seen_antenna_bands"
-
-    private var prefs: SharedPreferences? = null
-
-    private val _state = MutableStateFlow(SeenCapabilities())
+    private val _state = MutableStateFlow(load())
     val state: StateFlow<SeenCapabilities> = _state
 
-    /**
-     * Loads what was seen on this Android build; after a system update, starts again (and saves
-     * that right away). Safe to call more than once.
-     */
-    fun init(prefs: SharedPreferences) {
-        if (this.prefs != null) return
-        this.prefs = prefs
-        val build = Build.FINGERPRINT ?: ""
-        val stored = SeenCapabilities(
-            build = prefs.getString(KEY_BUILD, "") ?: "",
-            sinceMillis = prefs.getLong(KEY_SINCE, 0),
-            measurements = prefs.getBoolean(KEY_MEASUREMENTS, false),
-            navTypes = prefs.getStringSet(KEY_NAV_TYPES, emptySet())
-                ?.mapNotNull { it.toIntOrNull() }?.toSet() ?: emptySet(),
-            adr = prefs.getBoolean(KEY_ADR, false),
-            agc = prefs.getBoolean(KEY_AGC, false),
-            nmea = prefs.getBoolean(KEY_NMEA, false),
-            signals = prefs.getStringSet(KEY_SIGNALS, emptySet())?.toSet() ?: emptySet(),
-            signalsInFix = prefs.getStringSet(KEY_SIGNALS_IN_FIX, emptySet())?.toSet() ?: emptySet(),
-            antennaEntries = prefs.getInt(KEY_ANTENNA_ENTRIES, 0),
-            antennaBands = prefs.getStringSet(KEY_ANTENNA_BANDS, emptySet())?.toSet() ?: emptySet()
-        )
-        if (stored.build == build) {
-            _state.value = stored
-        } else {
-            update(SeenCapabilities(build = build, sinceMillis = System.currentTimeMillis()))
-        }
+    /** The [SeenCapabilities.signalKey]s by system and band, so they're only put together once */
+    private val signalKeys = HashMap<GnssType, HashMap<String, String>>()
+
+    init {
+        if (_state.value.build != build) clear()
     }
+
+    private fun load() = SeenCapabilities(
+        build = prefs.getString(KEY_BUILD, "") ?: "",
+        sinceMillis = prefs.getLong(KEY_SINCE, 0),
+        measurements = prefs.getBoolean(KEY_MEASUREMENTS, false),
+        navTypes = prefs.getStringSet(KEY_NAV_TYPES, emptySet())
+            ?.mapNotNull { it.toIntOrNull() }?.toSet() ?: emptySet(),
+        adr = prefs.getBoolean(KEY_ADR, false),
+        agc = prefs.getBoolean(KEY_AGC, false),
+        nmea = prefs.getBoolean(KEY_NMEA, false),
+        signals = prefs.getStringSet(KEY_SIGNALS, emptySet())?.toSet() ?: emptySet(),
+        signalsInFix = prefs.getStringSet(KEY_SIGNALS_IN_FIX, emptySet())?.toSet() ?: emptySet(),
+        antennaEntries = prefs.getInt(KEY_ANTENNA_ENTRIES, 0),
+        antennaBands = prefs.getStringSet(KEY_ANTENNA_BANDS, emptySet())?.toSet() ?: emptySet()
+    )
 
     /** Raw measurements: whether they arrive, and what they contain */
     fun onMeasurements(event: GnssMeasurementsEvent) {
         val old = _state.value
+        if (old.measurements && old.adr && old.agc) return
         val measurements = event.measurements
+        onMeasurements(
+            arrived = measurements.isNotEmpty(),
+            // Valid and not 0 m, as some drivers set the valid flag on empty values: the same
+            // check as for the device database
+            adr = old.adr || measurements.any { SatelliteUtils.isCarrierPhaseSupported(it) },
+            // Since Android 13 in the event (GnssAutomaticGainControl); before, per measurement,
+            // which some drivers still fill
+            agc = old.agc ||
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            event.gnssAutomaticGainControls.isNotEmpty()) ||
+                    measurements.any { SatelliteUtils.isAutomaticGainControlSupported(it) }
+            // Satellite PVT and correlation vectors in a measurement are system APIs apps can't
+            // read, so those two are only on the screen as declared
+        )
+    }
+
+    /**
+     * As above, with what the event contained: apart from it, as Android's event can't be created
+     * in unit tests
+     */
+    internal fun onMeasurements(arrived: Boolean, adr: Boolean, agc: Boolean) {
+        val old = _state.value
+        if ((old.measurements || !arrived) && (old.adr || !adr) && (old.agc || !agc)) return
         update(
             old.copy(
-                measurements = old.measurements || measurements.isNotEmpty(),
-                // Valid and not 0 m, as some drivers set the valid flag on empty values: the same
-                // check as for the device database
-                adr = old.adr || measurements.any { SatelliteUtils.isCarrierPhaseSupported(it) },
-                // Since Android 13 in the event (GnssAutomaticGainControl); before, per
-                // measurement, which some drivers still fill
-                agc = old.agc ||
-                        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                event.gnssAutomaticGainControls.isNotEmpty()) ||
-                        // Per measurement only from Android 8 (API 26) on
-                        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                                @Suppress("DEPRECATION") measurements.any { it.hasAutomaticGainControlLevelDb() })
-                // Satellite PVT and correlation vectors in a measurement are system APIs apps
-                // can't read, so those two are only on the screen as declared
+                measurements = old.measurements || arrived,
+                adr = old.adr || adr,
+                agc = old.agc || agc
             )
         )
     }
 
-    fun onNavigationMessage(message: GnssNavigationMessage) {
+    /** A navigation message arrived, of a GnssNavigationMessage type */
+    fun onNavigationMessage(type: Int) {
         val old = _state.value
-        if (message.type in old.navTypes) return
-        update(old.copy(navTypes = old.navTypes + message.type))
+        if (type in old.navTypes) return
+        update(old.copy(navTypes = old.navTypes + type))
     }
 
     fun onNmea() {
-        if (_state.value.nmea) return
-        update(_state.value.copy(nmea = true))
+        val old = _state.value
+        if (old.nmea) return
+        update(old.copy(nmea = true))
     }
 
     /**
@@ -291,14 +308,24 @@ object SeenCapabilitiesTracker {
      */
     fun onSatellites(satellites: List<SatelliteStatus>) {
         val old = _state.value
-        val keyed = satellites.mapNotNull { s ->
-            val band = SeenCapabilities.seenBand(s) ?: return@mapNotNull null
-            SeenCapabilities.signalKey(s.gnssType, band) to s.usedInFix
+        // Only created for a signal that wasn't there before
+        var signals: MutableSet<String>? = null
+        var inFix: MutableSet<String>? = null
+        for (i in satellites.indices) {
+            val satellite = satellites[i]
+            val band = SeenCapabilities.seenBand(satellite) ?: continue
+            val key = signalKeys
+                .getOrPut(satellite.gnssType) { HashMap() }
+                .getOrPut(band) { SeenCapabilities.signalKey(satellite.gnssType, band) }
+            if (key !in old.signals) {
+                signals = (signals ?: old.signals.toMutableSet()).apply { add(key) }
+            }
+            if (satellite.usedInFix && key !in old.signalsInFix) {
+                inFix = (inFix ?: old.signalsInFix.toMutableSet()).apply { add(key) }
+            }
         }
-        val signals = keyed.map { it.first }
-        val inFix = keyed.filter { it.second }.map { it.first }
-        if (old.signals.containsAll(signals) && old.signalsInFix.containsAll(inFix)) return
-        update(old.copy(signals = old.signals + signals, signalsInFix = old.signalsInFix + inFix))
+        if (signals == null && inFix == null) return
+        update(old.copy(signals = signals ?: old.signals, signalsInFix = inFix ?: old.signalsInFix))
     }
 
     /**
@@ -308,18 +335,24 @@ object SeenCapabilitiesTracker {
      */
     fun onAntennas(entries: Int, bands: Collection<String>) {
         val old = _state.value
-        val new = old.copy(
-            antennaEntries = maxOf(old.antennaEntries, entries),
-            antennaBands = old.antennaBands + bands
+        if (entries <= old.antennaEntries && old.antennaBands.containsAll(bands)) return
+        update(
+            old.copy(
+                antennaEntries = maxOf(old.antennaEntries, entries),
+                antennaBands = old.antennaBands + bands
+            )
         )
-        if (new != old) update(new)
     }
 
-    /** Publishes and saves [new] if it differs (most calls change nothing) */
+    /** Forgets everything seen on this build (the screen's "Clear what was seen") */
+    fun clear() {
+        update(SeenCapabilities(build = build, sinceMillis = currentTimeMillis()))
+    }
+
+    /** Publishes and saves [new] */
     private fun update(new: SeenCapabilities) {
-        if (new == _state.value && new.build.isNotEmpty()) return
         _state.value = new
-        prefs?.edit {
+        prefs.edit {
             putString(KEY_BUILD, new.build)
             putLong(KEY_SINCE, new.sinceMillis)
             putBoolean(KEY_MEASUREMENTS, new.measurements)
@@ -334,8 +367,17 @@ object SeenCapabilitiesTracker {
         }
     }
 
-    /** Forgets everything seen on this build (the screen's "Clear" button) */
-    fun clear() {
-        update(SeenCapabilities(build = Build.FINGERPRINT ?: "", sinceMillis = System.currentTimeMillis()))
+    private companion object {
+        const val KEY_BUILD = "capabilities_seen_build"
+        const val KEY_SINCE = "capabilities_seen_since"
+        const val KEY_MEASUREMENTS = "capabilities_seen_measurements"
+        const val KEY_NAV_TYPES = "capabilities_seen_nav_types"
+        const val KEY_ADR = "capabilities_seen_adr"
+        const val KEY_AGC = "capabilities_seen_agc"
+        const val KEY_NMEA = "capabilities_seen_nmea"
+        const val KEY_SIGNALS = "capabilities_seen_signals"
+        const val KEY_SIGNALS_IN_FIX = "capabilities_seen_signals_in_fix"
+        const val KEY_ANTENNA_ENTRIES = "capabilities_seen_antenna_entries"
+        const val KEY_ANTENNA_BANDS = "capabilities_seen_antenna_bands"
     }
 }
