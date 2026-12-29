@@ -55,14 +55,13 @@ class GroupedSatellite(
     val first: SatelliteStatus get() = signals.first()
 
     /**
-     * The signal to take the elevation and azimuth from: the first one that has them, as some
-     * devices don't report them for every signal of a satellite
+     * The signal to take the elevation and azimuth from: the first one that has both, or at least
+     * one of them, as some devices don't report them for every signal of a satellite
      */
     val position: SatelliteStatus
-        get() = signals.firstOrNull {
-            it.elevationDegrees != SatelliteStatus.NO_DATA ||
-                    it.azimuthDegrees != SatelliteStatus.NO_DATA
-        } ?: first
+        get() = signals.firstOrNull { it.hasElevation && it.hasAzimuth }
+            ?: signals.firstOrNull { it.hasElevation || it.hasAzimuth }
+            ?: first
 
     /**
      * The usual satellite ID with a one-letter constellation prefix and two digits, e.g. "E06".
@@ -100,6 +99,12 @@ class GroupedSatellite(
                 (if (hasEphemeris) "E" else "") +
                 (if (usedInFix) "U" else "")
 }
+
+private val SatelliteStatus.hasElevation: Boolean
+    get() = elevationDegrees != SatelliteStatus.NO_DATA
+
+private val SatelliteStatus.hasAzimuth: Boolean
+    get() = azimuthDegrees != SatelliteStatus.NO_DATA
 
 /** A constellation (GNSS) or SBAS system with its satellites */
 class ConstellationGroup(

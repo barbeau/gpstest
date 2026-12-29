@@ -18,12 +18,24 @@ package com.android.gpstest.ui.status
 import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.SatelliteStatus
 import com.android.gpstest.library.model.SbasType
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
+import java.util.Locale
 
 class SatelliteGroupingTest {
+
+    private val defaultLocale = Locale.getDefault()
+
+    /** The satellite IDs use the digits of the phone's language */
+    @Before
+    fun setLocale() = Locale.setDefault(Locale.US)
+
+    @After
+    fun restoreLocale() = Locale.setDefault(defaultLocale)
 
     private val l1 = 1575.42e6
     private val l5 = 1176.45e6
@@ -99,6 +111,21 @@ class SatelliteGroupingTest {
         assertEquals(listOf(4, 6), group.satellites.map { it.svid })
         assertEquals(60f, group.satellites[0].position.elevationDegrees)
         assertEquals(2, group.numAboveHorizon)
+    }
+
+    @Test
+    fun positionPrefersASignalWithBothValues() {
+        fun position(vararg signals: SatelliteStatus) =
+            groupSatellites(signals.toList(), true).single().satellites.single().position
+        val azimuthOnly = signal(GnssType.GALILEO, 4, elevation = SatelliteStatus.NO_DATA, azimuth = 90f)
+        val both = signal(GnssType.GALILEO, 4, frequencyHz = l5, elevation = 60f, azimuth = 120f)
+        assertEquals(60f, position(azimuthOnly, both).elevationDegrees)
+        // Better than nothing if no signal has both
+        val none = signal(
+            GnssType.GALILEO, 4, frequencyHz = l5,
+            elevation = SatelliteStatus.NO_DATA, azimuth = SatelliteStatus.NO_DATA
+        )
+        assertEquals(90f, position(azimuthOnly, none).azimuthDegrees)
     }
 
     @Test
