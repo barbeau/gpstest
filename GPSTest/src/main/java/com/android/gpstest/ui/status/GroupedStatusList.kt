@@ -552,20 +552,18 @@ private fun cn0ColorId(threshold: Int): Int = when (threshold) {
     else -> R.color.green
 }
 
+private fun elevationAzimuth(status: SatelliteStatus): String =
+    "${degrees(status.elevationDegrees)} · ${degrees(status.azimuthDegrees)}"
+
+/** An elevation or azimuth, e.g. "45°", or "–" if it's unknown */
+private fun degrees(value: Float, decimals: Int = 0): String =
+    if (value == SatelliteStatus.NO_DATA) "–"
+    else String.format(Locale.getDefault(), "%.${decimals}f°", value)
+
+/** The [parts] that aren't null as one text, e.g. "1575.420 MHz, C/N0 42.0 dB-Hz, used in fix" */
 @Composable
-private fun elevationAzimuth(status: SatelliteStatus): String {
-    val elevation = if (status.elevationDegrees != SatelliteStatus.NO_DATA) {
-        String.format(Locale.getDefault(), "%.0f°", status.elevationDegrees)
-    } else {
-        "–"
-    }
-    val azimuth = if (status.azimuthDegrees != SatelliteStatus.NO_DATA) {
-        String.format(Locale.getDefault(), "%.0f°", status.azimuthDegrees)
-    } else {
-        "–"
-    }
-    return "$elevation · $azimuth"
-}
+private fun joined(vararg parts: String?): String =
+    parts.filterNotNull().joinToString(stringResource(R.string.status_separator))
 
 /**
  * Details shown below a satellite after tapping it: per signal the exact carrier frequency, the
@@ -610,13 +608,17 @@ private fun SatelliteDetails(
             ) {
                 stringResource(R.string.status_details_baseband_cn0, status.basebandCn0DbHz)
             } else {
-                ""
+                null
             }
             val used = stringResource(
-                if (status.usedInFix) R.string.status_details_used else R.string.status_details_not_used
+                if (status.usedInFix) R.string.status_used else R.string.status_not_used
             )
             Text(
-                text = "$label: $frequency, $cn0$baseband$used",
+                text = stringResource(
+                    R.string.status_details_signal,
+                    label,
+                    joined(frequency, cn0, baseband, used)
+                ),
                 fontSize = 12.sp
             )
             if (cn0History != null && hasHistory) {
@@ -646,8 +648,8 @@ private fun SatelliteDetails(
             Text(
                 text = stringResource(
                     R.string.status_details_position,
-                    position.elevationDegrees,
-                    position.azimuthDegrees
+                    degrees(position.elevationDegrees, decimals = 1),
+                    degrees(position.azimuthDegrees, decimals = 1)
                 ),
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 2.dp)
@@ -675,13 +677,16 @@ private fun inViewSummary(group: ConstellationGroup): String {
 @Composable
 private fun groupDescription(group: ConstellationGroup, name: String): String {
     val averageCn0 = group.averageCn0
-    return stringResource(
-        R.string.status_a11y_group,
-        name,
-        group.numUsed,
-        group.numReceived,
-        group.numAboveHorizon
-    ) + (if (averageCn0 != null) stringResource(R.string.status_a11y_group_cn0, averageCn0) else "")
+    return joined(
+        stringResource(
+            R.string.status_a11y_group,
+            name,
+            group.numUsed,
+            group.numReceived,
+            group.numAboveHorizon
+        ),
+        if (averageCn0 != null) stringResource(R.string.status_a11y_group_cn0, averageCn0) else null
+    )
 }
 
 /**
@@ -718,23 +723,16 @@ private fun satelliteDescription(
         }
     }
     val position = satellite.position
-    if (position.elevationDegrees != SatelliteStatus.NO_DATA ||
-        position.azimuthDegrees != SatelliteStatus.NO_DATA
-    ) {
-        parts.add(
-            stringResource(
-                R.string.status_a11y_position,
-                position.elevationDegrees,
-                position.azimuthDegrees
-            )
-        )
+    if (position.elevationDegrees != SatelliteStatus.NO_DATA) {
+        parts.add(stringResource(R.string.status_a11y_elevation, position.elevationDegrees))
+    }
+    if (position.azimuthDegrees != SatelliteStatus.NO_DATA) {
+        parts.add(stringResource(R.string.status_a11y_azimuth, position.azimuthDegrees))
     }
     parts.add(
-        stringResource(
-            if (satellite.usedInFix) R.string.status_a11y_used else R.string.status_a11y_not_used
-        )
+        stringResource(if (satellite.usedInFix) R.string.status_used else R.string.status_not_used)
     )
-    return parts.joinToString(", ")
+    return joined(*parts.toTypedArray())
 }
 
 private const val CHART_MIN_CN0 = 10f
