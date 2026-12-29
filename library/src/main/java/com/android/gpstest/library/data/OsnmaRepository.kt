@@ -25,6 +25,7 @@ import android.util.Log
 import com.android.gpstest.library.R
 import com.android.gpstest.library.osnma.BuiltInKroot
 import com.android.gpstest.library.osnma.GalileoKeys
+import com.android.gpstest.library.osnma.InavLayout
 import com.android.gpstest.library.osnma.InavLayoutDetector
 import com.android.gpstest.library.osnma.InavPage
 import com.android.gpstest.library.osnma.InavPageAssembler
@@ -98,8 +99,8 @@ data class OsnmaUiState(
     val pagesRepaired: Long = 0,
     /** Pages dropped because the platform delivered them twice */
     val pagesRepeated: Long = 0,
-    /** Bit offset of the page in the platform's data (0 as documented, 4 on some devices) */
-    val layoutOffsetBits: Int? = null,
+    /** Detected I/NAV data layout in the platform's 29-byte messages, or null while undecided */
+    val dataLayout: InavLayout? = null,
     /** Page times are estimated with the receiver's GNSS clock (GnssClock) */
     val timingUsesReceiverClock: Boolean = false,
     /** Why the receiver clock is or isn't used for page timing */
@@ -207,17 +208,8 @@ class OsnmaRepository @Inject constructor(
     private var inavSeen =
         prefs.getBoolean(context.getString(R.string.pref_key_osnma_inav_seen), false)
 
-    // Results of the "Known Android issues" checks of earlier sessions, per Android build. In
-    // their own preferences file, which isn't backed up or moved to another phone
-    private val observationPrefs = KnownIssuesStore.preferences(context)
-    private var knownIssuesHistory = KnownIssuesStore.load(observationPrefs)
-
     private val _state = MutableStateFlow(
-        OsnmaUiState(
-            enabled = isEnabled(),
-            inavSeenBefore = inavSeen,
-            knownIssuesHistory = knownIssuesHistory
-        )
+        OsnmaUiState(enabled = isEnabled(), inavSeenBefore = inavSeen)
     )
     val state: StateFlow<OsnmaUiState> = _state
 
@@ -230,6 +222,7 @@ class OsnmaRepository @Inject constructor(
     private var lastPublishMillis = 0L
     private var inavPages = 0L
     private var crcFailures = 0
+    private var crcZeroFailures = 0
     private var crcChecked = 0
     private var trustPlatformParity = false
     private var clockOffsetSeconds: Long? = null
@@ -257,6 +250,13 @@ class OsnmaRepository @Inject constructor(
     private var pagesParityPassed = 0L
     private var pagesCorrupted = 0L
     private var crcFailedButParityPassed = 0L
+
+    // Results of the "Known Android issues" checks of earlier sessions, per Android build. In
+    // their own preferences file, which isn't backed up or moved to another phone. Loaded in init,
+    // so they aren't read from disk on the main thread, which creates this repository
+    private val observationPrefs by lazy { KnownIssuesStore.preferences(context) }
+    private var knownIssuesHistory = KnownIssuesHistory()
+    private var knownIssueResults: Map<KnownIssue, IssueResult> = emptyMap()
 
     private val listener = object : OsnmaEngine.Listener {
         override fun onPublicKeyAuthenticated(key: OsnmaPublicKey) {
@@ -310,6 +310,11 @@ class OsnmaRepository @Inject constructor(
     }
 
     init {
+        // First task on the executor: nothing else there uses the history before it's loaded
+        executor.execute {
+            knownIssuesHistory = KnownIssuesStore.load(observationPrefs)
+            _state.value = _state.value.copy(knownIssuesHistory = knownIssuesHistory)
+        }
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
         // Republish regularly so that the UI notices when pages stop arriving
         executor.scheduleWithFixedDelay(
@@ -352,9 +357,12 @@ class OsnmaRepository @Inject constructor(
         val svid = message.svid
         val data = message.data ?: return
         val parityPassed = (message.status and GnssNavigationMessage.STATUS_PARITY_PASSED) != 0
-        // For Galileo I/NAV: subframe number in the frame (1-24)
+        // For Galileo I/NAV: subframe number in the frame (1-24) and word type (0-63)
         val subframeNumber = message.messageId
-        executor.execute { process(svid, data, parityPassed, arrival, wallClock, subframeNumber) }
+        val submessageId = message.submessageId
+        executor.execute {
+            process(svid, data, parityPassed, arrival, wallClock, subframeNumber, submessageId)
+        }
     }
 
     private fun process(
@@ -363,10 +371,18 @@ class OsnmaRepository @Inject constructor(
         parityPassed: Boolean,
         arrival: Long,
         wallClock: Long,
-        subframeNumber: Int
+        subframeNumber: Int,
+        submessageId: Int
     ) {
         if (!isEnabled()) return
-        val received = layout.read(data)
+        // After a long gap (tracking stopped), start over before reading the first page of the new
+        // session: TESLA keys can only be followed for about a day and the time anchors are stale
+        if (data.size >= InavPage.SIZE_BYTES &&
+            lastArrivalMillis != 0L && arrival - lastArrivalMillis > RESET_GAP_MILLIS
+        ) {
+            resetEngine()
+        }
+        val received = layout.read(data, submessageId)
         if (received == null) {
             pagesWrongSize++
             Log.w(
@@ -375,12 +391,6 @@ class OsnmaRepository @Inject constructor(
             )
             publish(force = false)
             return
-        }
-
-        // After a long gap (tracking stopped), start over: TESLA keys can only be followed for
-        // about a day and the time anchors are stale
-        if (lastArrivalMillis != 0L && arrival - lastArrivalMillis > RESET_GAP_MILLIS) {
-            resetEngine()
         }
         lastArrivalMillis = arrival
         inavPages++
@@ -403,25 +413,28 @@ class OsnmaRepository @Inject constructor(
         val pageArrival = assembled.arrivalMillis
         val pageWallClock = wallClock - (arrival - pageArrival)
 
-        // Some platforms might not fill in the CRC. If it fails on practically every page while
-        // the platform says the parity passed, rely on the platform instead. Pages that pass the
-        // CRC prove that it's filled in, so then the platform's flag isn't used.
+        // Some platforms might not fill in the CRC (leaving all 24 CRC bits zero). If the CRC
+        // fails on practically every page with a zero CRC field while the platform says parity
+        // passed, rely on the platform instead. Non-zero failing CRCs indicate bit errors or an
+        // unrecognized HAL byte layout that must not be fed raw into the time tracker and engine.
         if (!trustPlatformParity && page.isNominal) {
             crcChecked++
             if (!page.crcOk) {
                 crcFailures++
                 if (parityPassed) crcFailedButParityPassed++
+                if (page.receivedCrc == 0) crcZeroFailures++
             }
-            // Only if the platform says those pages are fine: otherwise they're just bit errors
             if (crcChecked >= 100 && crcFailures >= crcChecked * 99 / 100 &&
-                crcFailedButParityPassed > crcFailures * 9 / 10
+                crcFailedButParityPassed > crcFailures * 9 / 10 &&
+                crcZeroFailures > crcFailures * 9 / 10
             ) {
                 trustPlatformParity = true
-                Log.w(TAG, "I/NAV CRC failing on most pages; trusting platform parity status")
+                Log.w(TAG, "I/NAV CRC bits appear omitted (zero); trusting platform parity status")
             }
         }
-        // Corrupted pages must not reach the time tracker (wrong time stamps) or the engine
-        val valid = if (trustPlatformParity) parityPassed else page.crcOk
+        // Corrupted pages (and pages whose layout recovery failed) must not reach the time tracker
+        // or the engine
+        val valid = page.layoutValid && (if (trustPlatformParity) parityPassed else page.crcOk)
         if (!valid) {
             pagesCorrupted++
             // Shown in the page grid as arrived but unusable, placed by its arrival time
@@ -583,9 +596,11 @@ class OsnmaRepository @Inject constructor(
         estimator.reset()
         timeTracker.reset()
         assembler.reset()
+        if (layout.layout == null) layout.reset()
         inavPages = 0
         crcChecked = 0
         crcFailures = 0
+        crcZeroFailures = 0
         trustPlatformParity = false
         clockOffsetSeconds = null
         pagesWithoutTime = 0
@@ -600,7 +615,7 @@ class OsnmaRepository @Inject constructor(
         if (!force && now - lastPublishMillis < PUBLISH_INTERVAL_MILLIS) return
         lastPublishMillis = now
         val status = engine?.status()
-        val knownIssueResults = checkKnownIssues(status)
+        checkKnownIssues(status)
         _state.value = OsnmaUiState(
             enabled = isEnabled(),
             status = status,
@@ -620,7 +635,7 @@ class OsnmaRepository @Inject constructor(
             inavSeenBefore = inavSeen,
             pagesRepaired = assembler.repaired,
             pagesRepeated = assembler.repeated,
-            layoutOffsetBits = layout.offsetBits,
+            dataLayout = layout.layout,
             timingUsesReceiverClock = timeTracker.usingReceiverClock,
             receiverClockStatus = receiverClockStatus,
             lastVerifiedKroot = lastVerifiedKroot,
@@ -634,12 +649,12 @@ class OsnmaRepository @Inject constructor(
      * Checks this session's data for the [KnownIssue]s, and adds the results to the history kept
      * per Android build (saved only when something changed)
      */
-    private fun checkKnownIssues(status: OsnmaStatus?): Map<KnownIssue, IssueResult> {
+    private fun checkKnownIssues(status: OsnmaStatus?) {
         val stats = status?.statistics
-        val results = KnownIssues.evaluate(
+        knownIssueResults = KnownIssues.evaluate(
             KnownIssueChecks(
                 pages = inavPages,
-                layoutOffsetBits = layout.offsetBits,
+                layout = layout.layout,
                 pagesRepeated = assembler.repeated,
                 subframeNumbersChecked = timeTracker.subframeNumbersChecked,
                 subframeNumbersWrong = timeTracker.subframeNumbersWrong,
@@ -648,14 +663,14 @@ class OsnmaRepository @Inject constructor(
                 // Only subframes that ended: one still being received isn't missing pages
                 subframesStarted = stats?.subframesEnded ?: 0,
                 subframesComplete = stats?.subframesCompletedCounted ?: 0
-            )
+            ),
+            previous = knownIssueResults
         )
-        val updated = knownIssuesHistory.record(results)
+        val updated = knownIssuesHistory.record(knownIssueResults)
         if (updated != knownIssuesHistory) {
             knownIssuesHistory = updated
             KnownIssuesStore.save(observationPrefs, updated)
         }
-        return results
     }
 
     companion object {

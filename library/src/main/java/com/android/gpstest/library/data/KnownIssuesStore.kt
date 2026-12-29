@@ -82,5 +82,5 @@ object KnownIssuesStore {
     // Names of issues no longer known (e.g. after a later version drops one) are skipped
     private fun issues(prefs: SharedPreferences, key: String): Set<KnownIssue> =
         prefs.getStringSet(key, emptySet()).orEmpty()
-            .mapNotNullTo(HashSet()) { name -> KnownIssue.values().firstOrNull { it.name == name } }
+            .mapNotNullTo(HashSet()) { name -> KnownIssue.entries.firstOrNull { it.name == name } }
 }

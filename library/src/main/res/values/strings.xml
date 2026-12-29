@@ -458,7 +458,7 @@
         <b>ID or PRN</b>
         - identifier of this satellite (pseudorandom noise for GPS)\n&#8226;\u0020
         <b>CF</b>
-        - Label (e.g., "L1") for carrier frequency of signal being tracked. If an unknown frequency, it shows the raw frequency in MHz (available on Android 8.0+, but not supported on all devices). The new GLONASS CDMA signal for L1 is shown as "L1-C".\n&#8226;\u0020
+        - Label (e.g., "L1") for carrier frequency of signal being tracked. If an unknown frequency, it shows the raw frequency in MHz (available on Android 8.0+, but not supported on all devices). The new GLONASS CDMA signal for L1 is shown as "G1a".\n&#8226;\u0020
         <b>SNR</b>
         - Signal-to-noise ratio (Android M and lower) (https://bit.ly/SNR-CN0)\n&#8226;\u0020
         <b>C/N0</b>
@@ -629,6 +629,7 @@
     <string name="osnma_label_layout">Data layout</string>
     <string name="osnma_layout_standard">As documented</string>
     <string name="osnma_layout_shifted">Shifted by 4 bits (device specific)</string>
+    <string name="osnma_layout_recovered">Recovered via CRC (device specific)</string>
     <string name="osnma_device_parity_value">%1$d of %2$d passed, %3$d passed with a wrong CRC</string>
     <string name="osnma_label_timing">Page timing</string>
     <string name="osnma_timing_subframe_numbers">From word types and device subframe numbers, %1$d corrections</string>
@@ -741,8 +742,9 @@
     <string name="capabilities_clear">Clear what was seen</string>
     <string name="capabilities_footer">\"Seen\" is kept per Android build and starts again after a system update. Some things only show up in certain situations, e.g. carrier phase outdoors with a clear sky, so \"not seen\" doesn\'t always mean the phone can\'t. GNSS keeps running while this screen is open.</string>
     <string name="known_issues_title">Known Android issues</string>
-    <string name="known_issues_intro">Bugs in how Android delivers GNSS data that were found with GPSTest and reported to Google. GPSTest works around them, and checks for them in the data it receives, so the result is for this phone and this software version.</string>
+    <string name="known_issues_intro">Bugs in how Android delivers GNSS data that were found with GPSTest. Each card links to the report, most of them at Google. GPSTest works around the bugs, and checks for them in the data it receives, so the result is for this phone and this software version.</string>
     <string name="known_issues_osnma_off">Galileo OSNMA is turned off in Settings. It runs these checks, so nothing new is checked while it\'s off.</string>
+    <string name="known_issues_open_settings">Open Settings ›</string>
     <string name="known_issues_phone">Phone</string>
     <string name="known_issues_android">Android</string>
     <!-- Android version and build, e.g. "17 (build CP2A.261105.004)" -->
@@ -754,12 +756,15 @@
     <!-- Link to the issue in Google's issue tracker, e.g. "Google issue 580675649" -->
     <string name="known_issues_no_browser">No app found to open the link</string>
     <string name="known_issues_google_issue">Google issue %1$d ↗</string>
+    <string name="known_issues_gpstest_issue">GPSTest issue #%1$d ↗</string>
     <string name="known_issues_state_detected">Detected</string>
     <string name="known_issues_state_not_seen">Not seen</string>
     <string name="known_issues_state_seen_before_update">Seen before update</string>
     <string name="known_issues_state_not_checked">Not checked yet</string>
     <string name="known_issue_shifted_title">Galileo pages shifted by 4 bits</string>
     <string name="known_issue_shifted_description">The phone delivers Galileo I/NAV pages 4 bits off from the documented layout. GPSTest detects this and corrects it.</string>
+    <string name="known_issue_repacked_title">Galileo pages with moved and lost bits</string>
+    <string name="known_issue_repacked_description">The phone delivers Galileo I/NAV pages with some bytes moved or overwritten, which loses 14 bits of each page. GPSTest detects this and recovers the bits from the page\'s checksum.</string>
     <string name="known_issue_missing_title">Many Galileo pages missing</string>
     <string name="known_issue_missing_description">Fewer than half of the Galileo subframes arrive complete, so OSNMA takes longer. Likely this bug, but poor reception (indoors, power saving) looks the same.</string>
     <string name="known_issue_repeated_title">Pages delivered twice</string>
@@ -770,8 +775,11 @@
     <string name="known_issue_ids_description">The message IDs don\'t match the Galileo subframes, so GPSTest ignores them and places the pages by their time.</string>
     <!-- What a result is based on -->
     <string name="known_issues_evidence_shifted">This session: all %1$d pages shifted</string>
+    <string name="known_issues_evidence_repacked">This session: all %1$d pages affected</string>
+    <string name="known_issues_evidence_pages">Checked: %1$d pages</string>
     <string name="known_issues_evidence_layout_ok">Checked: %1$d pages, documented layout</string>
     <string name="known_issues_evidence_subframes">This session: %1$d of %2$d subframes complete</string>
+    <string name="known_issues_evidence_subframes_reception">This session: %1$d of %2$d subframes complete, likely poor reception: this Android build has already delivered enough of them</string>
     <string name="known_issues_evidence_repeated">This session: %1$d of %2$d pages repeated</string>
     <string name="known_issues_evidence_few_repeats">%1$d of %2$d pages repeated, fewer than the %3$d needed to count as the issue</string>
     <string name="known_issues_evidence_not_possible_ids">Not possible on this phone: its message IDs aren\'t subframe numbers (see the issue about message IDs)</string>

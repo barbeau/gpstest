@@ -15,20 +15,46 @@
  */
 package com.android.gpstest.library.osnma
 
+/** Where a [KnownIssue] is reported */
+enum class IssueTracker(private val baseUrl: String) {
+    /** Android's public issue tracker */
+    GOOGLE("https://issuetracker.google.com/issues/"),
+
+    /** GPSTest's own issues, for bugs that aren't reported to Google (yet) */
+    GPSTEST("https://github.com/barbeau/gpstest/issues/");
+
+    fun url(number: Long): String = baseUrl + number
+}
+
 /**
- * Bugs in how Android delivers Galileo I/NAV navigation messages, found while adding OSNMA and
- * reported to Google. GPSTest works around all of them; the "Known Android issues" screen shows
- * which ones this phone and its software version have, as detected in the data it delivers (not
- * from a list of devices, which would go stale with every system update).
+ * Bugs in how Android delivers Galileo I/NAV navigation messages, found while adding OSNMA.
+ * GPSTest works around all of them; the "Known Android issues" screen shows which ones this phone
+ * and its software version have, as detected in the data it delivers (not from a list of
+ * devices, which would go stale with every system update).
  *
- * @param googleIssue the number of the issue in Google's issue tracker
+ * @param issueNumber the number of the issue in [tracker]
+ * @param tracker where the issue is reported
+ * @param dependsOnReception true if poor reception looks the same as the issue. Then it's the
+ * other way round than for the others: seeing it proves nothing, but data that doesn't show it
+ * proves that this Android build works (see [KnownIssuesHistory.record])
  */
-enum class KnownIssue(val googleIssue: Long) {
+enum class KnownIssue(
+    val issueNumber: Long,
+    val tracker: IssueTracker = IssueTracker.GOOGLE,
+    val dependsOnReception: Boolean = false
+) {
     /** TYPE_GAL_I pages shifted by 4 bits (seen on the Pixel 8 Pro) */
     SHIFTED_LAYOUT(580675649),
 
+    /**
+     * TYPE_GAL_I pages with bytes moved and overwritten, so 14 bits are lost; GPSTest recovers
+     * them from the CRC ([InavLayout.REPACKED_CRC_RECOVERED], seen on the POCO M4 Pro 5G with
+     * MediaTek Dimensity 810). Not reported to Google yet
+     */
+    REPACKED_LAYOUT(910, IssueTracker.GPSTEST),
+
     /** Fewer than half of the subframes complete although the satellites are tracked (Pixel 8 Pro) */
-    MISSING_PAGES(580885286),
+    MISSING_PAGES(580885286, dependsOnReception = true),
 
     /** Pages delivered twice in a row (Pixel 11 Pro) */
     REPEATED_PAGES(583449761),
@@ -39,8 +65,8 @@ enum class KnownIssue(val googleIssue: Long) {
     /** Message IDs that aren't subframe numbers (Pixel 10 Pro XL) */
     MESSAGE_IDS_NOT_SUBFRAMES(583449762);
 
-    /** Link to the issue in Google's issue tracker */
-    val url: String get() = "https://issuetracker.google.com/issues/$googleIssue"
+    /** Link to the issue in its tracker */
+    val url: String get() = tracker.url(issueNumber)
 }
 
 /** Whether an issue showed up */
@@ -62,8 +88,7 @@ enum class IssueState {
  * What the current session found out about the issues: the counts the OSNMA code keeps anyway.
  *
  * @param pages Galileo I/NAV pages received
- * @param layoutOffsetBits the detected bit offset of the pages (0 = as documented, 4 = shifted),
- * or null while not known yet
+ * @param layout the detected layout of the pages, or null while not known yet
  * @param pagesRepeated pages dropped because they repeated the satellite's previous one
  * @param subframeNumbersChecked message IDs compared with the exact time of their page
  * @param subframeNumbersWrong of those, IDs that weren't the subframe at all
@@ -75,7 +100,7 @@ enum class IssueState {
  */
 data class KnownIssueChecks(
     val pages: Long = 0,
-    val layoutOffsetBits: Int? = null,
+    val layout: InavLayout? = null,
     val pagesRepeated: Long = 0,
     val subframeNumbersChecked: Int = 0,
     val subframeNumbersWrong: Int = 0,
@@ -128,19 +153,22 @@ object KnownIssues {
     /** Fewer complete subframes than this share count as many pages missing */
     const val MIN_COMPLETE_SHARE = 0.5
 
-    /** The result of every issue for this session */
-    fun evaluate(c: KnownIssueChecks): Map<KnownIssue, IssueResult> = KnownIssue.values()
-        .associateWith { evaluate(it, c) }
+    /**
+     * The result of every issue for this session. Results that are the same as in [previous] are
+     * the same objects, so the screen can skip the cards that didn't change.
+     */
+    fun evaluate(
+        c: KnownIssueChecks,
+        previous: Map<KnownIssue, IssueResult> = emptyMap()
+    ): Map<KnownIssue, IssueResult> = KnownIssue.entries.associateWith { issue ->
+        val result = evaluate(issue, c)
+        previous[issue]?.takeIf { it == result } ?: result
+    }
 
     fun evaluate(issue: KnownIssue, c: KnownIssueChecks): IssueResult = when (issue) {
-        // Known as soon as the layout was detected from the CRC of the pages
-        // No pages in this session: the layout may be kept from before tracking stopped, but
-        // it's no result of this session (the screen then shows the earlier sessions' result)
-        KnownIssue.SHIFTED_LAYOUT -> when {
-            c.layoutOffsetBits == null || c.pages == 0L -> IssueResult(IssueState.NOT_CHECKED)
-            c.layoutOffsetBits == 0 -> IssueResult(IssueState.NOT_SEEN, c.pages)
-            else -> IssueResult(IssueState.DETECTED, c.pages, c.pages)
-        }
+        KnownIssue.SHIFTED_LAYOUT -> layoutResult(c, InavLayout.SHIFTED_4)
+
+        KnownIssue.REPACKED_LAYOUT -> layoutResult(c, InavLayout.REPACKED_CRC_RECOVERED)
 
         KnownIssue.REPEATED_PAGES -> when {
             c.pagesRepeated >= MIN_REPEATS ->
@@ -188,6 +216,19 @@ object KnownIssues {
     }
 
     /**
+     * The result of an issue that is a page layout ([issueLayout]): known as soon as the layout
+     * was detected from the CRC of the pages. A phone has only one layout, so any other one rules
+     * the issue out. No pages in this session: the layout may be kept from before tracking
+     * stopped, but it's no result of this session (the screen then shows the earlier sessions'
+     * result).
+     */
+    private fun layoutResult(c: KnownIssueChecks, issueLayout: InavLayout): IssueResult = when {
+        c.layout == null || c.pages == 0L -> IssueResult(IssueState.NOT_CHECKED)
+        c.layout == issueLayout -> IssueResult(IssueState.DETECTED, c.pages, c.pages)
+        else -> IssueResult(IssueState.NOT_SEEN, c.pages)
+    }
+
+    /**
      * Same rule as the time tracker uses to ignore the IDs (InavTimeTracker.subframeNumbersTrusted):
      * more than 1 wrong per 10 that match. The matching ones are the checked minus the wrong ones,
      * so 10 matching and 1 wrong is still fine, 9 matching and 1 wrong is not.
@@ -221,22 +262,34 @@ data class KnownIssuesHistory(
             detectedBefore = detectedBefore + detected
         )
 
-    /** Adds this session's results; an issue seen once on this build stays detected */
+    /**
+     * Adds this session's results. An issue seen once on this build stays detected, except one
+     * that poor reception can look like ([KnownIssue.dependsOnReception]): once a session on this
+     * build ruled it out, it stays ruled out, e.g. after a first start indoors.
+     */
     fun record(results: Map<KnownIssue, IssueResult>): KnownIssuesHistory {
-        val nowDetected = results.filterValues { it.state == IssueState.DETECTED }.keys
-        val nowNotSeen = results.filterValues { it.state == IssueState.NOT_SEEN }.keys
-        val allDetected = detected + nowDetected
-        return copy(detected = allDetected, notSeen = (notSeen + nowNotSeen) - allDetected)
+        val anyDetected = detected + results.filterValues { it.state == IssueState.DETECTED }.keys
+        val anyNotSeen = notSeen + results.filterValues { it.state == IssueState.NOT_SEEN }.keys
+        val both = anyDetected intersect anyNotSeen
+        val (ruledOut, confirmed) = both.partition { it.dependsOnReception }
+        return copy(detected = anyDetected - ruledOut, notSeen = anyNotSeen - confirmed)
     }
 
     /**
      * What the screen shows for [issue]: this session's result where it found the issue or ruled
-     * it out, otherwise what earlier sessions found
+     * it out, otherwise what earlier sessions found. Which one wins if they differ is the same as
+     * in [record].
      */
-    fun stateOf(issue: KnownIssue, session: IssueResult?): IssueState = when {
-        session?.state == IssueState.DETECTED || issue in detected -> IssueState.DETECTED
-        session?.state == IssueState.NOT_SEEN || issue in notSeen -> IssueState.NOT_SEEN
-        issue in detectedBefore -> IssueState.SEEN_BEFORE_UPDATE
-        else -> IssueState.NOT_CHECKED
+    fun stateOf(issue: KnownIssue, session: IssueResult?): IssueState {
+        val seen = session?.state == IssueState.DETECTED || issue in detected
+        val ruledOut = session?.state == IssueState.NOT_SEEN || issue in notSeen
+        return when {
+            seen && ruledOut ->
+                if (issue.dependsOnReception) IssueState.NOT_SEEN else IssueState.DETECTED
+            seen -> IssueState.DETECTED
+            ruledOut -> IssueState.NOT_SEEN
+            issue in detectedBefore -> IssueState.SEEN_BEFORE_UPDATE
+            else -> IssueState.NOT_CHECKED
+        }
     }
 }

@@ -355,7 +355,7 @@ Esimerkiksi, jos suuntima on 60 ja suuntiman tarkkuus on 10, on 68% todennäköi
 <b>ID tai PRN</b>
 - Tämän satelliitin tunniste (näennäissatunnainen kohina GPS: lle)\n&#8226;\u0020
 <b>CF, kantoaallon taajuus</b>
-- Tunnus (esim. \"L1\") seurattavan signaalin kantoaaltotaajuudelle. Jos taajuus on tuntematon, se näyttää raakataajuuden MHz: ssä (saatavana Android 8.0+: ssa, mutta ei tueta kaikilla laitteilla). L1: n uusi GLONASS CDMA -signaali näytetään nimellä \"L1-C\".\n&#8226;\u0020
+- Tunnus (esim. \"L1\") seurattavan signaalin kantoaaltotaajuudelle. Jos taajuus on tuntematon, se näyttää raakataajuuden MHz: ssä (saatavana Android 8.0+: ssa, mutta ei tueta kaikilla laitteilla). L1: n uusi GLONASS CDMA -signaali näytetään nimellä \"G1a\".\n&#8226;\u0020
 <b>SNE, Signaali-kohinasuhde</b>
 - Signaali-kohinasuhde (Android M tai vanhempi) (https://bit.ly/SNR-CN0)\n&#8226;\u0020
 <b>C/N0</b>

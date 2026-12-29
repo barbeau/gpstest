@@ -75,6 +75,7 @@ import com.android.gpstest.ui.sky.SkyFragment
 import com.android.gpstest.ui.status.StatusFragment
 import com.android.gpstest.util.BuildUtils
 import com.android.gpstest.util.UIUtils
+import com.android.gpstest.util.WindowInsetsUtils
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.google.zxing.integration.android.IntentIntegrator
 import dagger.hilt.android.AndroidEntryPoint
@@ -197,7 +198,10 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
         val view = binding.root
         setContentView(view)
 
-        benchmarkController = BenchmarkControllerImpl(this, findViewById(R.id.mainlayout))
+        val mainLayout = findViewById<View>(R.id.mainlayout)
+        WindowInsetsUtils.applyToolbarAndContentInsets(binding.toolbar, mainLayout)
+
+        benchmarkController = BenchmarkControllerImpl(this, mainLayout)
 
         // Set initial Benchmark view visibility here - we can't do it before setContentView() b/c views aren't inflated yet
         if (accuracyFragment != null && currentNavDrawerPosition == NavigationDrawerFragment.NAVDRAWER_ITEM_ACCURACY) {
@@ -295,8 +299,12 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
         maybeRecreateApp()
         benchmarkController!!.onResume()
         // After GNSS was started above as on every resume (or not, if the user had turned it
-        // off), so the flags reset at the top of this function don't undo the opening
-        if (reopenKnownIssues && !userDeniedPermission) {
+        // off), so the flags reset at the top of this function don't undo the opening. Not while
+        // the location permission is missing: its prompt was just opened above and would be
+        // covered. Once it's granted, this activity resumes again and gets here
+        if (reopenKnownIssues &&
+            PermissionUtils.hasGrantedPermissions(this, PermissionUtils.REQUIRED_PERMISSIONS)
+        ) {
             reopenKnownIssues = false
             openKnownIssues(reopenScreen)
             reopenScreen = null
@@ -463,6 +471,13 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
             stopGnssUnlessRunInBackground()
         }
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        // The Known issues screen must not call this instance any more: without a host it stops
+        // GNSS itself, or hands over to a new MainActivity (see KnownIssuesActivity)
+        if (KnownIssuesActivity.gnssHost?.get() === this) KnownIssuesActivity.gnssHost = null
+        super.onDestroy()
     }
 
     /**

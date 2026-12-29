@@ -63,6 +63,10 @@ class CarrierFreqUtilsTest {
         assertEquals("L1", label)
         label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL1variant2())
         assertEquals("L1", label)
+        label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL1variant3())
+        assertEquals("L1", label)
+        label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL1variant4())
+        assertEquals("L1", label)
         label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL2variant1())
         assertEquals("L2", label)
         label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL2variant2())
@@ -72,7 +76,9 @@ class CarrierFreqUtilsTest {
         label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL5())
         assertEquals("L5", label)
         label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL1Cdma())
-        assertEquals("L1-C", label)
+        assertEquals("G1a", label)
+        label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassInvalidL1())
+        assertEquals(CF_UNKNOWN, label)
 
         // QZSS
 
@@ -628,7 +634,7 @@ class CarrierFreqUtilsTest {
       sdcm125L1.sbasType = SbasType.SDCM
 
       label = CarrierFreqUtils.getCarrierFrequencyLabel(sdcm125L1)
-      assertEquals("L1-C", label)
+      assertEquals("L1", label)
 
       // SDCM L5 - 141
       val sdcm125L5 = SatelliteStatus(141,
@@ -735,8 +741,9 @@ class CarrierFreqUtilsTest {
         assertTrue(CarrierFreqUtils.isPrimaryCarrier("E1"))
         assertTrue(CarrierFreqUtils.isPrimaryCarrier("B1I"))
         assertTrue(CarrierFreqUtils.isPrimaryCarrier("B1C"))
-        assertTrue(CarrierFreqUtils.isPrimaryCarrier("L1-C"))
+        assertTrue(CarrierFreqUtils.isPrimaryCarrier("G1a"))
 
+        assertFalse(CarrierFreqUtils.isPrimaryCarrier("L1-C"))
         assertFalse(CarrierFreqUtils.isPrimaryCarrier("L2"))
         assertFalse(CarrierFreqUtils.isPrimaryCarrier("L3"))
         assertFalse(CarrierFreqUtils.isPrimaryCarrier("L4"))

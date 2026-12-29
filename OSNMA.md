@@ -227,8 +227,8 @@ same results as galileo-osnma, tag for tag, on all
 [GSC OSNMA test vector](https://www.gsc-europa.eu/support-to-developers/osnma-test-vectors)
 scenarios and on a real receiver recording. The unit tests in
 `library/src/test/java/com/android/gpstest/library/osnma` run on a trimmed test vector and on
-Galileo messages recorded on a Pixel 8 Pro, a Pixel 10 Pro XL and a Pixel 11 Pro (see *Device
-quirks*):
+Galileo messages recorded on a Pixel 8 Pro, a Pixel 10 Pro XL, a Pixel 11 Pro and a POCO M4 Pro 5G
+(see *Device quirks*):
 
 ```
 ./gradlew :library:testDebugUnitTest --tests "com.android.gpstest.library.osnma.*"
@@ -244,10 +244,11 @@ quirks*):
   without a secure time source, it can't detect all replay or delay attacks.
 - **Data must be complete.** A satellite is only authenticated once all the words covered by
   its tags have been received, so weak or intermittent signals can delay it.
-- **Devices that skip the CRC bits.** If the CRC fails on practically every page while the device
-  says they passed its parity check, GPSTest assumes the device doesn't fill in the CRC bits,
-  uses the device's check instead and says so in the details. Some devices mark every page as
-  passed, damaged or not, so this fallback is only used when no page at all passes the CRC.
+- **Devices that skip the CRC bits.** If the CRC fails on practically every page with a zero CRC
+  field while the device says they passed its parity check, GPSTest assumes the device doesn't fill
+  in the CRC bits, uses the device's check instead and says so in the details. Some devices mark
+  every page as passed, damaged or not, so this fallback is only used when no page at all passes
+  the CRC and the CRC bits are zero.
 
 ## Speeding things up
 
@@ -319,18 +320,18 @@ Real phones don't always deliver Galileo I/NAV pages the way the Android documen
 describes. GPSTest detects and works around these differences. Each one is shown in the
 expanded card.
 
-The unit tests replay logs from three phones (Galileo I/NAV messages only):
+The unit tests replay logs from four phones (Galileo I/NAV messages only):
 
-| | Pixel 8 Pro | Pixel 10 Pro XL | Pixel 11 Pro |
-| --- | --- | --- | --- |
-| GNSS chip | GNSS hardware year 2020 | Samsung (S.LSI SPOTNAV) | MediaTek (MNL) |
-| Log | 18 min, GPSTest | 88 min, GnssLogger | 31 min, GnssLogger |
-| Bit layout | Shifted by 4 bits | As documented | As documented |
-| Message ID | Subframe number, -1 for a third of the pages | 1 to 30, not the subframe number | Subframe number, by the page's end |
-| Pages delivered twice | No | No | Every third page, others at times |
-| Result | TESLA root key still incomplete, nothing fails | Root key from the signal, 5 satellites authenticated | 4 satellites authenticated with the built-in root key |
+| | Pixel 8 Pro | Pixel 10 Pro XL | Pixel 11 Pro | POCO M4 Pro 5G |
+| --- | --- | --- | --- | --- |
+| GNSS chip | GNSS hardware year 2020 | Samsung (S.LSI SPOTNAV) | MediaTek (MNL) | MediaTek Dimensity 810 (MT6833) |
+| Log | 18 min, GPSTest | 88 min, GnssLogger | 31 min, GnssLogger | 16 min, GPSTest |
+| Bit layout | Shifted by 4 bits | As documented | As documented | Repacked bytes 3, 7, 11, 13, 15, 28 (CRC-recovered) |
+| Message ID | Subframe number, -1 for a third of the pages | 1 to 30, not the subframe number | Subframe number, by the page's end | Subframe number, incremented at slot 13 |
+| Pages delivered twice | No | No | Every third page, others at times | No |
+| Result | TESLA root key still incomplete, nothing fails | Root key from the signal, 5 satellites authenticated | 4 satellites authenticated with the built-in root key | All 449 pages recovered; TESLA keys verified with built-in root key, nothing fails |
 
-In all three logs, no tag fails and every page passes the CRC.
+In all four logs, no tag fails and every page passes the CRC.
 
 ### Bit layout of `TYPE_GAL_I` data
 
@@ -351,15 +352,26 @@ week number of 2904 instead of 1418). Read with the 4-bit offset, every page in 
 was nominal and passed the CRC. Reported to Google as
 [issue 580675649](https://issuetracker.google.com/issues/580675649).
 
-`InavLayoutDetector` checks each message with both layouts and uses the one under which the
-page passes the CRC. Once a few pages pass with one layout and none with the other, that layout
-is adopted. The **Data layout** row in the details shows the result ("As documented" or
-"Shifted by 4 bits").
+A POCO M4 Pro 5G (Xiaomi 21091116AG, MediaTek Dimensity 810 / MT6833, Android 13) exhibits a
+deterministic HAL byte-packing bug: bytes 3, 7 and 11 are shifted left by 2 bits (losing their top
+2 bits), byte 13 is overwritten with original byte 15, byte 15 is zeroed, and byte 28 is shifted
+right by 4 bits. Because the 24-bit CRC-24Q is intact and linear over GF(2), the 24×14 syndrome
+matrix for the 14 fixed lost bit positions has full rank 14, so all 14 bits are uniquely
+reconstructed in O(1) time while keeping 10 bits of residual CRC-24Q integrity checking, SSP and
+`submessageId` word-type validation, time-stamp outlier rejection, and full cryptographic OSNMA
+verification on top. Reported as
+[issue #910](https://github.com/barbeau/gpstest/issues/910).
 
-On that device, `getMessageId()` was the subframe number, or -1 for about a third of the pages,
-and `getSubmessageId()` held the word type, which matches the documentation for
-`submessage_id` ("the word type"). The Pixel 10 Pro XL and Pixel 11 Pro also put the word type
-there.
+`InavLayoutDetector` checks each message against the direct layouts first (documented and 4-bit
+shifted) and, if neither passes the CRC, against the MediaTek CRC-recovered layout. Once a few
+pages pass with one layout and none with the others, that layout is adopted. The **Data layout**
+row in the details shows the result ("As documented", "Shifted by 4 bits (device specific)", or
+"Recovered via CRC (device specific)").
+
+On the Pixel 8 Pro, `getMessageId()` was the subframe number, or -1 for about a third of the
+pages, and `getSubmessageId()` held the word type, which matches the documentation for
+`submessage_id` ("the word type"). The Pixel 10 Pro XL, Pixel 11 Pro and POCO M4 Pro 5G also put
+the word type there.
 
 ### Page halves paired the wrong way
 
@@ -409,10 +421,11 @@ time read from the signal is still compared with the reference time (see [Time c
 `getMessageId()` should be the subframe number (1 to 24) of a Galileo I/NAV page. GPSTest only
 uses it once it agrees with the time stamps in the data, which settles pages whose word type
 fits several slots. The Pixel 11 Pro numbers each page by the subframe it *ends* in, so the
-last page of a subframe (slot 14) carries the next subframe's number; GPSTest also considers
-the previous subframe for that slot (reported to Google as [issue 583431466](https://issuetracker.google.com/issues/583431466)). The Pixel
-10 Pro XL reports numbers from 1 to 30 that don't match the subframes, so they're not used there
-(reported as [issue 583449762](https://issuetracker.google.com/issues/583449762)). Numbers above
+last page of a subframe (slot 14) carries the next subframe's number (reported to Google as
+[issue 583431466](https://issuetracker.google.com/issues/583431466)), and the POCO M4 Pro 5G
+increments one page earlier at slot 13; GPSTest also considers the previous subframe for slots 13
+and 14. The Pixel 10 Pro XL reports numbers from 1 to 30 that don't match the subframes, so
+they're not used there (reported as [issue 583449762](https://issuetracker.google.com/issues/583449762)). Numbers above
 24 can't be a subframe and count as not matching; -1 and 0 mean "unknown" and aren't counted.
 The IDs are used while no more than 1 in 10 of the matching ones is wrong.
 
@@ -424,20 +437,22 @@ result is for this phone and this Android build, not from a list of devices:
 
 | Issue | Detected when | Ruled out after |
 | --- | --- | --- |
-| [580675649](https://issuetracker.google.com/issues/580675649) Pages shifted by 4 bits | the layout detection finds the shifted layout | the documented layout is detected |
-| [580885286](https://issuetracker.google.com/issues/580885286) Many pages missing | fewer than half of at least 10 subframes are complete ("likely": poor reception looks the same). Only subframes that have ended count: a subframe ends 10 s after its last page is due, going by the newest page time at least two satellites have reached (so one misplaced page can't end it early), and last pages that arrive a little late still count | at least half are complete |
+| [580675649](https://issuetracker.google.com/issues/580675649) Pages shifted by 4 bits | the layout detection finds the shifted layout | another layout is detected |
+| [GPSTest 910](https://github.com/barbeau/gpstest/issues/910) (not reported to Google yet) Pages with moved and lost bits | the layout detection finds the repacked layout (MediaTek Dimensity 810), whose 14 lost bits are recovered from the CRC | another layout is detected |
+| [580885286](https://issuetracker.google.com/issues/580885286) Many pages missing | fewer than half of at least 10 subframes are complete ("likely": poor reception looks the same). Only subframes that have ended count: a subframe ends 10 s after its last page is due, going by the newest page time at least two satellites have reached (so one misplaced page can't end it early), and last pages that arrive a little late still count | at least half are complete. This rules it out for good on this build, also if a session with poor reception looks like it before or later |
 | [583449761](https://issuetracker.google.com/issues/583449761) Pages delivered twice | 3 or more repeats were dropped | 300 pages with fewer than 3 repeats (fewer are shown with their count, as chance) |
 | [583431466](https://issuetracker.google.com/issues/583431466) Last page with the next subframe's number | 3 or more last pages of a subframe carried the next one: pages with their own time (word types 0 and 5 can be the last page) and pages placed with certainty by their number; an estimate of a page that has its own time doesn't count | 10 last pages without. Not possible on phones whose message IDs aren't subframe numbers (the issue below), which the screen says |
 | [583449762](https://issuetracker.google.com/issues/583449762) Message IDs aren't subframe numbers | of at least 10 IDs, more than 1 wrong per 10 that match the page's time (the same rule as for using them); IDs above 24 count as wrong | 10 IDs that match |
 
-Until there's enough data an issue shows "Not checked yet". The shifted layout needs pages in the
+Until there's enough data an issue shows "Not checked yet". The layout issues need pages in the
 current session: after tracking stopped, the layout is kept but isn't a new result, so the screen
 shows the earlier sessions' result then. The results are kept per Android
-build (`Build.FINGERPRINT`): an issue seen once stays "Detected" on that build. After a system
+build (`Build.FINGERPRINT`): an issue seen once stays "Detected" on that build (except missing
+pages, which poor reception can look like, see the table). After a system
 update it shows "Seen before update" until it's seen or ruled out on the new build, so the
 screen also tells whether an update fixed it. The screen lists the phone and its Android build,
 so a screenshot can go straight into an issue report. With Galileo OSNMA turned off in
-Settings, nothing new is checked.
+Settings, nothing new is checked; the screen says so, and tapping the notice opens Settings.
 
 The results are stored in their own preferences file (`device_observations.xml`), which Android
 leaves out of cloud backups and of the transfer to a new phone (`res/xml/backup_rules.xml`,
@@ -459,8 +474,8 @@ Coming back without the main screen, this screen hands over to it, which opens t
 on top. That request stays inside the app (not an intent extra), so other apps can't use the
 main screen to open it.
 
-The unit tests (`KnownIssuesTest`) replay the logs recorded on the Pixel 8 Pro, 10 Pro XL and 11
-Pro (in `library/src/test/resources/osnma`), and each shows the issues it was reported for.
+The unit tests (`KnownIssuesTest`) replay the logs recorded on the Pixel 8 Pro, 10 Pro XL, 11
+Pro and POCO M4 Pro 5G (in `library/src/test/resources/osnma`), and each shows the issues it was reported for.
 
 ## Logging
 
