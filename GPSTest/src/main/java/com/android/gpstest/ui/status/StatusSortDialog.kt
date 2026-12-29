@@ -15,6 +15,7 @@
  */
 package com.android.gpstest.ui.status
 
+import android.annotation.SuppressLint
 import android.app.Dialog
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -49,6 +50,8 @@ import com.google.android.material.radiobutton.MaterialRadioButton
  */
 class StatusSortDialog : DialogFragment() {
 
+    // The fragment's own inflater would create the dialog this function is creating
+    @SuppressLint("UseGetLayoutInflater")
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         // Inflate with the dialog's themed context, not the activity: in the dark theme the dialog
         // theme lightens colorPrimary (AppTheme.Dark.AlertDialog), which the headings, the layout
