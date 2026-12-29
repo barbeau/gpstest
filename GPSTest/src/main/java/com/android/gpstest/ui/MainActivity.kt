@@ -785,6 +785,8 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
         val lastStartState = isTrackingStarted(prefs)
         if (isTrackingStarted(prefs)) {
             gpsStop()
+            // The service may keep listening to the GNSS status during the restart
+            signalInfoViewModel.clearFirstFix()
         }
         val success =
             IOUtils.deleteAidingData(app, getSystemService(LOCATION_SERVICE) as LocationManager)

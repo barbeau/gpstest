@@ -77,11 +77,17 @@ class SharedGnssStatusManager constructor(
 
             override fun onStopped() {
                 _statusState.value = GnssStatusState.Stopped
+                // With an update interval of 10 s or more, Android stops GNSS after each fix and
+                // starts it again for the next one. That's still the same session, so the first
+                // fix is only forgotten if the user turned Location off
+                if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                    _firstFixState.value = FirstFixState.NotAcquired
+                }
             }
 
             override fun onFirstFix(ttffMillis: Int) {
                 _firstFixState.value =
-                    FirstFixState.Acquired(ttffMillis, SystemClock.elapsedRealtime())
+                    _firstFixState.value.afterFix(ttffMillis, SystemClock.elapsedRealtime())
                 _fixState.value = FixState.Acquired
             }
 
@@ -142,6 +148,14 @@ class SharedGnssStatusManager constructor(
     fun statusFlow(): Flow<GnssStatus> {
         return _gnssStatusUpdates
     }
+
+    /**
+     * Forgets the first fix, e.g. for a cold start after the assistance data was deleted: the
+     * status flow may stay active then, and a recreated Activity would show the old one again
+     */
+    fun clearFirstFix() {
+        _firstFixState.value = FirstFixState.NotAcquired
+    }
 }
 
 private fun checkHaveFix(context: Context, location: Location, prefs: SharedPreferences): FixState {
@@ -177,9 +191,6 @@ sealed class FixState {
 // GNSS first fix state
 sealed class FirstFixState {
     /**
-     * [ttffMillis] the time from start of GNSS to first fix in milliseconds.
-     */
-    /**
      * @param ttffMillis time to first fix reported by the platform
      * @param elapsedRealtimeMillis [android.os.SystemClock.elapsedRealtime] when the first fix
      * arrived, kept with the state so that a screen created later (e.g. a reopened Activity while
@@ -187,4 +198,14 @@ sealed class FirstFixState {
      */
     data class Acquired(val ttffMillis: Int, val elapsedRealtimeMillis: Long) : FirstFixState()
     object NotAcquired : FirstFixState()
+
+    /**
+     * The state after the platform reported a "first" fix. With an update interval of 10 s or
+     * more it does so for every fix, as it stops GNSS in between: then the TTFF is the latest one,
+     * but the time since first fix keeps counting from the first.
+     */
+    fun afterFix(ttffMillis: Int, elapsedRealtimeMillis: Long) = Acquired(
+        ttffMillis,
+        (this as? Acquired)?.elapsedRealtimeMillis ?: elapsedRealtimeMillis
+    )
 }
