@@ -26,6 +26,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -130,38 +131,43 @@ fun StatusScreen(
 
     // A lazy column, so that the group headers of the grouped list can stay at the top while
     // scrolling
-    LazyColumn(modifier = Modifier.fillMaxSize()) {
-        item(key = "location") {
-            LocationCard(
-                location,
-                ttff,
-                altitudeMsl,
-                dop,
-                satelliteMetadata,
-                fixState)
-        }
-        item(key = "osnma") {
-            OsnmaCard(osnma)
-        }
-        if (gnssFilter(app, prefs).isNotEmpty()) {
-            item(key = "filter") {
-                Filter(allStatuses.size, satelliteMetadata) { PreferenceUtils.clearGnssFilter(app, prefs) }
+    BoxWithConstraints {
+        val listWidth = maxWidth
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+            item(key = "location") {
+                LocationCard(
+                    location,
+                    ttff,
+                    altitudeMsl,
+                    dop,
+                    satelliteMetadata,
+                    fixState)
             }
-        }
-        if (classicList) {
-            item(key = "classic") {
-                Column {
-                    GnssStatusCard(gnssStatuses, osnmaMarks)
-                    SbasStatusCard(sbasStatuses)
+            item(key = "osnma") {
+                OsnmaCard(osnma)
+            }
+            if (gnssFilter(app, prefs).isNotEmpty()) {
+                item(key = "filter") {
+                    Filter(allStatuses.size, satelliteMetadata) { PreferenceUtils.clearGnssFilter(app, prefs) }
                 }
             }
-        } else {
-            groupedStatusItems(
-                gnssGroups, true, osnmaMarks, viewModel.cn0History, groupedListState, cn0HistoryVersion
-            )
-            groupedStatusItems(
-                sbasGroups, false, emptyMap(), viewModel.cn0History, groupedListState, cn0HistoryVersion
-            )
+            if (classicList) {
+                item(key = "classic") {
+                    Column {
+                        GnssStatusCard(gnssStatuses, osnmaMarks)
+                        SbasStatusCard(sbasStatuses)
+                    }
+                }
+            } else {
+                groupedStatusItems(
+                    gnssGroups, true, osnmaMarks, viewModel.cn0History, groupedListState,
+                    cn0HistoryVersion, listWidth
+                )
+                groupedStatusItems(
+                    sbasGroups, false, emptyMap(), viewModel.cn0History, groupedListState,
+                    cn0HistoryVersion, listWidth
+                )
+            }
         }
     }
 }

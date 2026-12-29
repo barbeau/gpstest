@@ -63,7 +63,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
@@ -98,6 +97,7 @@ import kotlinx.coroutines.flow.Flow
  * @param historyVersion [Cn0History.version] of [cn0History], so open charts redraw on every
  * update, also when the readings stay the same. As a state, which only the open details read:
  * updates don't recompose the rest of the screen
+ * @param listWidth the width of the list: the screen's without navigation bar and cutout
  */
 @OptIn(ExperimentalFoundationApi::class)
 fun LazyListScope.groupedStatusItems(
@@ -107,6 +107,7 @@ fun LazyListScope.groupedStatusItems(
     cn0History: Cn0History?,
     state: GroupedListState,
     historyVersion: State<Long>,
+    listWidth: Dp,
 ) {
     if (groups.isEmpty()) {
         // Like the classic table, nothing is shown for SBAS if there are no SBAS satellites
@@ -150,7 +151,7 @@ fun LazyListScope.groupedStatusItems(
                             null
                         }
                         val showDetails = satellite.key in state.satellitesWithDetails
-                        SatelliteRow(satellite, mark, groupName(group), showDetails) {
+                        SatelliteRow(satellite, mark, groupName(group), showDetails, listWidth) {
                             if (showDetails) {
                                 state.satellitesWithDetails.remove(satellite.key)
                             } else {
@@ -357,6 +358,9 @@ private fun groupName(group: ConstellationGroup): String {
 // Widths of the parts of a satellite row at the normal font size
 private val ID_WIDTH = 54.dp
 private val SIGNAL_WIDTH = 98.dp
+
+/** The free space at the end of a signal, part of [SIGNAL_WIDTH] */
+private val SIGNAL_GAP = 12.dp
 private val POSITION_WIDTH = 76.dp
 private val POSITION_WIDTH_WIDE = 90.dp
 private val FLAGS_WIDTH_WIDE = 36.dp
@@ -370,14 +374,34 @@ private fun fontScale(): Float = LocalDensity.current.fontScale.coerceAtLeast(1f
 private fun Dp.scaled(): Dp = this * fontScale()
 
 /**
- * How many signals fit side by side in a satellite row: two on most phones, so three frequencies
- * (e.g. L1, L2, L5) take two lines, one with a very large font, and three on wide screens
+ * How the parts of a satellite row are arranged: depends on the width of the list and on the font
+ * size, which makes the row narrower.
+ *
+ * @param wide elevation, azimuth and flags fit on one line, and three signals as well, so each
+ * satellite needs only one line
+ * @param signalsPerLine how many signals fit side by side: two on most phones, so three
+ * frequencies (e.g. L1, L2, L5) take two lines
+ * @param positionBelow with a very large font not even one signal fits next to the elevation,
+ * azimuth and flags: these go below the signals then
  */
-private fun signalsPerLine(screenWidth: Dp, fontScale: Float, wide: Boolean): Int {
+private class RowLayout(val wide: Boolean, val signalsPerLine: Int, val positionBelow: Boolean)
+
+private fun rowLayout(listWidth: Dp, fontScale: Float): RowLayout {
+    val wide = listWidth / fontScale > 450.dp
     val position = if (wide) POSITION_WIDTH_WIDE + FLAGS_WIDTH_WIDE else POSITION_WIDTH
     // 5 dp around the group and 12 dp in the row on each side
-    val available = screenWidth - 34.dp - (ID_WIDTH + position) * fontScale
-    return (available / (SIGNAL_WIDTH * fontScale)).toInt().coerceIn(1, if (wide) 3 else 2)
+    val withoutPosition = listWidth - 34.dp - ID_WIDTH * fontScale
+    val signalWidth = SIGNAL_WIDTH * fontScale
+    // The last one on a line doesn't need the gap at its end
+    fun signalsIn(width: Dp) = ((width + SIGNAL_GAP * fontScale) / signalWidth).toInt()
+    val signals = signalsIn(withoutPosition - position * fontScale)
+    val positionBelow = signals < 1
+    return RowLayout(
+        wide,
+        (if (positionBelow) signalsIn(withoutPosition) else signals)
+            .coerceIn(1, if (wide) 3 else 2),
+        positionBelow
+    )
 }
 
 @Composable
@@ -386,6 +410,7 @@ private fun SatelliteRow(
     osnmaMark: OsnmaMark?,
     groupName: String,
     showDetails: Boolean,
+    listWidth: Dp,
     onToggle: () -> Unit
 ) {
     // Read as one item by screen readers instead of piece by piece (the C/N0 bars have no text)
@@ -416,20 +441,22 @@ private fun SatelliteRow(
             Spacer(modifier = Modifier.width(2.dp))
             OsnmaMarkIcon(osnmaMark)
         }
-        // On wide screens elevation, azimuth and flags fit on one line, and three signals as well,
-        // so each satellite needs only one line. A large font makes a screen narrower
         val fontScale = fontScale()
-        val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-        val wide = screenWidth / fontScale > 450.dp
-        val signalsPerLine = signalsPerLine(screenWidth, fontScale, wide)
+        val layout = remember(listWidth, fontScale) { rowLayout(listWidth, fontScale) }
         Column(modifier = Modifier.weight(1f)) {
-            satellite.signals.chunked(signalsPerLine).forEach { line ->
+            satellite.signals.chunked(layout.signalsPerLine).forEach { line ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     line.forEach { SignalCn0(it, satellite.usedInFix) }
                 }
             }
+            if (layout.positionBelow) {
+                Text(
+                    text = elevationAzimuth(satellite.position) + "  " + satellite.aeu,
+                    fontSize = 12.sp
+                )
+            }
         }
-        if (wide) {
+        if (layout.wide && !layout.positionBelow) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = elevationAzimuth(satellite.position),
@@ -445,7 +472,7 @@ private fun SatelliteRow(
                     modifier = Modifier.width(FLAGS_WIDTH_WIDE.scaled())
                 )
             }
-        } else {
+        } else if (!layout.positionBelow) {
             Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(POSITION_WIDTH.scaled())) {
                 Text(
                     text = elevationAzimuth(satellite.position),
