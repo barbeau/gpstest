@@ -17,7 +17,10 @@ package com.android.gpstest.library.data
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.location.GnssStatus
 import android.location.Location
@@ -77,12 +80,8 @@ class SharedGnssStatusManager constructor(
 
             override fun onStopped() {
                 _statusState.value = GnssStatusState.Stopped
-                // With an update interval of 10 s or more, Android stops GNSS after each fix and
-                // starts it again for the next one. That's still the same session, so the first
-                // fix is only forgotten if the user turned Location off
-                if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                    _firstFixState.value = FirstFixState.NotAcquired
-                }
+                // Doesn't end the session: with an update interval of 10 s or more, Android stops
+                // GNSS after each fix. See the receiver below for Location being turned off
             }
 
             override fun onFirstFix(ttffMillis: Int) {
@@ -103,6 +102,20 @@ class SharedGnssStatusManager constructor(
                 trySend(status)
             }
         }
+
+        // Forgets the first fix when Location is turned off. onStopped() isn't enough for that, as
+        // GNSS may be stopped already then, between two periodic fixes
+        val providerReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                    _firstFixState.value = FirstFixState.NotAcquired
+                }
+            }
+        }
+        context.registerReceiver(
+            providerReceiver,
+            IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION)
+        )
 
         if (!context.hasPermission(Manifest.permission.ACCESS_FINE_LOCATION) ||
             !context.hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -130,6 +143,7 @@ class SharedGnssStatusManager constructor(
         awaitClose {
             Log.d(TAG, "Stopping GnssStatus updates")
             locationManager.unregisterGnssStatusCallback(callback) // clean up when Flow collection ends
+            context.unregisterReceiver(providerReceiver)
             _fixState.value = FixState.NotAcquired
             _firstFixState.value = FirstFixState.NotAcquired
         }
