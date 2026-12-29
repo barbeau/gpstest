@@ -34,7 +34,9 @@ data class SatelliteStatus @JvmOverloads constructor(
     var hasCarrierFrequency: Boolean = false,
     var carrierFrequencyHz: Double = 0.0,
     var hasBasebandCn0DbHz: Boolean = false,
-    var basebandCn0DbHz: Float = NO_DATA
+    var basebandCn0DbHz: Float = NO_DATA,
+    var hasCodeType: Boolean = false,
+    var codeType: String? = null,
 ) {
     companion object {
         const val NO_DATA = 0.0f

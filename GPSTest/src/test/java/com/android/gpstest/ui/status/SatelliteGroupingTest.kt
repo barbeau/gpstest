@@ -326,4 +326,22 @@ class SatelliteGroupingTest {
         assertEquals(GroupedSortOrder.ID, GroupedSortOrder.fromIndex(-1))
         assertEquals(GroupedSortOrder.ID, GroupedSortOrder.fromIndex(99))
     }
+
+    @Test
+    fun ordersL1BeforeL1cOnSameSatellite() {
+        val l1c = signal(GnssType.NAVSTAR, 1, cn0 = 31f, frequencyHz = l1).apply {
+            hasCodeType = true
+            codeType = "L"
+        }
+        val l1Ca = signal(GnssType.NAVSTAR, 1, cn0 = 33f, frequencyHz = l1).apply {
+            hasCodeType = true
+            codeType = "C"
+        }
+        val l5Signal = signal(GnssType.NAVSTAR, 1, cn0 = 29f, frequencyHz = l5).apply {
+            hasCodeType = true
+            codeType = "X"
+        }
+        val grouped = groupSatellites(listOf(l5Signal, l1c, l1Ca), true).single().satellites.single()
+        assertEquals(listOf("C", "L", "X"), grouped.signals.map { it.codeType })
+    }
 }
