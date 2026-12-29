@@ -256,6 +256,7 @@ class OsnmaRepository @Inject constructor(
     // so they aren't read from disk on the main thread, which creates this repository
     private val observationPrefs by lazy { KnownIssuesStore.preferences(context) }
     private var knownIssuesHistory = KnownIssuesHistory()
+    private var knownIssueResults: Map<KnownIssue, IssueResult> = emptyMap()
 
     private val listener = object : OsnmaEngine.Listener {
         override fun onPublicKeyAuthenticated(key: OsnmaPublicKey) {
@@ -614,7 +615,7 @@ class OsnmaRepository @Inject constructor(
         if (!force && now - lastPublishMillis < PUBLISH_INTERVAL_MILLIS) return
         lastPublishMillis = now
         val status = engine?.status()
-        val knownIssueResults = checkKnownIssues(status)
+        checkKnownIssues(status)
         _state.value = OsnmaUiState(
             enabled = isEnabled(),
             status = status,
@@ -648,9 +649,9 @@ class OsnmaRepository @Inject constructor(
      * Checks this session's data for the [KnownIssue]s, and adds the results to the history kept
      * per Android build (saved only when something changed)
      */
-    private fun checkKnownIssues(status: OsnmaStatus?): Map<KnownIssue, IssueResult> {
+    private fun checkKnownIssues(status: OsnmaStatus?) {
         val stats = status?.statistics
-        val results = KnownIssues.evaluate(
+        knownIssueResults = KnownIssues.evaluate(
             KnownIssueChecks(
                 pages = inavPages,
                 layout = layout.layout,
@@ -662,14 +663,14 @@ class OsnmaRepository @Inject constructor(
                 // Only subframes that ended: one still being received isn't missing pages
                 subframesStarted = stats?.subframesEnded ?: 0,
                 subframesComplete = stats?.subframesCompletedCounted ?: 0
-            )
+            ),
+            previous = knownIssueResults
         )
-        val updated = knownIssuesHistory.record(results)
+        val updated = knownIssuesHistory.record(knownIssueResults)
         if (updated != knownIssuesHistory) {
             knownIssuesHistory = updated
             KnownIssuesStore.save(observationPrefs, updated)
         }
-        return results
     }
 
     companion object {

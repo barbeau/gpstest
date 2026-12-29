@@ -678,6 +678,7 @@
     <string name="known_issues_title">Known Android issues</string>
     <string name="known_issues_intro">Bugs in how Android delivers GNSS data that were found with GPSTest. Each card links to the report, most of them at Google. GPSTest works around the bugs, and checks for them in the data it receives, so the result is for this phone and this software version.</string>
     <string name="known_issues_osnma_off">Galileo OSNMA is turned off in Settings. It runs these checks, so nothing new is checked while it\'s off.</string>
+    <string name="known_issues_open_settings">Open Settings ›</string>
     <string name="known_issues_phone">Phone</string>
     <string name="known_issues_android">Android</string>
     <!-- Android version and build, e.g. "17 (build CP2A.261105.004)" -->

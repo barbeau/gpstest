@@ -34,6 +34,7 @@ import com.android.gpstest.library.util.PreferenceUtil.darkTheme
 import com.android.gpstest.library.util.PreferenceUtil.runInBackground
 import com.android.gpstest.library.util.PreferenceUtils.isTrackingStarted
 import com.android.gpstest.ui.MainActivity
+import com.android.gpstest.ui.Preferences
 import com.android.gpstest.ui.theme.AppTheme
 import com.android.gpstest.util.WindowInsetsUtils
 import dagger.hilt.android.AndroidEntryPoint
@@ -58,13 +59,16 @@ class KnownIssuesActivity : AppCompatActivity() {
     @Inject
     lateinit var osnmaRepository: OsnmaRepository
 
+    /** The theme this screen was created with */
+    private var dark = false
+
     override fun attachBaseContext(base: Context) {
         // Use the app language chosen in Settings, as the other screens do
         super.attachBaseContext(Application.localeManager.setLocale(base))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val dark = darkTheme(this, prefs)
+        dark = darkTheme(this, prefs)
         if (dark) setTheme(R.style.AppTheme_Dark_NoActionBar)
         super.onCreate(savedInstanceState)
 
@@ -78,7 +82,10 @@ class KnownIssuesActivity : AppCompatActivity() {
         val content: ComposeView = findViewById(R.id.known_issues_content)
         content.setContent {
             AppTheme(darkTheme = dark) {
-                KnownIssuesScreen(osnmaRepository.state)
+                KnownIssuesScreen(
+                    osnmaRepository.state,
+                    onOpenSettings = { startActivity(Intent(this, Preferences::class.java)) }
+                )
             }
         }
 
@@ -133,6 +140,8 @@ class KnownIssuesActivity : AppCompatActivity() {
         // while the app was in the background, Android creates a new instance of this screen,
         // which gets no onRestart. MainActivity only acts if it stopped GNSS before
         host.onKnownIssuesReturned()
+        // Back from Settings (opened from the notice that OSNMA is off) with the other theme
+        if (dark != darkTheme(this, prefs)) recreate()
     }
 
     /**

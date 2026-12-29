@@ -452,7 +452,7 @@ pages, which poor reception can look like, see the table). After a system
 update it shows "Seen before update" until it's seen or ruled out on the new build, so the
 screen also tells whether an update fixed it. The screen lists the phone and its Android build,
 so a screenshot can go straight into an issue report. With Galileo OSNMA turned off in
-Settings, nothing new is checked.
+Settings, nothing new is checked; the screen says so, and tapping the notice opens Settings.
 
 The results are stored in their own preferences file (`device_observations.xml`), which Android
 leaves out of cloud backups and of the transfer to a new phone (`res/xml/backup_rules.xml`,

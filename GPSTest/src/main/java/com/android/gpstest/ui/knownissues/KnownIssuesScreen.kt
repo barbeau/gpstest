@@ -23,9 +23,11 @@ import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -38,12 +40,13 @@ import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,6 +60,7 @@ import com.android.gpstest.library.osnma.IssueState
 import com.android.gpstest.library.osnma.IssueTracker
 import com.android.gpstest.library.osnma.KnownIssue
 import com.android.gpstest.library.osnma.KnownIssues
+import com.android.gpstest.library.osnma.KnownIssuesHistory
 import com.android.gpstest.ui.components.ChipColors
 import com.android.gpstest.ui.components.StatusChip
 import kotlinx.coroutines.flow.StateFlow
@@ -66,36 +70,31 @@ import java.util.Date
 /**
  * The list of [KnownIssue]s with their state on this phone: an introduction, the phone and its
  * Android build (so a screenshot is ready for an issue report), then one card per issue.
+ *
+ * [osnmaState] changes every second while GNSS runs, so the cards only get the parts they show:
+ * Compose then skips the ones whose parts didn't change.
+ *
+ * @param onOpenSettings opens Settings, from the notice that Galileo OSNMA is turned off
  */
 @Composable
-fun KnownIssuesScreen(osnmaState: StateFlow<OsnmaUiState>) {
+fun KnownIssuesScreen(osnmaState: StateFlow<OsnmaUiState>, onOpenSettings: () -> Unit) {
     val state: OsnmaUiState by osnmaState.collectAsState()
+    // Outside a card there's no content color from the theme: without a color, the text is black,
+    // unreadable in the dark theme
+    val onSurface = MaterialTheme.colors.onSurface
     LazyColumn(modifier = Modifier.fillMaxWidth()) {
         item {
             Text(
                 text = stringResource(R.string.known_issues_intro),
                 fontSize = 14.sp,
-                // Outside a card there's no content color from the theme: without this, the text
-                // is black, unreadable in the dark theme
-                color = MaterialTheme.colors.onSurface,
-                modifier = Modifier
-                    .alpha(0.8f)
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
+                color = onSurface.copy(alpha = 0.8f),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
             )
         }
         if (!state.enabled) {
-            item {
-                Text(
-                    text = stringResource(R.string.known_issues_osnma_off),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    // Outside a card, like the intro: readable in the dark theme too
-                    color = MaterialTheme.colors.onSurface,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                )
-            }
+            item { OsnmaOffCard(onOpenSettings) }
         }
-        item { DeviceCard(state) }
+        item { DeviceCard(state.knownIssuesHistory.buildSinceMillis) }
         item {
             Text(
                 text = stringResource(R.string.known_issues_section_galileo).uppercase(),
@@ -105,26 +104,58 @@ fun KnownIssuesScreen(osnmaState: StateFlow<OsnmaUiState>) {
                 modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 2.dp)
             )
         }
-        items(KnownIssue.values().toList()) { issue ->
-            IssueCard(issue, state.knownIssueResults[issue], state)
+        items(KnownIssue.entries, key = { it.name }) { issue ->
+            IssueCard(
+                issue,
+                state.knownIssueResults[issue],
+                state.knownIssuesHistory,
+                state.dataLayout
+            )
         }
         item {
             Text(
                 text = stringResource(R.string.known_issues_footer),
                 fontSize = 13.sp,
-                color = MaterialTheme.colors.onSurface,
-                modifier = Modifier
-                    .alpha(0.7f)
-                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)
+                color = onSurface.copy(alpha = 0.7f),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)
             )
         }
     }
 }
 
-/** Phone, Android version and build, and since when the results of this build are collected */
+/** Notice that Galileo OSNMA, which runs the checks, is turned off; tapping it opens Settings */
 @Composable
-private fun DeviceCard(state: OsnmaUiState) {
-    val since = state.knownIssuesHistory.buildSinceMillis
+private fun OsnmaOffCard(onOpenSettings: () -> Unit) {
+    Card(modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Column(
+            modifier = Modifier
+                .clickable(role = Role.Button, onClick = onOpenSettings)
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.known_issues_osnma_off),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = stringResource(R.string.known_issues_open_settings),
+                fontSize = 13.sp,
+                color = accentText,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Phone, Android version and build, and since when the results of this build are collected
+ * ([buildSinceMillis], 0 if not known yet)
+ */
+@Composable
+private fun DeviceCard(buildSinceMillis: Long) {
     Card(modifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 12.dp, vertical = 6.dp)) {
@@ -134,10 +165,12 @@ private fun DeviceCard(state: OsnmaUiState) {
                 R.string.known_issues_android,
                 stringResource(R.string.known_issues_android_value, Build.VERSION.RELEASE, Build.ID)
             )
-            if (since > 0) {
+            if (buildSinceMillis > 0) {
                 DeviceRow(
                     R.string.known_issues_checked_since,
-                    DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(since))
+                    remember(buildSinceMillis) {
+                        DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(buildSinceMillis))
+                    }
                 )
             }
         }
@@ -151,7 +184,10 @@ private fun DeviceRow(@StringRes label: Int, value: String) {
             text = stringResource(label),
             fontWeight = FontWeight.Bold,
             fontSize = 14.sp,
-            modifier = Modifier.widthIn(min = 110.dp)
+            modifier = Modifier
+                .widthIn(min = 110.dp)
+                // Keeps long labels (translations, large fonts) apart from the value
+                .padding(end = 8.dp)
         )
         Text(text = value, fontSize = 14.sp)
     }
@@ -159,16 +195,26 @@ private fun DeviceRow(@StringRes label: Int, value: String) {
 
 /**
  * One issue: title and state, what it means, the evidence from this session (or what earlier
- * sessions found), and the link to the Google issue
+ * sessions found), and the link to the reported issue
+ *
+ * @param session what this session found out about the issue
+ * @param history what earlier sessions found out
+ * @param dataLayout the detected layout of the Galileo pages, for the evidence of the layout issues
  */
 @Composable
-private fun IssueCard(issue: KnownIssue, session: IssueResult?, state: OsnmaUiState) {
+private fun IssueCard(
+    issue: KnownIssue,
+    session: IssueResult?,
+    history: KnownIssuesHistory,
+    dataLayout: InavLayout?
+) {
     val context = LocalContext.current
-    val shown = state.knownIssuesHistory.stateOf(issue, session)
+    val shown = history.stateOf(issue, session)
     Card(modifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 12.dp, vertical = 6.dp)) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        // Less space at the bottom: the link's touch target already has some
+        Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp)) {
             Row(
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -189,31 +235,36 @@ private fun IssueCard(issue: KnownIssue, session: IssueResult?, state: OsnmaUiSt
                 modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)
             )
             Text(
-                text = evidence(issue, session, shown, state.dataLayout),
+                text = evidence(issue, session, shown, dataLayout),
                 fontSize = 13.sp,
                 fontStyle = FontStyle.Italic,
-                modifier = Modifier.alpha(0.7f)
+                color = MaterialTheme.colors.onSurface.copy(alpha = 0.7f)
             )
-            Text(
-                text = stringResource(
-                    when (issue.tracker) {
-                        IssueTracker.GOOGLE -> R.string.known_issues_google_issue
-                        IssueTracker.GPSTEST -> R.string.known_issues_gpstest_issue
-                    },
-                    issue.issueNumber
-                ),
-                fontSize = 13.sp,
-                color = accentText,
+            // At least 48 dp high, the minimum size of a touch target
+            Box(
+                contentAlignment = Alignment.CenterStart,
                 modifier = Modifier
-                    .padding(top = 6.dp)
-                    .clickable { openIssue(context, issue.url) }
-            )
+                    .clickable(role = Role.Button) { openIssue(context, issue.url) }
+                    .defaultMinSize(minHeight = 48.dp)
+            ) {
+                Text(
+                    text = stringResource(
+                        when (issue.tracker) {
+                            IssueTracker.GOOGLE -> R.string.known_issues_google_issue
+                            IssueTracker.GPSTEST -> R.string.known_issues_gpstest_issue
+                        },
+                        issue.issueNumber
+                    ),
+                    fontSize = 13.sp,
+                    color = accentText
+                )
+            }
         }
     }
 }
 
 /**
- * The section title and the links to the Google issues. The app's primary color (a dark indigo) is
+ * The section title and the links. The app's primary color (a dark indigo) is
  * the same in the dark theme, where it's hard to read on the dark background, so a light indigo
  * there instead.
  */
@@ -332,7 +383,7 @@ private fun descriptionOf(issue: KnownIssue): Int = when (issue) {
 }
 
 /**
- * Opens a Google issue in the browser. Some phones have no app for web links (e.g. without a
+ * Opens a reported issue in the browser. Some phones have no app for web links (e.g. without a
  * browser, or with it disabled by a work profile): then a short message instead of a crash.
  */
 private fun openIssue(context: Context, url: String) {
