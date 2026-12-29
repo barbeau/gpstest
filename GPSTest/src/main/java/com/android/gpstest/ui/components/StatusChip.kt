@@ -41,6 +41,9 @@ object ChipColors {
     /** Needs attention, or not known for sure (4.9:1) */
     val Amber = Color(0xFFA65F00)
 
+    /** Better than expected: the phone delivers something Android doesn't declare (5.7:1) */
+    val Blue = Color(0xFF1565C0)
+
     /** Failed, or a problem was found (5.0:1) */
     val Red = Color(0xFFD32F2F)
 

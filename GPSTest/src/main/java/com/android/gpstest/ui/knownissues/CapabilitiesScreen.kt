@@ -25,73 +25,49 @@ import android.location.LocationManager
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.AlertDialog
 import androidx.compose.material.Card
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
+import androidx.compose.material.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.android.gpstest.R
 import com.android.gpstest.library.capabilities.SeenCapabilities
 import com.android.gpstest.library.model.GnssType
+import com.android.gpstest.ui.components.ChipColors
+import com.android.gpstest.ui.components.ChipFlow
+import com.android.gpstest.ui.components.StatusChip
 import kotlinx.coroutines.flow.StateFlow
 import java.text.DateFormat
 import java.util.Date
 
-private val Green = Color(0xFF2E7D32)
-private val Amber = Color(0xFFB26A00)
-
-private val greenText: Color
-    @Composable get() = if (MaterialTheme.colors.isLight) Green else Color(0xFF81C784)
-
-private val amberText: Color
-    @Composable get() = if (MaterialTheme.colors.isLight) Amber else Color(0xFFFFB74D)
-
-/**
- * Seen although Android declares it as not supported: the phone undersells itself. Blue, as it's
- * neither a problem (orange) nor the expected case (green)
- */
-private val blueText: Color
-    @Composable get() = if (MaterialTheme.colors.isLight) Color(0xFF1565C0) else Color(0xFF64B5F6)
-
-/** Gray for "not seen" and "not declared"; 70 % so it stays readable in both themes */
+/** Gray for "not seen yet" texts and details; 70 % so it stays readable in both themes */
 private val grayText: Color
     @Composable get() = MaterialTheme.colors.onSurface.copy(alpha = 0.7f)
 
-/**
- * Section titles and links. The app's primary color (a dark indigo) is the same in the dark
- * theme, where it's hard to read on the dark background, so a light indigo there instead.
- */
-private val accentText: Color
-    @Composable get() = if (MaterialTheme.colors.isLight) MaterialTheme.colors.primary else Color(0xFF9FA8DA)
-
-/** Declared by Android: yes, no, or no flag for it ("–") */
+/** Declared by Android: yes, no, or no flag for it (no chip, "–" in the shared text) */
 private enum class Declared { YES, NO, NONE }
 
 /**
@@ -133,6 +109,14 @@ fun CapabilitiesScreen(
         onDispose { context.unregisterReceiver(receiver) }
     }
 
+    // Here, not in the cards: a LazyColumn forgets what an item remembered once it's scrolled away
+    val declared = remember(caps) { declaredBands(caps) }
+    val tracked = remember(seen.signals) { bandsBySystem(seen.signals) }
+    val inFix = remember(seen.signalsInFix) { bandsBySystem(seen.signalsInFix) }
+    val compareRows = remember(caps, seen) { compareItems(context, caps, seen) }
+    val declaredOnlyRows = remember(caps) { declaredOnlyItems(caps) }
+    val hardware = remember { hardwareText(context, locationManager) }
+
     LazyColumn(modifier = Modifier.fillMaxWidth()) {
         item {
             Text(
@@ -140,22 +124,19 @@ fun CapabilitiesScreen(
                 fontSize = 14.sp,
                 // Outside a card there's no content color from the theme: without this, the text
                 // is black, unreadable in the dark theme
-                color = MaterialTheme.colors.onSurface,
-                modifier = Modifier
-                    .alpha(0.8f)
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
+                color = MaterialTheme.colors.onSurface.copy(alpha = 0.8f),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
             )
         }
-        item { DeviceCard(locationManager, seen) }
+        item { DeviceCard(hardware, seen.sinceMillis) }
         item { Section(R.string.capabilities_section_compare) }
-        item { CompareCard(caps, seen) }
+        item { CompareCard(compareRows) }
         item { Section(R.string.capabilities_section_signals) }
-        item { SignalsCard(caps, seen) }
+        item { SignalsCard(caps, declared, tracked, inFix) }
         item { Section(R.string.capabilities_section_nav_by_band) }
-        item { NavByBandCard(caps, seen) }
+        item { NavByBandCard(caps, declared, tracked, seen.navTypes) }
         item { Section(R.string.capabilities_section_declared_only) }
-        item { DeclaredOnlyCard(caps) }
-        item { LegendCard() }
+        item { DeclaredOnlyCard(declaredOnlyRows) }
         // The Known issues link on the left, "clear what was seen" on the right
         item {
             Row(
@@ -164,35 +145,54 @@ fun CapabilitiesScreen(
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(R.string.capabilities_open_known_issues) + " ›",
-                    fontSize = 14.sp,
-                    color = accentText,
-                    modifier = Modifier
-                        .clickable { onOpenKnownIssues() }
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                )
+                TextButton(onClick = onOpenKnownIssues) {
+                    Text(
+                        text = stringResource(R.string.capabilities_open_known_issues),
+                        fontSize = 14.sp,
+                        color = accentText
+                    )
+                }
                 Spacer(modifier = Modifier.weight(1f))
-                Text(
-                    text = stringResource(R.string.capabilities_clear),
-                    fontSize = 14.sp,
-                    color = accentText,
-                    modifier = Modifier
-                        .clickable { onClear() }
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                )
+                ClearButton(onClear)
             }
         }
         item {
             Text(
                 text = stringResource(R.string.capabilities_footer),
                 fontSize = 13.sp,
-                color = MaterialTheme.colors.onSurface,
-                modifier = Modifier
-                    .alpha(0.7f)
-                    .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)
+                color = MaterialTheme.colors.onSurface.copy(alpha = 0.7f),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)
             )
         }
+    }
+}
+
+/** "Clear what was seen", after asking: it may have taken weeks to see all of it */
+@Composable
+private fun ClearButton(onClear: () -> Unit) {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { asking = true }) {
+        Text(text = stringResource(R.string.capabilities_clear), fontSize = 14.sp, color = accentText)
+    }
+    if (asking) {
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text(stringResource(R.string.capabilities_clear_title)) },
+            text = { Text(stringResource(R.string.capabilities_clear_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    asking = false
+                    onClear()
+                }) {
+                    Text(stringResource(R.string.capabilities_clear_confirm), color = accentText)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { asking = false }) {
+                    Text(stringResource(android.R.string.cancel), color = accentText)
+                }
+            }
+        )
     }
 }
 
@@ -219,148 +219,93 @@ private fun CardColumn(content: @Composable () -> Unit) {
 }
 
 /** Phone, Android build, GNSS hardware, and since when "seen" is collected on this build */
-@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 @Composable
-private fun DeviceCard(locationManager: LocationManager, seen: SeenCapabilities) {
+private fun DeviceCard(hardware: String, sinceMillis: Long) {
     CardColumn {
         DeviceRow(R.string.known_issues_phone, "${Build.MANUFACTURER} ${Build.MODEL}")
         DeviceRow(
             R.string.known_issues_android,
             stringResource(R.string.known_issues_android_value, Build.VERSION.RELEASE, Build.ID)
         )
-        val name = SeenCapabilities.hardwareName(locationManager.gnssHardwareModelName)
-        val year = locationManager.gnssYearOfHardware
-        DeviceRow(
-            R.string.capabilities_hardware,
-            listOfNotNull(name, year.takeIf { it > 0 }?.toString())
-                .joinToString(" · ")
-                .ifEmpty { stringResource(R.string.capabilities_unknown) }
-        )
-        if (seen.sinceMillis > 0) {
-            DeviceRow(
-                R.string.capabilities_seen_since,
-                DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
-                    .format(Date(seen.sinceMillis))
-            )
+        DeviceRow(R.string.capabilities_hardware, hardware)
+        if (sinceMillis > 0) {
+            DeviceRow(R.string.capabilities_seen_since, remember(sinceMillis) { sinceText(sinceMillis) })
         }
     }
 }
 
+/** Name and year of the GNSS hardware */
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+private fun hardwareText(context: Context, locationManager: LocationManager): String =
+    listOfNotNull(
+        SeenCapabilities.hardwareName(locationManager.gnssHardwareModelName),
+        locationManager.gnssYearOfHardware.takeIf { it > 0 }?.toString()
+    ).joinToString(" · ").ifEmpty { context.getString(R.string.capabilities_unknown) }
+
+private fun sinceText(sinceMillis: Long): String =
+    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(sinceMillis))
+
+/** A row with its chips, and the [detail] below them */
 @Composable
-private fun DeviceRow(@StringRes label: Int, value: String) {
-    Row(modifier = Modifier.padding(vertical = 1.dp)) {
-        Text(
-            text = stringResource(label),
-            fontWeight = FontWeight.Bold,
-            fontSize = 14.sp,
-            modifier = Modifier.widthIn(min = 110.dp)
-        )
-        Text(text = value, fontSize = 14.sp)
+private fun ChipRow(label: String, detail: String = "", chips: @Composable () -> Unit) {
+    Row(modifier = Modifier.padding(vertical = 4.dp)) {
+        // A gap after the label, so long ones don't run into the chips
+        Text(label, fontSize = 13.sp, modifier = Modifier.weight(0.42f).padding(end = 8.dp))
+        Column(modifier = Modifier.weight(0.58f)) {
+            ChipFlow(content = chips)
+            if (detail.isNotEmpty()) {
+                Text(detail, fontSize = 13.sp, color = grayText, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
     }
 }
 
-/** A table row: label (42 %), declared (18 %) and seen (rest) */
+/** What Android declares; no chip if it has no flag for it */
 @Composable
-private fun TableRow(
-    label: String,
-    declared: String,
-    seen: String,
-    declaredColor: Color = Color.Unspecified,
-    seenColor: Color = Color.Unspecified,
-    bold: Boolean = false,
-    weights: List<Float> = DEFAULT_WEIGHTS
-) = TableRow(label, declared, AnnotatedString(seen), declaredColor, seenColor, bold, weights)
-
-/** Column widths of a table row: label, declared, seen */
-private val DEFAULT_WEIGHTS = listOf(0.42f, 0.18f, 0.40f)
-
-/** Navigation messages by band: the message names need the room more than the band */
-private val NAV_BY_BAND_WEIGHTS = listOf(0.30f, 0.42f, 0.28f)
-
-/** As above, with a seen cell in several colors (the signals) */
-@Composable
-private fun TableRow(
-    label: String,
-    declared: String,
-    seen: AnnotatedString,
-    declaredColor: Color = Color.Unspecified,
-    seenColor: Color = Color.Unspecified,
-    bold: Boolean = false,
-    weights: List<Float> = DEFAULT_WEIGHTS
-) {
-    val weight = if (bold) FontWeight.Bold else FontWeight.Normal
-    Row(modifier = Modifier.padding(vertical = 3.dp)) {
-        // A gap after each column, so long labels don't run into the next one
-        Text(label, fontSize = 13.sp, fontWeight = weight,
-            modifier = Modifier.weight(weights[0]).padding(end = 8.dp))
-        Text(declared, fontSize = 13.sp, fontWeight = weight, color = declaredColor,
-            modifier = Modifier.weight(weights[1]).padding(end = 8.dp))
-        Text(seen, fontSize = 13.sp, fontWeight = weight, color = seenColor,
-            modifier = Modifier.weight(weights[2]))
+private fun DeclaredChip(declared: Declared) {
+    when (declared) {
+        Declared.YES -> CapabilityChip(R.string.capabilities_declared, ChipColors.Green)
+        Declared.NO -> CapabilityChip(R.string.capabilities_not_declared, ChipColors.Gray)
+        Declared.NONE -> {}
     }
 }
 
 /**
- * One capability: what Android declares and whether it was seen. Seen: "✓ detail" in green; not
- * seen although declared: "! not seen" in amber (the phone may not deliver it, or the situation
- * didn't come up yet); otherwise "✗ not seen" in gray.
+ * Whether the phone delivered it. Blue if it did although Android declares it as not supported:
+ * the phone undersells itself. Amber if it's declared but wasn't seen: the phone may not deliver
+ * it, or the situation didn't come up yet.
  */
 @Composable
-private fun CapabilityRow(@StringRes label: Int, declared: Declared, seen: Boolean, detail: String = "") {
-    val declaredText = when (declared) {
-        Declared.YES -> "✓"
-        Declared.NO -> "✗"
-        Declared.NONE -> "–"
+private fun SeenChip(seen: Boolean, declared: Declared) {
+    if (seen) {
+        CapabilityChip(
+            R.string.capabilities_seen,
+            if (declared == Declared.NO) ChipColors.Blue else ChipColors.Green
+        )
+    } else {
+        CapabilityChip(
+            R.string.capabilities_not_seen,
+            if (declared == Declared.YES) ChipColors.Amber else ChipColors.Gray
+        )
     }
-    val seenText: String
-    val seenColor: Color
-    when {
-        // Seen although declared as not supported: blue
-        seen && declared == Declared.NO -> {
-            seenText = (if (detail.isEmpty()) "✓" else "✓ $detail") + " · " +
-                    stringResource(R.string.capabilities_not_declared)
-            seenColor = blueText
-        }
-        seen -> {
-            seenText = if (detail.isEmpty()) "✓" else "✓ $detail"
-            seenColor = greenText
-        }
-        declared == Declared.YES -> {
-            seenText = "! " + stringResource(R.string.capabilities_not_seen)
-            seenColor = amberText
-        }
-        else -> {
-            seenText = "✗ " + stringResource(R.string.capabilities_not_seen)
-            seenColor = grayText
-        }
-    }
-    TableRow(
-        stringResource(label),
-        declaredText,
-        seenText,
-        declaredColor = when (declared) {
-            Declared.YES -> greenText
-            else -> grayText
-        },
-        seenColor = seenColor
-    )
 }
 
-private fun declared(flag: Boolean) = if (flag) Declared.YES else Declared.NO
+@Composable
+private fun CapabilityChip(@StringRes text: Int, color: Color) =
+    StatusChip(stringResource(text).uppercase(), color)
+
+private fun yesOrNo(flag: Boolean) = if (flag) Declared.YES else Declared.NO
 
 /** Declared vs. seen, for the capabilities an app can check */
-@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 @Composable
-private fun CompareCard(caps: GnssCapabilities, seen: SeenCapabilities) {
-    val items = compareItems(LocalContext.current, caps, seen)
+private fun CompareCard(items: List<CompareItem>) {
     CardColumn {
-        TableRow(
-            stringResource(R.string.capabilities_col_capability),
-            stringResource(R.string.capabilities_col_declared),
-            stringResource(R.string.capabilities_col_seen),
-            bold = true
-        )
-        items.forEach { CapabilityRow(it.label, it.declared, it.seen, it.detail) }
+        items.forEach { item ->
+            ChipRow(stringResource(item.label), if (item.seen) item.detail else "") {
+                DeclaredChip(item.declared)
+                SeenChip(item.seen, item.declared)
+            }
+        }
     }
 }
 
@@ -369,7 +314,7 @@ private data class CompareItem(
     @StringRes val label: Int,
     val declared: Declared,
     val seen: Boolean,
-    /** Shown after the ✓ when seen, e.g. the navigation message types */
+    /** Shown when seen, e.g. the navigation message types */
     val detail: String = ""
 )
 
@@ -388,10 +333,10 @@ private fun compareItems(context: Context, caps: GnssCapabilities, seen: SeenCap
     // antenna, so a count would be misleading
     val antennaCfs = seen.antennaBands.sorted().joinToString(", ")
     return listOf(
-        CompareItem(R.string.capabilities_measurements, declared(caps.hasMeasurements()), seen.measurements),
+        CompareItem(R.string.capabilities_measurements, yesOrNo(caps.hasMeasurements()), seen.measurements),
         CompareItem(
             R.string.capabilities_nav_messages,
-            declared(caps.hasNavigationMessages()),
+            yesOrNo(caps.hasNavigationMessages()),
             seen.navTypes.isNotEmpty(),
             navNames
         ),
@@ -418,7 +363,7 @@ private fun compareItems(context: Context, caps: GnssCapabilities, seen: SeenCap
         CompareItem(R.string.capabilities_agc, Declared.NONE, seen.agc),
         CompareItem(
             R.string.capabilities_antenna_info,
-            declared(caps.hasAntennaInfo()),
+            yesOrNo(caps.hasAntennaInfo()),
             seen.antennaEntries > 0,
             antennaCfs
         ),
@@ -445,64 +390,52 @@ private fun systemName(type: GnssType): Int = when (type) {
 }
 
 /**
- * The signals (system and band) the chip declares (GnssCapabilities.getGnssSignalTypes()) next to
- * those it tracked. Declared bands not seen yet are marked in amber.
+ * The signals: for every band (e.g. "GPS L5") whether the chip declares it
+ * (GnssCapabilities.getGnssSignalTypes()), whether the phone tracked it, and whether it used it in
+ * its fix at least once, e.g. a phone may track L5 but never use it.
  */
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 @Composable
-private fun SignalsCard(caps: GnssCapabilities, seen: SeenCapabilities) {
-    val declared: Map<GnssType, Set<String>> = remember(caps) { declaredBands(caps) }
-    val tracked: Map<GnssType, Set<String>> = trackedBands(seen)
-    // The bands used in the fix at least once, e.g. GPS "L1 + L5"
-    val inFix: Map<GnssType, Set<String>> = seen.signalsInFix
-        .mapNotNull { SeenCapabilities.parseSignalKey(it) }
-        .groupBy({ it.first }, { it.second })
-        .mapValues { it.value.toSet() }
-    val notSeen = stringResource(R.string.capabilities_not_seen)
+private fun SignalsCard(
+    caps: GnssCapabilities,
+    declared: Map<GnssType, Set<String>>,
+    tracked: Map<GnssType, Set<String>>,
+    inFix: Map<GnssType, Set<String>>
+) {
+    // A phone that declares no signals at all says nothing about any band. Decided on the raw
+    // list, not on the bands GPSTest could name: a phone that only declares signals GPSTest can't
+    // map to a band still declares signals
+    val declaresSignals = caps.gnssSignalTypes.isNotEmpty()
     CardColumn {
-        SignalRow(
-            stringResource(R.string.capabilities_col_system),
-            stringResource(R.string.capabilities_col_declared),
-            AnnotatedString(stringResource(R.string.capabilities_col_seen)),
-            stringResource(R.string.capabilities_col_in_fix),
-            bold = true
-        )
-        val systems = SYSTEM_ORDER.filter { it in declared || it in tracked }
-        if (systems.isEmpty()) {
+        if (declared.isEmpty() && tracked.isEmpty()) {
             Text(stringResource(noSignalsText(caps)), fontSize = 13.sp, color = grayText)
         }
-        val green = greenText
-        val blue = blueText
-        val amber = amberText
-        val notDeclared = stringResource(R.string.capabilities_not_declared)
-        val noneDeclared = declaredNone(caps)
-        systems.forEach { system ->
-            val d = declared[system].orEmpty()
-            val t = tracked[system].orEmpty()
-            // Declared and seen (green), seen but not declared (blue), declared not seen (orange)
-            val parts = signalParts(d, t, notDeclared, notSeen)
-            val seenText = buildAnnotatedString {
-                if (parts.isEmpty()) append("–")
-                parts.forEachIndexed { i, (text, kind) ->
-                    if (i > 0) append(" · ")
-                    val color = when (kind) {
-                        SignalPart.SEEN -> green
-                        SignalPart.NOT_DECLARED -> blue
-                        SignalPart.NOT_SEEN -> amber
+        SYSTEM_ORDER.forEach { system ->
+            val declaredHere = declared[system].orEmpty()
+            val trackedHere = tracked[system].orEmpty()
+            (declaredHere + trackedHere).sorted().forEach { band ->
+                val isDeclared = if (declaresSignals) yesOrNo(band in declaredHere) else Declared.NONE
+                val seen = band in trackedHere
+                ChipRow(bandLabel(system, band)) {
+                    DeclaredChip(isDeclared)
+                    SeenChip(seen, isDeclared)
+                    if (seen) {
+                        if (band in inFix[system].orEmpty()) {
+                            CapabilityChip(R.string.capabilities_in_fix, ChipColors.Green)
+                        } else {
+                            CapabilityChip(R.string.capabilities_not_in_fix, ChipColors.Gray)
+                        }
                     }
-                    withStyle(SpanStyle(color = color)) { append(text) }
                 }
             }
-            SignalRow(
-                stringResource(systemName(system)),
-                d.sorted().joinToString(", ").ifEmpty { noneDeclared },
-                seenText,
-                // A comma, not "+": "+" means "seen, although not declared" in the legend
-                inFix[system].orEmpty().sorted().joinToString(", ").ifEmpty { "–" }
-            )
         }
     }
 }
+
+/** System and band, e.g. "GPS L5" */
+@Composable
+private fun bandLabel(system: GnssType, band: String): String =
+    stringResource(R.string.capabilities_system_band, stringResource(systemName(system)), band)
 
 /**
  * The text for an empty signals table: the phone declares signals, but none that GPSTest can name
@@ -514,9 +447,9 @@ private fun noSignalsText(caps: GnssCapabilities): Int =
     else R.string.capabilities_signals_not_named
 
 /**
- * What the Declared column shows for a system without declared bands: "✗" if the phone declares
- * signals at all (so it leaves this system out, e.g. SBAS on a Samsung S25 Ultra), "–" if it
- * declares none (getGnssSignalTypes() empty: then Android says nothing about any system). Decided
+ * What the shared text gives as declared for a system without declared bands: "✗" if the phone
+ * declares signals at all (so it leaves this system out, e.g. SBAS on a Samsung S25 Ultra), "–" if
+ * it declares none (getGnssSignalTypes() empty: then Android says nothing about any system). Decided
  * on the raw list, not on the bands GPSTest could name: a phone that only declares signals GPSTest
  * can't map to a band still declares signals.
  */
@@ -532,9 +465,9 @@ private fun declaredBands(caps: GnssCapabilities): Map<GnssType, Set<String>> =
         .groupBy({ it.first }, { it.second })
         .mapValues { it.value.toSet() }
 
-/** The bands tracked, by system */
-private fun trackedBands(seen: SeenCapabilities): Map<GnssType, Set<String>> =
-    seen.signals
+/** The bands by system, from the [SeenCapabilities.signalKey]s the tracker keeps */
+private fun bandsBySystem(signalKeys: Set<String>): Map<GnssType, Set<String>> =
+    signalKeys
         .mapNotNull { SeenCapabilities.parseSignalKey(it) }
         .groupBy({ it.first }, { it.second })
         .mapValues { it.value.toSet() }
@@ -542,26 +475,21 @@ private fun trackedBands(seen: SeenCapabilities): Map<GnssType, Set<String>> =
 /**
  * Navigation messages by band: for every band declared or tracked, the navigation message types
  * sent on it (SeenCapabilities.navTypesForBand) and whether the phone delivered them. Android
- * doesn't declare navigation messages per type, so there's no "declared" column. Bands without an
+ * doesn't declare navigation messages per type, so there's no "declared" chip. Bands without an
  * Android message type (e.g. Galileo E6) aren't listed.
  */
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 @Composable
-private fun NavByBandCard(caps: GnssCapabilities, seen: SeenCapabilities) {
-    val declared = remember(caps) { declaredBands(caps) }
-    val tracked = trackedBands(seen)
-    val notSeen = stringResource(R.string.capabilities_not_seen)
+private fun NavByBandCard(
+    caps: GnssCapabilities,
+    declared: Map<GnssType, Set<String>>,
+    tracked: Map<GnssType, Set<String>>,
+    navTypes: Set<Int>
+) {
     CardColumn {
-        TableRow(
-            stringResource(R.string.capabilities_col_band),
-            stringResource(R.string.capabilities_col_message),
-            stringResource(R.string.capabilities_col_seen),
-            bold = true,
-            weights = NAV_BY_BAND_WEIGHTS
-        )
         // No navigation message at all yet (e.g. a phone that doesn't deliver them): one line
         // instead of a row of "not seen" per message type
-        if (seen.navTypes.isEmpty()) {
+        if (navTypes.isEmpty()) {
             Text(stringResource(R.string.capabilities_no_nav_messages), fontSize = 13.sp, color = grayText)
             return@CardColumn
         }
@@ -571,14 +499,11 @@ private fun NavByBandCard(caps: GnssCapabilities, seen: SeenCapabilities) {
             bands.forEach { band ->
                 SeenCapabilities.navTypesForBand(system, band).forEachIndexed { i, type ->
                     any = true
-                    val arrived = type in seen.navTypes
-                    TableRow(
+                    NavRow(
                         // The band only on its first message
-                        if (i == 0) stringResource(systemName(system)) + " " + band else "",
+                        if (i == 0) bandLabel(system, band) else "",
                         SeenCapabilities.navTypeName(type),
-                        if (arrived) "✓" else "✗ $notSeen",
-                        seenColor = if (arrived) greenText else grayText,
-                        weights = NAV_BY_BAND_WEIGHTS
+                        type in navTypes
                     )
                 }
             }
@@ -593,82 +518,29 @@ private fun NavByBandCard(caps: GnssCapabilities, seen: SeenCapabilities) {
     }
 }
 
-/**
- * A row of the signals table: system (22 %), declared (24 %), seen (32 %, several colors) and the
- * bands used in the fix (rest)
- */
+/** A band, one of its navigation messages, and whether it arrived */
 @Composable
-private fun SignalRow(
-    system: String,
-    declared: String,
-    seen: AnnotatedString,
-    inFix: String,
-    bold: Boolean = false
-) {
-    val weight = if (bold) FontWeight.Bold else FontWeight.Normal
-    Row(modifier = Modifier.padding(vertical = 3.dp)) {
-        Text(system, fontSize = 13.sp, fontWeight = weight,
-            modifier = Modifier.weight(0.22f).padding(end = 8.dp))
-        Text(declared, fontSize = 13.sp, fontWeight = weight,
-            modifier = Modifier.weight(0.24f).padding(end = 8.dp))
-        Text(seen, fontSize = 13.sp, fontWeight = weight, color = grayText,
-            modifier = Modifier.weight(0.32f).padding(end = 8.dp))
-        Text(inFix, fontSize = 13.sp, fontWeight = weight,
-            color = if (bold || inFix == "–") Color.Unspecified else greenText,
-            modifier = Modifier.weight(0.22f))
-    }
-}
-
-/** What the symbols and colors of the tables mean */
-@Composable
-private fun LegendCard() {
-    CardColumn {
-        Text(
-            stringResource(R.string.capabilities_legend),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = 2.dp)
-        )
-        LegendRow("✓", greenText, R.string.capabilities_legend_seen)
-        LegendRow("+", blueText, R.string.capabilities_legend_seen_not_declared)
-        LegendRow("!", amberText, R.string.capabilities_legend_declared_not_seen)
-        LegendRow("✗", grayText, R.string.capabilities_legend_not_seen)
-        LegendRow("–", grayText, R.string.capabilities_legend_no_flag)
-    }
-}
-
-@Composable
-private fun LegendRow(symbol: String, color: Color, @StringRes text: Int) {
-    Row(modifier = Modifier.padding(vertical = 2.dp)) {
-        Text(
-            symbol,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            color = color,
-            modifier = Modifier.widthIn(min = 24.dp)
-        )
-        Text(stringResource(text), fontSize = 13.sp)
+private fun NavRow(band: String, message: String, arrived: Boolean) {
+    Row(modifier = Modifier.padding(vertical = 4.dp)) {
+        Text(band, fontSize = 13.sp, modifier = Modifier.weight(0.30f).padding(end = 8.dp))
+        Text(message, fontSize = 13.sp, modifier = Modifier.weight(0.42f).padding(end = 8.dp))
+        Box(modifier = Modifier.weight(0.28f)) { SeenChip(arrived, Declared.NONE) }
     }
 }
 
 /** The capabilities apps can't check: one row each, with what Android declares */
-@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 @Composable
-private fun DeclaredOnlyCard(caps: GnssCapabilities) {
-    val allRows = declaredOnlyItems(caps)
+private fun DeclaredOnlyCard(items: List<Pair<Int, Boolean>>) {
     CardColumn {
-        DeclaredOnlyRow(
-            stringResource(R.string.capabilities_col_capability),
-            stringResource(R.string.capabilities_col_declared),
-            Color.Unspecified,
-            bold = true
-        )
-        allRows.forEach { (label, flag) ->
-            DeclaredOnlyRow(
-                stringResource(label),
-                if (flag) "✓" else "✗",
-                if (flag) greenText else grayText
-            )
+        items.forEach { (label, flag) ->
+            Row(modifier = Modifier.padding(vertical = 4.dp)) {
+                Text(
+                    stringResource(label),
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                )
+                DeclaredChip(yesOrNo(flag))
+            }
         }
     }
 }
@@ -705,56 +577,28 @@ private fun declaredOnlyItems(caps: GnssCapabilities): List<Pair<Int, Boolean>> 
     )
     // Only declared from Android 17 (API 37) on: left out before
     return if (Build.VERSION.SDK_INT >= 37) {
-        val restart = restartAfterPowerModeChange(caps)
-        if (restart != null) rows + (R.string.capabilities_restart_power to restart) else rows
+        rows + (R.string.capabilities_restart_power to caps.hasGnssEngineRestartAfterPowerModeChange())
     } else {
         rows
     }
 }
 
 /**
- * GnssCapabilities.hasGnssEngineRestartAfterPowerModeChange() (API 37), called by reflection
- * because GPSTest compiles against API 36. Null if the method can't be found or called.
+ * The "seen" bands of a system in the shared text: declared and seen, seen but not declared
+ * ("+"), declared but not seen ("!")
  */
-private fun restartAfterPowerModeChange(caps: GnssCapabilities): Boolean? = try {
-    caps.javaClass.getMethod("hasGnssEngineRestartAfterPowerModeChange").invoke(caps) as? Boolean
-} catch (e: ReflectiveOperationException) {
-    null
-}
-
-/** A row of the declared-only table: two columns, the label taking the room of "seen" too */
-@Composable
-private fun DeclaredOnlyRow(label: String, declared: String, color: Color, bold: Boolean = false) {
-    val weight = if (bold) FontWeight.Bold else FontWeight.Normal
-    Row(modifier = Modifier.padding(vertical = 3.dp)) {
-        Text(label, fontSize = 13.sp, fontWeight = weight,
-            modifier = Modifier.weight(0.78f).padding(end = 8.dp))
-        Text(declared, fontSize = 13.sp, fontWeight = weight, color = color,
-            modifier = Modifier.weight(0.22f))
-    }
-}
-
-/** The text in the seen column of a system's signals: green, blue and orange parts */
-private enum class SignalPart { SEEN, NOT_DECLARED, NOT_SEEN }
-
-/**
- * The parts of a system's "seen" signals: declared and seen, seen but not declared ("+"),
- * declared but not seen ("!"), for the screen and for sharing as text alike
- */
-private fun signalParts(
-    declared: Set<String>,
-    tracked: Set<String>,
-    notDeclared: String,
-    notSeen: String
-): List<Pair<String, SignalPart>> {
-    val both = (tracked intersect declared).sorted()
-    val extra = (tracked - declared).sorted()
-    val missing = (declared - tracked).sorted()
-    val parts = mutableListOf<Pair<String, SignalPart>>()
-    if (both.isNotEmpty()) parts.add(both.joinToString(", ") to SignalPart.SEEN)
-    if (extra.isNotEmpty()) parts.add("+ ${extra.joinToString(", ")} $notDeclared" to SignalPart.NOT_DECLARED)
-    if (missing.isNotEmpty()) parts.add("! ${missing.joinToString(", ")} $notSeen" to SignalPart.NOT_SEEN)
-    return parts
+private fun signalsText(context: Context, declared: Set<String>, tracked: Set<String>): String {
+    fun names(bands: Set<String>) = bands.sorted().joinToString(", ")
+    val both = tracked intersect declared
+    val extra = tracked - declared
+    val missing = declared - tracked
+    return listOfNotNull(
+        names(both).ifEmpty { null },
+        if (extra.isEmpty()) null
+        else context.getString(R.string.capabilities_text_bands_not_declared, names(extra)),
+        if (missing.isEmpty()) null
+        else context.getString(R.string.capabilities_text_bands_not_seen, names(missing))
+    ).joinToString(" · ").ifEmpty { "–" }
 }
 
 /**
@@ -764,15 +608,13 @@ private fun signalParts(
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 fun capabilitiesShareText(context: Context, seen: SeenCapabilities): String {
     val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-    return capabilitiesText(
-        context, locationManager, locationManager.gnssCapabilities, seen
-    )
+    return capabilitiesText(context, locationManager, locationManager.gnssCapabilities, seen)
 }
 
 /**
  * The whole screen as plain text, for the share button: to paste into an issue report or a forum
- * post instead of several screenshots. The same rows as on the screen, with the symbols of the
- * legend (which ends the text) instead of colors.
+ * post instead of several screenshots. The same as on the screen, but shorter: symbols instead of
+ * chips (explained at the end), and the signals by system.
  */
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 private fun capabilitiesText(
@@ -791,21 +633,13 @@ private fun capabilitiesText(
         "${s(R.string.known_issues_android)}: " +
                 context.getString(R.string.known_issues_android_value, Build.VERSION.RELEASE, Build.ID)
     )
-    val hardware = listOfNotNull(
-        SeenCapabilities.hardwareName(locationManager.gnssHardwareModelName),
-        locationManager.gnssYearOfHardware.takeIf { it > 0 }?.toString()
-    ).joinToString(" · ").ifEmpty { s(R.string.capabilities_unknown) }
-    appendLine("${s(R.string.capabilities_hardware)}: $hardware")
+    appendLine("${s(R.string.capabilities_hardware)}: ${hardwareText(context, locationManager)}")
     if (seen.sinceMillis > 0) {
-        appendLine(
-            "${s(R.string.capabilities_seen_since)}: " +
-                    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
-                        .format(Date(seen.sinceMillis))
-        )
+        appendLine("${s(R.string.capabilities_seen_since)}: ${sinceText(seen.sinceMillis)}")
     }
 
     appendLine()
-    appendLine("${s(R.string.capabilities_section_compare)} (${s(R.string.capabilities_col_declared)} / ${s(R.string.capabilities_col_seen)})")
+    appendLine("${s(R.string.capabilities_section_compare)} (${s(R.string.capabilities_declared)} / ${s(R.string.capabilities_seen)})")
     compareItems(context, caps, seen).forEach { item ->
         val declared = when (item.declared) {
             Declared.YES -> "✓"
@@ -823,23 +657,19 @@ private fun capabilitiesText(
     }
 
     val declaredBands = declaredBands(caps)
-    val trackedBands = trackedBands(seen)
-    val inFix = seen.signalsInFix
-        .mapNotNull { SeenCapabilities.parseSignalKey(it) }
-        .groupBy({ it.first }, { it.second })
-        .mapValues { it.value.toSet() }
+    val trackedBands = bandsBySystem(seen.signals)
+    val inFix = bandsBySystem(seen.signalsInFix)
     appendLine()
     appendLine(
-        "${s(R.string.capabilities_section_signals)} (${s(R.string.capabilities_col_declared)} / " +
-                "${s(R.string.capabilities_col_seen)} / ${s(R.string.capabilities_col_in_fix)})"
+        "${s(R.string.capabilities_section_signals)} (${s(R.string.capabilities_declared)} / " +
+                "${s(R.string.capabilities_seen)} / ${s(R.string.capabilities_in_fix)})"
     )
     val systems = SYSTEM_ORDER.filter { it in declaredBands || it in trackedBands }
     if (systems.isEmpty()) appendLine(s(noSignalsText(caps)))
     systems.forEach { system ->
         val d = declaredBands[system].orEmpty()
         val t = trackedBands[system].orEmpty()
-        val seenText = signalParts(d, t, notDeclared, notSeen)
-            .joinToString(" · ") { it.first }.ifEmpty { "–" }
+        val seenText = signalsText(context, d, t)
         appendLine(
             "${s(systemName(system))}: ${d.sorted().joinToString(", ").ifEmpty { declaredNone(caps) }} / $seenText / " +
                     inFix[system].orEmpty().sorted().joinToString(", ").ifEmpty { "–" }
@@ -853,7 +683,8 @@ private fun capabilitiesText(
         (declaredBands[system].orEmpty() + trackedBands[system].orEmpty()).sorted().mapNotNull { band ->
             val types = SeenCapabilities.navTypesForBand(system, band)
             if (types.isEmpty()) null
-            else "${s(systemName(system))} $band: " + types.joinToString(", ") {
+            else context.getString(R.string.capabilities_system_band, s(systemName(system)), band) +
+                    ": " + types.joinToString(", ") {
                 SeenCapabilities.navTypeName(it) + if (it in seen.navTypes) " ✓" else " ✗"
             }
         }

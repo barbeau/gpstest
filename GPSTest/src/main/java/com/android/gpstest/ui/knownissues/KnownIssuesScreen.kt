@@ -177,8 +177,9 @@ private fun DeviceCard(buildSinceMillis: Long) {
     }
 }
 
+/** A line about the phone, also on the GNSS capabilities screen */
 @Composable
-private fun DeviceRow(@StringRes label: Int, value: String) {
+internal fun DeviceRow(@StringRes label: Int, value: String) {
     Row(modifier = Modifier.padding(vertical = 1.dp)) {
         Text(
             text = stringResource(label),
@@ -264,11 +265,11 @@ private fun IssueCard(
 }
 
 /**
- * The section title and the links. The app's primary color (a dark indigo) is
+ * The section titles and links, also on the GNSS capabilities screen. The app's primary color (a dark indigo) is
  * the same in the dark theme, where it's hard to read on the dark background, so a light indigo
  * there instead.
  */
-private val accentText: Color
+internal val accentText: Color
     @Composable get() = if (MaterialTheme.colors.isLight) MaterialTheme.colors.primary else Color(0xFF9FA8DA)
 
 /** The state of an issue, as the chips of the OSNMA card */
