@@ -327,7 +327,7 @@
         <b>ID of PRN</b>
         - Identificator van deze satelliet (bij GPS wordt pseudo-willekeurige ruis gebruikt om deze te bepalen)\n&#8226;\u0020
         <b>DF</b>
-- Label (bijv. \"L1\") voor DraaggolfFrequentie van het signaal dat wordt gevolgd (in het Engels CF wat staat voor Carrier Frequency). Als er een onbekende frequentie is, wordt de onbewerkte frequentie in MHz weergegeven (beschikbaar op Android 8.0+, maar niet op alle apparaten) Het nieuwe GLOSNASS-CDMA-signaal voor \"L1\" wordt weergegeven als \"L1-C\".\n&#8226;\u0020
+- Label (bijv. \"L1\") voor DraaggolfFrequentie van het signaal dat wordt gevolgd (in het Engels CF wat staat voor Carrier Frequency). Als er een onbekende frequentie is, wordt de onbewerkte frequentie in MHz weergegeven (beschikbaar op Android 8.0+, maar niet op alle apparaten) Het nieuwe GLOSNASS-CDMA-signaal voor \"L1\" wordt weergegeven als \"G1a\".\n&#8226;\u0020
         <b>S/R</b>
         - Signaal tot ruis verhouding (in het Engels SNR wat staat voor Signal-to-Noise ratio) (Android M en lager) (https://bit.ly/SNR-CN0)\n&#8226;\u0020
         <b>D/R0</b>
