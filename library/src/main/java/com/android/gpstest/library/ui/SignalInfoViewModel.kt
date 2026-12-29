@@ -276,19 +276,27 @@ class SignalInfoViewModel @Inject constructor(
                 // Sort by Constellation, Carrier Frequency
                 if (isGnss) {
                     status.sortedWith(
-                        compareBy(
-                            SatelliteStatus::gnssType,
-                            SatelliteStatus::carrierFrequencyHz,
-                            SatelliteStatus::svid
-                        )
+                        compareBy<SatelliteStatus> {
+                            it.gnssType
+                        }.thenBy {
+                            it.carrierFrequencyHz
+                        }.thenBy {
+                            getCarrierFrequencyLabel(it)
+                        }.thenBy {
+                            it.svid
+                        }
                     )
                 } else {
                     status.sortedWith(
-                        compareBy(
-                            SatelliteStatus::sbasType,
-                            SatelliteStatus::carrierFrequencyHz,
-                            SatelliteStatus::svid
-                        )
+                        compareBy<SatelliteStatus> {
+                            it.sbasType
+                        }.thenBy {
+                            it.carrierFrequencyHz
+                        }.thenBy {
+                            getCarrierFrequencyLabel(it)
+                        }.thenBy {
+                            it.svid
+                        }
                     )
                 }
             }

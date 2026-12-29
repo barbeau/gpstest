@@ -34,6 +34,7 @@ import com.android.gpstest.library.data.SharedSensorManager
 import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.SbasType
 import com.android.gpstest.library.ui.SignalInfoViewModel
+import com.android.gpstest.library.util.CarrierFreqUtils
 import kotlinx.coroutines.GlobalScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -477,6 +478,77 @@ class SignalInfoViewModelTest {
             // Because carrier frequency isn't considered, these signals should be detected as duplicates
             assertEquals(1, modelWaasL1L5.duplicateCarrierStatuses.size)
             assertEquals(0, modelWaasL1L5.getSupportedSbasCfs().size)
+        }
+
+        // Test GPS L1 + L1C on same SV (#690) across API levels
+        val modelGpsL1AndL1c = SignalInfoViewModel(
+            context,
+            context.applicationContext as Application,
+            repository,
+            PreferenceManager.getDefaultSharedPreferences(context)
+        )
+        modelGpsL1AndL1c.updateStatus(
+            context,
+            listOf(gpsL1(1, true), gpsL1c(1, true, "L")),
+            PreferenceManager.getDefaultSharedPreferences(context)
+        )
+        assertEquals(1, modelGpsL1AndL1c.filteredGnssSatellites.value?.size)
+        assertFalse(modelGpsL1AndL1c.isNonPrimaryCarrierFreqInView)
+        assertFalse(modelGpsL1AndL1c.isNonPrimaryCarrierFreqInUse)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+            assertTrue(modelGpsL1AndL1c.isDualFrequencyPerSatInView)
+            assertTrue(modelGpsL1AndL1c.isDualFrequencyPerSatInUse)
+            assertEquals(0, modelGpsL1AndL1c.duplicateCarrierStatuses.size)
+            assertEquals(setOf("L1", "L1C"), modelGpsL1AndL1c.getSupportedGnssCfs())
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            assertFalse(modelGpsL1AndL1c.isDualFrequencyPerSatInView)
+            assertFalse(modelGpsL1AndL1c.isDualFrequencyPerSatInUse)
+            assertEquals(1, modelGpsL1AndL1c.duplicateCarrierStatuses.size)
+            assertEquals(setOf("L1"), modelGpsL1AndL1c.getSupportedGnssCfs())
+        } else {
+            assertFalse(modelGpsL1AndL1c.isDualFrequencyPerSatInView)
+            assertFalse(modelGpsL1AndL1c.isDualFrequencyPerSatInUse)
+            assertEquals(1, modelGpsL1AndL1c.duplicateCarrierStatuses.size)
+            assertEquals(0, modelGpsL1AndL1c.getSupportedGnssCfs().size)
+        }
+    }
+
+    /**
+     * Test that sorting by Carrier Frequency (index 1) and Constellation + Carrier Frequency
+     * (index 4) deterministically orders L1 before L1C at 1575.42 MHz on API 37+ (#690)
+     */
+    @Test
+    fun testSortL1AndL1cByCarrierFrequency() {
+        val context = getTargetContext()
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        val sortKey = context.getString(com.android.gpstest.library.R.string.pref_key_default_sat_sort)
+        val sortOptions = context.resources.getStringArray(com.android.gpstest.library.R.array.sort_sats)
+        val originalSort = prefs.getString(sortKey, null)
+        val model = SignalInfoViewModel(
+            context,
+            context.applicationContext as Application,
+            repository,
+            prefs
+        )
+        try {
+            // Pass L1C before L1 so carrier-label tie-breaking must reorder them on API 37+
+            val input = listOf(gpsL1c(1, true, "L"), gpsL1(1, true))
+            for (sortIndex in listOf(1, 4)) {
+                prefs.edit().putString(sortKey, sortOptions[sortIndex]).commit()
+                model.updateStatus(context, input, prefs)
+                val sorted = model.filteredGnssStatuses.value.orEmpty()
+                assertEquals(2, sorted.size)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+                    assertEquals("L1", CarrierFreqUtils.getCarrierFrequencyLabel(sorted[0]))
+                    assertEquals("L1C", CarrierFreqUtils.getCarrierFrequencyLabel(sorted[1]))
+                }
+            }
+        } finally {
+            if (originalSort == null) {
+                prefs.edit().remove(sortKey).commit()
+            } else {
+                prefs.edit().putString(sortKey, originalSort).commit()
+            }
         }
     }
 }

@@ -38,6 +38,27 @@ fun gpsL1(id: Int, usedInFix: Boolean): SatelliteStatus {
 }
 
 /**
+ * Returns a status for a GPS NAVSTAR L1C signal (1575.42 MHz with codeType "L", "S", or "X")
+ */
+fun gpsL1c(id: Int, usedInFix: Boolean, codeType: String = "L"): SatelliteStatus {
+    val gpsL1c = SatelliteStatus(
+        id,
+        GnssType.NAVSTAR,
+        30f,
+        true,
+        true,
+        usedInFix,
+        72f,
+        25f
+    )
+    gpsL1c.hasCarrierFrequency = true
+    gpsL1c.carrierFrequencyHz = 1575420000.0
+    gpsL1c.hasCodeType = true
+    gpsL1c.codeType = codeType
+    return gpsL1c
+}
+
+/**
  * Returns a status for a GPS NAVSTAR L1 signal, but with no C/N0 data
  */
 fun gpsL1NoSignal(id: Int): SatelliteStatus {
