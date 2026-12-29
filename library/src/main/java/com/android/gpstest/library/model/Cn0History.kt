@@ -198,8 +198,10 @@ class Cn0History(
         private const val INITIAL_CAPACITY = 64
 
         /**
-         * Identifies a signal: constellation, SBAS system, satellite ID and carrier frequency,
-         * rounded to 100 kHz so that small variations in the reported frequency don't split it
+         * Identifies a signal: constellation, SBAS system, satellite ID, carrier frequency
+         * (rounded to 100 kHz so that small variations in the reported frequency don't split it),
+         * and signal code type when reported (API 37+, e.g. to separate L1 C/A from L1C at
+         * 1575.42 MHz)
          */
         fun key(status: SatelliteStatus): String {
             val band = if (status.hasCarrierFrequency) {
@@ -207,7 +209,12 @@ class Cn0History(
             } else {
                 "-"
             }
-            return "${status.gnssType.name}_${status.sbasType.name}_${status.svid}_$band"
+            val code = if (status.hasCodeType && !status.codeType.isNullOrEmpty()) {
+                "_${status.codeType}"
+            } else {
+                ""
+            }
+            return "${status.gnssType.name}_${status.sbasType.name}_${status.svid}_$band$code"
         }
     }
 }

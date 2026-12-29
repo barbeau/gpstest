@@ -25,6 +25,7 @@ import android.location.GnssMeasurement;
 import android.location.LocationManager;
 import android.os.Build;
 
+import androidx.annotation.ChecksSdkIntAtLeast;
 import androidx.annotation.RequiresApi;
 
 import com.android.gpstest.library.model.GnssType;
@@ -120,8 +121,44 @@ public class SatelliteUtils {
      *
      * @return true if the platform supports providing carrier frequencies for each satellite, false if it does not
      */
+    @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.O)
     public static boolean isCfSupported() {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O;
+        return isCfSupported(Build.VERSION.SDK_INT);
+    }
+
+    /**
+     * Returns true if the given Android API level supports providing carrier frequencies for each
+     * satellite (Android 8.0 / API 26+), false if it does not
+     *
+     * @param sdkInt Android API level to check
+     * @return true if {@code sdkInt} supports providing carrier frequencies, false otherwise
+     */
+    public static boolean isCfSupported(int sdkInt) {
+        return sdkInt >= Build.VERSION_CODES.O;
+    }
+
+    /**
+     * Returns true if the platform supports providing signal code types via
+     * {@code GnssStatus.hasCodeType(int)} / {@code GnssStatus.getCodeType(int)} (Android 17 / API
+     * 37+), false if it does not
+     *
+     * @return true if the platform supports providing signal code types in {@code GnssStatus}, false otherwise
+     */
+    @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.CINNAMON_BUN)
+    public static boolean isCodeTypeSupported() {
+        return isCodeTypeSupported(Build.VERSION.SDK_INT);
+    }
+
+    /**
+     * Returns true if the given Android API level supports providing signal code types via
+     * {@code GnssStatus.hasCodeType(int)} / {@code GnssStatus.getCodeType(int)} (Android 17 / API
+     * 37+), false if it does not
+     *
+     * @param sdkInt Android API level to check
+     * @return true if {@code sdkInt} supports providing signal code types in {@code GnssStatus}, false otherwise
+     */
+    public static boolean isCodeTypeSupported(int sdkInt) {
+        return sdkInt >= Build.VERSION_CODES.CINNAMON_BUN;
     }
 
     /**
@@ -224,7 +261,20 @@ public class SatelliteUtils {
      * combination of both the svid and constellation type and carrier frequency
      */
     public static String createGnssStatusKey(SatelliteStatus status) {
-        String carrierLabel = CarrierFreqUtils.getCarrierFrequencyLabel(status);
+        return createGnssStatusKey(status, Build.VERSION.SDK_INT);
+    }
+
+    /**
+     * Creates a unique key to identify a particular signal, or GnssStatus, from a satellite using a
+     * combination of the svid, constellation type, and carrier frequency label evaluated at
+     * {@code sdkInt}
+     *
+     * @param status Satellite signal to create a key for
+     * @param sdkInt Android API level used to resolve the carrier frequency label
+     * @return a unique key identifying the satellite signal
+     */
+    public static String createGnssStatusKey(SatelliteStatus status, int sdkInt) {
+        String carrierLabel = CarrierFreqUtils.getCarrierFrequencyLabel(status, sdkInt);
         if (status.getGnssType() == SBAS) {
             return status.getSvid() + " " + status.getGnssType() + " " + status.getSbasType() + " " + carrierLabel;
         } else {

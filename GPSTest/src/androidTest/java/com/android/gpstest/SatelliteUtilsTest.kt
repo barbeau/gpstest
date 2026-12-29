@@ -21,11 +21,15 @@ import android.location.GnssMeasurement.ADR_STATE_HALF_CYCLE_RESOLVED
 import android.location.GnssMeasurement.ADR_STATE_RESET
 import android.location.GnssMeasurement.ADR_STATE_UNKNOWN
 import android.location.GnssMeasurement.ADR_STATE_VALID
+import android.location.GnssStatus
 import android.os.Build
+import androidx.test.filters.SdkSuppress
 import androidx.test.internal.runner.junit4.AndroidJUnit4ClassRunner
 import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.SatelliteStatus
 import com.android.gpstest.library.model.SbasType
+import com.android.gpstest.library.util.CarrierFreqUtils
+import com.android.gpstest.library.util.SatelliteUtil.toSatelliteStatus
 import com.android.gpstest.library.util.SatelliteUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -188,6 +192,110 @@ class SatelliteUtilsTest {
         } else {
             assertEquals("1 NAVSTAR unsupported", gpsBadCfKey)
         }
+
+        // GPS L1C - with CF and codeType
+        val gpsL1cStatus = gpsL1c(1, true, "L")
+        val gpsL1cKey = SatelliteUtils.createGnssStatusKey(gpsL1cStatus)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+            assertEquals("1 NAVSTAR L1C", gpsL1cKey)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            assertEquals("1 NAVSTAR L1", gpsL1cKey)
+        } else {
+            assertEquals("1 NAVSTAR unsupported", gpsL1cKey)
+        }
+    }
+
+    /**
+     * Test converting a platform [GnssStatus] built via the API 30+ 12-argument Builder to
+     * [SatelliteStatus] objects without invoking API 37+ methods on pre-37 devices
+     */
+    @Test
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.R)
+    fun testGnssStatusToSatelliteStatusApi30Builder() {
+        val gnssStatus = GnssStatus.Builder()
+            .addSatellite(
+                GnssStatus.CONSTELLATION_GPS,
+                1,
+                32.0f,
+                45.0f,
+                180.0f,
+                true,
+                true,
+                true,
+                true,
+                1575420000f,
+                true,
+                28.0f
+            )
+            .build()
+
+        val statuses = gnssStatus.toSatelliteStatus()
+        assertEquals(1, statuses.size)
+        assertEquals(GnssType.NAVSTAR, statuses[0].gnssType)
+        assertTrue(statuses[0].hasCarrierFrequency)
+        assertTrue(statuses[0].hasBasebandCn0DbHz)
+        assertFalse(statuses[0].hasCodeType)
+        assertEquals("L1", CarrierFreqUtils.getCarrierFrequencyLabel(statuses[0]))
+    }
+
+    /**
+     * Test converting a platform [GnssStatus] built via the API 37+ 18-argument Builder with L1
+     * ("C") and L1C ("L") code types to [SatelliteStatus] objects (#690)
+     */
+    @Test
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.CINNAMON_BUN)
+    fun testGnssStatusToSatelliteStatusApi37CodeType() {
+        val gnssStatus = GnssStatus.Builder()
+            .addSatellite(
+                GnssStatus.CONSTELLATION_GPS,
+                1,
+                33.0f,
+                45.0f,
+                180.0f,
+                true,
+                true,
+                true,
+                true,
+                1575420000f,
+                true,
+                29.0f,
+                true,
+                "C",
+                false,
+                0L,
+                false,
+                0.0
+            )
+            .addSatellite(
+                GnssStatus.CONSTELLATION_GPS,
+                1,
+                31.0f,
+                45.0f,
+                180.0f,
+                true,
+                true,
+                true,
+                true,
+                1575420000f,
+                true,
+                27.0f,
+                true,
+                "L",
+                false,
+                0L,
+                false,
+                0.0
+            )
+            .build()
+
+        val statuses = gnssStatus.toSatelliteStatus()
+        assertEquals(2, statuses.size)
+        assertTrue(statuses[0].hasCodeType)
+        assertEquals("C", statuses[0].codeType)
+        assertEquals("L1", CarrierFreqUtils.getCarrierFrequencyLabel(statuses[0]))
+        assertTrue(statuses[1].hasCodeType)
+        assertEquals("L", statuses[1].codeType)
+        assertEquals("L1C", CarrierFreqUtils.getCarrierFrequencyLabel(statuses[1]))
     }
 
     /**

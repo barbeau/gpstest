@@ -130,6 +130,16 @@ class Cn0HistoryTest {
             Cn0History.key(signal(frequencyHz = null)),
             Cn0History.key(signal())
         )
+        // Same satellite and 1575.42 MHz carrier, different codeType (e.g. GPS L1 C/A vs L1C)
+        val l1Ca = signal(gnssType = GnssType.NAVSTAR, svid = 1).apply {
+            hasCodeType = true
+            codeType = "C"
+        }
+        val l1c = signal(gnssType = GnssType.NAVSTAR, svid = 1).apply {
+            hasCodeType = true
+            codeType = "L"
+        }
+        assertNotEquals(Cn0History.key(l1Ca), Cn0History.key(l1c))
     }
 
     /** Every add and clear counts as a change, also when the readings are the same */
