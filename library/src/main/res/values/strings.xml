@@ -151,6 +151,11 @@
     <string name="snas_content_description">SNAS</string>
     <string name="saccsa_content_description">SACCSA</string>
     <string name="southpan_content_description">SouthPAN</string>
+    <string name="kass_content_description">KASS</string>
+    <string name="pak_sbas_content_description">Pak-SBAS</string>
+    <string name="anga_content_description">ANGA (ASECNA)</string>
+    <string name="a_sbas_content_description">A-SBAS (Algeria)</string>
+    <string name="uk_sbas_content_description">UK SBAS</string>
 
     <!-- Map view -->
     <string name="ground_truth_latitude">Your latitude</string>
