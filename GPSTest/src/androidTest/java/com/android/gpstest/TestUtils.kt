@@ -225,7 +225,41 @@ fun glonassL5(): SatelliteStatus {
 }
 
 /**
- * Returns a status for a GLONASS L1 CDMA signal
+ * Returns a status for a GLONASS L1 FDMA signal - channel k = -2 (1600.875 MHz, adjacent to G1a)
+ */
+fun glonassL1variant3(): SatelliteStatus {
+    val glonassL1variant3 = SatelliteStatus(1,
+            GnssType.GLONASS,
+            30f,
+            true,
+            true,
+            true,
+            72f,
+            25f)
+    glonassL1variant3.hasCarrierFrequency = true
+    glonassL1variant3.carrierFrequencyHz = 1600875000.0
+    return glonassL1variant3
+}
+
+/**
+ * Returns a status for a GLONASS L1 FDMA signal - channel k = -1 (1601.4375 MHz, adjacent to G1a)
+ */
+fun glonassL1variant4(): SatelliteStatus {
+    val glonassL1variant4 = SatelliteStatus(1,
+            GnssType.GLONASS,
+            30f,
+            true,
+            true,
+            true,
+            72f,
+            25f)
+    glonassL1variant4.hasCarrierFrequency = true
+    glonassL1variant4.carrierFrequencyHz = 1601437500.0
+    return glonassL1variant4
+}
+
+/**
+ * Returns a status for a GLONASS G1a (L1 CDMA) signal (1600.995 MHz per RINEX v4.01)
  */
 fun glonassL1Cdma(): SatelliteStatus {
     val glonassL1Cdma = SatelliteStatus(1,
@@ -235,10 +269,27 @@ fun glonassL1Cdma(): SatelliteStatus {
             true,
             true,
             72f,
-            25f);
+            25f)
     glonassL1Cdma.hasCarrierFrequency = true
-    glonassL1Cdma.carrierFrequencyHz = 1575420000.0
+    glonassL1Cdma.carrierFrequencyHz = 1600995000.0
     return glonassL1Cdma
+}
+
+/**
+ * Returns a status for an invalid/unknown GLONASS signal reported at 1575.42 MHz (#659)
+ */
+fun glonassInvalidL1(): SatelliteStatus {
+    val glonassInvalidL1 = SatelliteStatus(1,
+            GnssType.GLONASS,
+            30f,
+            true,
+            true,
+            true,
+            72f,
+            25f)
+    glonassInvalidL1.hasCarrierFrequency = true
+    glonassInvalidL1.carrierFrequencyHz = 1575420000.0
+    return glonassInvalidL1
 }
 
 /**

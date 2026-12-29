@@ -39,7 +39,7 @@ class Pixel10ProXlLogTest {
 
     @Test
     fun messageIds_notUsedAsSubframeNumbers() {
-        val r = NavLogReplay.replay(log, offsetBits = 0)
+        val r = NavLogReplay.replay(log)
         assertFalse(r.tracker.usingSubframeNumbers)
         assertEquals(0L, r.assembler.repeated)
         assertEquals(0, r.assembler.repaired)
@@ -53,7 +53,7 @@ class Pixel10ProXlLogTest {
     /** The TESLA root key is verified from the signal, then 5 satellites authenticate */
     @Test
     fun replay_fromSignal_authenticates() {
-        val r = NavLogReplay.replay(log, offsetBits = 0)
+        val r = NavLogReplay.replay(log)
         val status = r.engine.status()
         val stats = r.engine.statistics
         assertEquals(OsnmaStatus.Phase.AUTHENTICATING, status.phase)

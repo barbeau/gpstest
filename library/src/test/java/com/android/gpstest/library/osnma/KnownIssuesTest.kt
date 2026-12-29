@@ -31,7 +31,7 @@ class KnownIssuesTest {
 
     /** The checks of a recorded log, as the app would collect them */
     private fun checksOf(resource: String, offsetBits: Int): KnownIssueChecks {
-        val r = NavLogReplay.replay(resource, offsetBits)
+        val r = NavLogReplay.replay(resource)
         val stats = r.engine.status().statistics
         return KnownIssueChecks(
             pages = r.used.toLong(),
