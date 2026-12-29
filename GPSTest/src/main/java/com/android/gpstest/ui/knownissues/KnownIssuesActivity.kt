@@ -23,8 +23,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.content.edit
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import com.android.gpstest.Application
 import com.android.gpstest.Application.Companion.prefs
 import com.android.gpstest.ForegroundOnlyLocationService
@@ -37,6 +35,7 @@ import com.android.gpstest.library.util.PreferenceUtil.runInBackground
 import com.android.gpstest.library.util.PreferenceUtils.isTrackingStarted
 import com.android.gpstest.ui.MainActivity
 import com.android.gpstest.ui.theme.AppTheme
+import com.android.gpstest.util.WindowInsetsUtils
 import dagger.hilt.android.AndroidEntryPoint
 import java.lang.ref.WeakReference
 import javax.inject.Inject
@@ -85,21 +84,7 @@ class KnownIssuesActivity : AppCompatActivity() {
 
         // Edge to edge, as in the other screens: keep the toolbar and the list clear of the
         // system bars and the display cutout
-        val toolbarStart = toolbar.paddingLeft
-        val toolbarEnd = toolbar.paddingRight
-        ViewCompat.setOnApplyWindowInsetsListener(content) { v, windowInsets ->
-            val insets = windowInsets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-            )
-            toolbar.setPadding(
-                toolbarStart + insets.left,
-                toolbar.paddingTop,
-                toolbarEnd + insets.right,
-                toolbar.paddingBottom
-            )
-            v.setPadding(insets.left, 0, insets.right, insets.bottom)
-            windowInsets
-        }
+        WindowInsetsUtils.applyToolbarAndContentInsets(toolbar, content)
     }
 
     override fun onStop() {
