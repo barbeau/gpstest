@@ -44,6 +44,11 @@ class LocationRepository @Inject constructor(
     val firstFixState: StateFlow<FirstFixState> = sharedGnssStatusManager.firstFixState
 
     /**
+     * Forgets the first fix, e.g. for a cold start
+     */
+    fun clearFirstFix() = sharedGnssStatusManager.clearFirstFix()
+
+    /**
      * Observable flow for NMEA updates
      */
     @ExperimentalCoroutinesApi

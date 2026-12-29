@@ -123,6 +123,13 @@ class SignalInfoViewModel @Inject constructor(
     private val _ttff = MutableLiveData("")
     val ttff: LiveData<String> = _ttff
 
+    /**
+     * android.os.SystemClock.elapsedRealtime() when the first fix was acquired, or null before
+     * the first fix, used to show the time since the first fix (TSFF)
+     */
+    private val _firstFixElapsedMillis = MutableLiveData<Long?>(null)
+    val firstFixElapsedMillis: LiveData<Long?> = _firstFixElapsedMillis
+
     private val _altitudeMsl = MutableLiveData<Double>()
     val altitudeMsl: LiveData<Double> = _altitudeMsl
 
@@ -192,9 +199,14 @@ class SignalInfoViewModel @Inject constructor(
             .onEach {
                 when (it) {
                     is FirstFixState.Acquired -> {
-                        onGnssFirstFix(it.ttffMillis)
+                        onGnssFirstFix(it.ttffMillis, it.elapsedRealtimeMillis)
                     }
-                    is FirstFixState.NotAcquired -> if (PreferenceUtils.isTrackingStarted(prefs)) onGnssFixLost()
+                    is FirstFixState.NotAcquired -> {
+                        // Also while tracking stays on, e.g. when Location is turned off
+                        _ttff.value = ""
+                        _firstFixElapsedMillis.value = null
+                        if (PreferenceUtils.isTrackingStarted(prefs)) onGnssFixLost()
+                    }
                 }
             }
             .launchIn(viewModelScope)
@@ -388,8 +400,13 @@ class SignalInfoViewModel @Inject constructor(
         )
     }
 
-    private fun onGnssFirstFix(ttffMillis: Int) {
+    /**
+     * @param firstFixElapsedMillis when the first fix arrived (from the shared first fix state, so
+     * it's the same for every screen that observes it, however late it started)
+     */
+    private fun onGnssFirstFix(ttffMillis: Int, firstFixElapsedMillis: Long) {
         _ttff.value = formatTtff(ttffMillis)
+        _firstFixElapsedMillis.value = firstFixElapsedMillis
         setGotFirstFix(true)
     }
 
@@ -554,6 +571,7 @@ class SignalInfoViewModel @Inject constructor(
         _filteredSbasSatellites.value = emptyMap()
         _location.value = Location("reset")
         _ttff.value = ""
+        _firstFixElapsedMillis.value = null
         _altitudeMsl.value = Double.NaN
         _dop.value = DilutionOfPrecision(Double.NaN, Double.NaN, Double.NaN)
         _filteredSatelliteMetadata.value = SatelliteMetadata()
@@ -570,6 +588,13 @@ class SignalInfoViewModel @Inject constructor(
         cn0History.clear()
         _cn0HistoryVersion.value = cn0History.version
     }
+
+    /**
+     * Forgets the first fix for all observers, e.g. for a cold start after the assistance data was
+     * deleted. Not part of [reset], which also runs when the Activity is closed while tracking
+     * continues in the background.
+     */
+    fun clearFirstFix() = repository.clearFirstFix()
 
     /**
      * Called when the lifecycle of the observer is ended
