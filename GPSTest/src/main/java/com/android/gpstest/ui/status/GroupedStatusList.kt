@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -72,6 +73,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -352,6 +354,32 @@ private fun groupName(group: ConstellationGroup): String {
     )
 }
 
+// Widths of the parts of a satellite row at the normal font size
+private val ID_WIDTH = 54.dp
+private val SIGNAL_WIDTH = 98.dp
+private val POSITION_WIDTH = 76.dp
+private val POSITION_WIDTH_WIDE = 90.dp
+private val FLAGS_WIDTH_WIDE = 36.dp
+
+/** The font size chosen in the Android settings, at least 1: the widths never get smaller */
+@Composable
+private fun fontScale(): Float = LocalDensity.current.fontScale.coerceAtLeast(1f)
+
+/** A width for text, larger with a large font */
+@Composable
+private fun Dp.scaled(): Dp = this * fontScale()
+
+/**
+ * How many signals fit side by side in a satellite row: two on most phones, so three frequencies
+ * (e.g. L1, L2, L5) take two lines, one with a very large font, and three on wide screens
+ */
+private fun signalsPerLine(screenWidth: Dp, fontScale: Float, wide: Boolean): Int {
+    val position = if (wide) POSITION_WIDTH_WIDE + FLAGS_WIDTH_WIDE else POSITION_WIDTH
+    // 5 dp around the group and 12 dp in the row on each side
+    val available = screenWidth - 34.dp - (ID_WIDTH + position) * fontScale
+    return (available / (SIGNAL_WIDTH * fontScale)).toInt().coerceIn(1, if (wide) 3 else 2)
+}
+
 @Composable
 private fun SatelliteRow(
     satellite: GroupedSatellite,
@@ -381,19 +409,21 @@ private fun SatelliteRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
-            modifier = Modifier.width(54.dp),
+            modifier = Modifier.width(ID_WIDTH.scaled()),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = satellite.id, fontSize = 13.sp)
+            Text(text = satellite.id, fontSize = 13.sp, maxLines = 1, softWrap = false)
             Spacer(modifier = Modifier.width(2.dp))
             OsnmaMarkIcon(osnmaMark)
         }
-        // On wide screens three signals fit on a line and elevation, azimuth and flags fit on one
-        // line, so each satellite needs only one line. Same threshold as the fix card's date.
-        val wide = LocalConfiguration.current.screenWidthDp > 450
+        // On wide screens elevation, azimuth and flags fit on one line, and three signals as well,
+        // so each satellite needs only one line. A large font makes a screen narrower
+        val fontScale = fontScale()
+        val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+        val wide = screenWidth / fontScale > 450.dp
+        val signalsPerLine = signalsPerLine(screenWidth, fontScale, wide)
         Column(modifier = Modifier.weight(1f)) {
-            // Two signals per line on phones, so three frequencies (e.g. L1, L2, L5) still fit
-            satellite.signals.chunked(if (wide) 3 else 2).forEach { line ->
+            satellite.signals.chunked(signalsPerLine).forEach { line ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     line.forEach { SignalCn0(it, satellite.usedInFix) }
                 }
@@ -406,17 +436,17 @@ private fun SatelliteRow(
                     fontSize = 12.sp,
                     textAlign = TextAlign.End,
                     maxLines = 1,
-                    modifier = Modifier.width(90.dp)
+                    modifier = Modifier.width(POSITION_WIDTH_WIDE.scaled())
                 )
                 Text(
                     text = satellite.aeu,
                     fontSize = 12.sp,
                     textAlign = TextAlign.End,
-                    modifier = Modifier.width(36.dp)
+                    modifier = Modifier.width(FLAGS_WIDTH_WIDE.scaled())
                 )
             }
         } else {
-            Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(76.dp)) {
+            Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(POSITION_WIDTH.scaled())) {
                 Text(
                     text = elevationAzimuth(satellite.position),
                     fontSize = 12.sp,
@@ -440,7 +470,7 @@ private fun SignalCn0(status: SatelliteStatus, satelliteUsed: Boolean) {
     // this signal. Satellites not used at all are already dimmed as a whole.
     Row(
         modifier = Modifier
-            .width(98.dp)
+            .width(SIGNAL_WIDTH.scaled())
             .alpha(if (satelliteUsed && !status.usedInFix) 0.45f else 1f)
             .padding(vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -449,7 +479,8 @@ private fun SignalCn0(status: SatelliteStatus, satelliteUsed: Boolean) {
             text = carrierLabel(status),
             fontSize = 12.sp,
             maxLines = 1,
-            modifier = Modifier.width(30.dp)
+            softWrap = false,
+            modifier = Modifier.width(30.dp.scaled())
         )
         val hasCn0 = status.cn0DbHz != SatelliteStatus.NO_DATA
         Box(
@@ -472,6 +503,7 @@ private fun SignalCn0(status: SatelliteStatus, satelliteUsed: Boolean) {
             text = if (hasCn0) String.format(Locale.getDefault(), "%.1f", status.cn0DbHz) else "",
             fontSize = 12.sp,
             maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(start = 4.dp)
         )
     }
@@ -556,7 +588,7 @@ private fun SatelliteDetails(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colors.onSurface.copy(alpha = 0.05f))
-            .padding(start = 66.dp, end = 12.dp, top = 4.dp, bottom = 6.dp)
+            .padding(start = 12.dp + ID_WIDTH.scaled(), end = 12.dp, top = 4.dp, bottom = 6.dp)
     ) {
         satellite.signals.forEach { status ->
             val label = carrierLabel(status).ifEmpty { "\u2013" }
