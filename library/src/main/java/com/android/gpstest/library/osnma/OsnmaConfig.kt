@@ -32,6 +32,9 @@ internal data class OsnmaConfig(
     /** Expire unverified DSM buffers after 1 h (KROOT) / 13 h (PKR) per Receiver Guidelines */
     val dsmExpiry: Boolean = true
 ) {
+    /** True when all optimization toggles are disabled to reproduce pre-optimization behavior */
+    val isBaseline: Boolean get() = this == BASELINE
+
     companion object {
         val BASELINE = OsnmaConfig(
             mackFieldExtraction = false,

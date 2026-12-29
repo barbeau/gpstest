@@ -22,6 +22,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.SecureRandom
+import java.security.Signature
+import java.security.interfaces.ECPublicKey
 
 class DsmOptimizationTest {
 
@@ -1109,6 +1114,83 @@ class DsmOptimizationTest {
         }
     }
 
+    /**
+     * A verified alert message can be completed by a held-back subframe while others still wait.
+     * The alert discards the held-back subframes, which must not break the loop over them.
+     */
+    @Test
+    fun engine_alertCompletedByBackwardInference_whileOthersAreHeldBack() {
+        val nmaHeader = ((NmaStatus.OPERATIONAL.ordinal shl 6) or (1 shl 4) or
+            (Cpks.NOMINAL.ordinal shl 1)).toByte()
+        val payload = ByteArray(13 * 13 - 130) { 0xA5.toByte() }
+        val (alert, root) = buildSyntheticPkr(npkt = 4, npkid = 0, keyOrPayload = payload)
+        val engine = OsnmaEngine(
+            root,
+            emptyList(),
+            config = OsnmaConfig.BASELINE.copy(dsmHeaderInference = true)
+        )
+        fun feed(svn: Int, subframe: Gst, block: Int, header: Boolean) = feedDsmBlock(
+            engine, svn, subframe, nmaHeader, dsmId = 12, blockId = block,
+            blockBytes = alert.copyOfRange(block * 13, (block + 1) * 13), includePage1 = header
+        )
+        val sf0 = Gst(1400, 0)
+        val sf1 = Gst(1400, 30)
+        // First subframe: every block but 5 arrives with its header, from E20 on
+        for (b in 0 until 13) if (b != 5) feed(svn = 20 + b, subframe = sf0, block = b, header = true)
+        // E06 sends the missing block 5 and E08 block 7 again, both without the header page
+        feed(svn = 6, subframe = sf0, block = 5, header = false)
+        feed(svn = 8, subframe = sf0, block = 7, header = false)
+        // The next subframe tells which blocks those were: block 5 completes the alert message
+        // while block 7 is still held back
+        feed(svn = 6, subframe = sf1, block = 6, header = true)
+        feed(svn = 8, subframe = sf1, block = 8, header = true)
+        engine.flushSubframe()
+
+        assertTrue(engine.status().alertMessage)
+        // Nothing is inferred any more after the alert
+        assertEquals(1, engine.optimizationStatistics.dsmHeadersInferred)
+    }
+
+    @Test
+    fun engine_alertCompletedByForwardInference_stopsRemainingInference() {
+        val nmaHeader = ((NmaStatus.OPERATIONAL.ordinal shl 6) or (1 shl 4) or
+            (Cpks.NOMINAL.ordinal shl 1)).toByte()
+        val payload = ByteArray(13 * 13 - 130) { 0x5A.toByte() }
+        val (alert, root) = buildSyntheticPkr(npkt = 4, npkid = 0, keyOrPayload = payload)
+        val engine = OsnmaEngine(
+            root,
+            emptyList(),
+            config = OsnmaConfig.BASELINE.copy(dsmHeaderInference = true)
+        )
+        fun feed(svn: Int, subframe: Gst, block: Int, header: Boolean, pages: IntRange = 2..14) =
+            feedDsmBlock(
+                engine, svn, subframe, nmaHeader, dsmId = 12, blockId = block,
+                blockBytes = alert.copyOfRange(block * 13, (block + 1) * 13),
+                includePage1 = header, pages = pages
+            )
+        val sf0 = Gst(1400, 0)
+        val sf1 = Gst(1400, 30)
+        // sf0: every block except 5 confirmed; E04 sends block 4 and E06 sends block 6
+        for (b in 0 until 13) {
+            if (b == 5) continue
+            val svn = when (b) {
+                4 -> 4
+                6 -> 6
+                else -> 20 + b
+            }
+            feed(svn = svn, subframe = sf0, block = b, header = true)
+        }
+        // sf1: E04 misses page 1 and completes block 5 via forward inference; E06 also misses page 1
+        // and would otherwise be forward-inferred as block 7; E01 confirms dsmId = 12
+        feed(svn = 4, subframe = sf1, block = 5, header = false)
+        feed(svn = 6, subframe = sf1, block = 7, header = false)
+        feed(svn = 1, subframe = sf1, block = 0, header = true, pages = IntRange.EMPTY)
+        engine.flushSubframe()
+
+        assertTrue(engine.status().alertMessage)
+        assertEquals(1, engine.optimizationStatistics.dsmHeadersInferred)
+    }
+
     @Test
     fun engine_dsmPkr_headerInference_evictions_andColdStartNonEviction() {
         val nmaHeader = ((NmaStatus.OPERATIONAL.ordinal shl 6) or (1 shl 4) or
@@ -1962,5 +2044,234 @@ class DsmOptimizationTest {
         engine.addPublicKey(TestVectors.publicKey1())
         assertEquals(1, engine.statistics.krootVerified)
         assertNotNull(engine.status().teslaKey)
+    }
+
+    private fun derToRawEcdsa(der: ByteArray, coordBytes: Int): ByteArray {
+        var pos = 0
+        require(der[pos++].toInt() == 0x30)
+        var seqLen = der[pos++].toInt() and 0xFF
+        if (seqLen and 0x80 != 0) {
+            val count = seqLen and 0x7F
+            pos += count
+        }
+        fun readInt(): ByteArray {
+            require(der[pos++].toInt() == 0x02)
+            val len = der[pos++].toInt() and 0xFF
+            val raw = der.copyOfRange(pos, pos + len)
+            pos += len
+            val out = ByteArray(coordBytes)
+            val srcStart = maxOf(0, raw.size - coordBytes)
+            val copyLen = minOf(raw.size, coordBytes)
+            System.arraycopy(raw, srcStart, out, coordBytes - copyLen, copyLen)
+            return out
+        }
+        return readInt() + readInt()
+    }
+
+    private fun buildSignedKroot(
+        keyPair: KeyPair,
+        nmaHeader: Byte,
+        pkid: Int,
+        chainId: Int,
+        krootWn: Int,
+        krootTowh: Int,
+        krootKey: ByteArray
+    ): ByteArray {
+        require(krootKey.size == 16)
+        val data = ByteArray(8 * DsmAssembler.BLOCK_BYTES)
+        Bits.write(data, 0, 4, 2L) // NB_DK = 2 -> 8 blocks
+        Bits.write(data, 4, 4, pkid.toLong())
+        Bits.write(data, 8, 2, chainId.toLong())
+        Bits.write(data, 12, 2, 0L) // SHA-256
+        Bits.write(data, 14, 2, 0L) // HMAC-SHA-256
+        Bits.write(data, 16, 4, 4L) // KS = 4 -> 128-bit key
+        Bits.write(data, 20, 4, 9L) // TS = 9 -> 40-bit tag
+        Bits.write(data, 24, 8, 27L) // MACLT = 27
+        Bits.write(data, 36, 12, krootWn.toLong())
+        Bits.write(data, 48, 8, krootTowh.toLong())
+        Bits.write(data, 56, 48, 0x010203040506L)
+        System.arraycopy(krootKey, 0, data, 13, krootKey.size)
+        val header = NmaHeader(nmaHeader.toInt() and 0xFF)
+        val signedMessage = DsmKroot(data).signedMessage(header)
+        val sig = Signature.getInstance(OsnmaCrypto.Curve.P256.signatureAlgorithm).run {
+            initSign(keyPair.private, SecureRandom(ByteArray(16) { (chainId + 1).toByte() }))
+            update(signedMessage)
+            derToRawEcdsa(sign(), OsnmaCrypto.Curve.P256.coordBytes)
+        }
+        System.arraycopy(sig, 0, data, 29, sig.size)
+        return DsmKroot(data).withFilledPadding(header)
+    }
+
+    @Test
+    fun engine_retryPendingKroot_processesChronologicallyAcrossDsmIdWrap() {
+        val keyPair = KeyPairGenerator.getInstance("EC").apply {
+            initialize(OsnmaCrypto.Curve.P256.spec, SecureRandom(ByteArray(16) { 7 }))
+        }.generateKeyPair()
+        val pkid = 2
+        val pubKey = OsnmaPublicKey.fromSec1(
+            pkid,
+            OsnmaCrypto.compress(OsnmaCrypto.Curve.P256, keyPair.public as ECPublicKey),
+            KeySource.IMPORTED
+        )!!
+        val header1 = ((NmaStatus.OPERATIONAL.ordinal shl 6) or (1 shl 4) or
+            (Cpks.NOMINAL.ordinal shl 1)).toByte()
+        val header2 = ((NmaStatus.OPERATIONAL.ordinal shl 6) or (2 shl 4) or
+            (Cpks.NOMINAL.ordinal shl 1)).toByte()
+        val kroot1 = buildSignedKroot(
+            keyPair, header1, pkid, chainId = 1, krootWn = 1400, krootTowh = 10,
+            krootKey = ByteArray(16) { 0x11 }
+        )
+        val kroot2 = buildSignedKroot(
+            keyPair, header2, pkid, chainId = 2, krootWn = 1400, krootTowh = 11,
+            krootKey = ByteArray(16) { 0x22 }
+        )
+        val engine = OsnmaEngine(null, emptyList(), config = OsnmaConfig())
+        val sf0 = Gst(1400, 10 * 3600)
+        val sf1 = Gst(1400, 11 * 3600)
+
+        // Older chain arrives on dsmId = 11, then newer chain wraps to dsmId = 0
+        for (b in 0 until 8) {
+            feedDsmBlock(
+                engine, svn = b + 1, subframe = sf0, nmaHeader = header1,
+                dsmId = 11, blockId = b, blockBytes = kroot1.copyOfRange(b * 13, (b + 1) * 13)
+            )
+        }
+        for (b in 0 until 8) {
+            feedDsmBlock(
+                engine, svn = b + 1, subframe = sf1, nmaHeader = header2,
+                dsmId = 0, blockId = b, blockBytes = kroot2.copyOfRange(b * 13, (b + 1) * 13)
+            )
+        }
+        assertEquals(0, engine.statistics.krootVerified)
+
+        // When the public key arrives, dsmId = 11 (sf0) must run before dsmId = 0 (sf1) so the
+        // newer chain and header remain active instead of moving backward to chain 1.
+        engine.addPublicKey(pubKey)
+        assertEquals(2, engine.statistics.krootVerified)
+        assertEquals(2, engine.status().chainInForce)
+        assertEquals(NmaHeader(header2.toInt() and 0xFF), engine.status().nmaHeader)
+        assertEquals(2, engine.status().teslaKey?.chain?.chainId)
+    }
+
+    @Test
+    fun engine_baselineConfig_preservesOriginalHeaderPendingAndRetryWindowBehavior() {
+        val real = captureRealKroot()
+        val krootBytes = real.dsmKroot
+        val nmaHeader = real.nmaHeader.toByte()
+        val sf0 = Gst(1400, 0)
+        val sf1 = Gst(1400, 30)
+
+        // 1) Page-0 header-triggered KROOT recovery stays disabled in BASELINE
+        run {
+            val baseline = OsnmaEngine(
+                Bits.fromHex(TestVectors.MERKLE_ROOT_1),
+                listOf(TestVectors.publicKey1()),
+                config = OsnmaConfig.BASELINE
+            )
+            for (b in 0 until 8) {
+                val dsmHeader = (((1 and 0xF) shl 4) or (b and 0xF)).toByte()
+                baseline.feedPage(b + 1, sf0.addSeconds(3), buildDsmPage(dsmHeader))
+                for (p in 2..14) {
+                    baseline.feedPage(
+                        b + 1,
+                        sf0.addSeconds(1 + 2 * p),
+                        buildDsmPage(krootBytes[b * 13 + (p - 2)])
+                    )
+                }
+            }
+            baseline.feedPage(1, sf1.addSeconds(1), buildDsmPage(nmaHeader))
+            assertEquals(0, baseline.statistics.krootVerified)
+        }
+
+        // 2) Single-slot pending KROOT cleanup stays preserved in BASELINE
+        run {
+            val realPkid = DsmKroot(krootBytes).publicKeyId
+            val otherKnownPkid = realPkid - 1
+            val otherKnownKey = OsnmaPublicKey.fromSec1(
+                otherKnownPkid,
+                Bits.fromHex(TestVectors.PUBLIC_KEY_1),
+                KeySource.BUILT_IN
+            )!!
+            val baseline = OsnmaEngine(
+                Bits.fromHex(TestVectors.MERKLE_ROOT_1),
+                listOf(otherKnownKey),
+                config = OsnmaConfig.BASELINE
+            )
+            for (b in 0 until 8) {
+                feedDsmBlock(
+                    baseline, svn = b + 1, subframe = sf0, nmaHeader = nmaHeader,
+                    dsmId = 2, blockId = b,
+                    blockBytes = krootBytes.copyOfRange(b * 13, (b + 1) * 13)
+                )
+            }
+            val failingOther = krootBytes.copyOf().also {
+                it[0] = ((it[0].toInt() and 0xF0) or otherKnownPkid).toByte()
+                it[20] = (it[20].toInt() xor 0xFF).toByte()
+            }
+            for (b in 0 until 8) {
+                feedDsmBlock(
+                    baseline, svn = b + 1, subframe = sf1, nmaHeader = nmaHeader,
+                    dsmId = 3, blockId = b,
+                    blockBytes = failingOther.copyOfRange(b * 13, (b + 1) * 13)
+                )
+            }
+            baseline.addPublicKey(TestVectors.publicKey1())
+            assertEquals(0, baseline.statistics.krootVerified)
+        }
+
+        // 3) Delayed public key arrival retries only [krootSf - 1, krootSf] in BASELINE,
+        //    whereas optimized mode retries through lastOsnmaSubframe
+        run {
+            val pages = TestVectors.configuration1()
+            // Find the subframe where BASELINE completes the full DSM-KROOT
+            val probe = OsnmaEngine(
+                Bits.fromHex(TestVectors.MERKLE_ROOT_1),
+                listOf(TestVectors.publicKey1()),
+                config = OsnmaConfig.BASELINE
+            )
+            var krootSf: Gst? = null
+            for (p in pages) {
+                probe.feedPage(p.svn, p.gst, p.page)
+                if (probe.statistics.krootVerified > 0) {
+                    krootSf = p.gst.subframe()
+                    break
+                }
+            }
+            val completionSf = requireNotNull(krootSf)
+            val stopSf = completionSf.addSubframes(3)
+
+            val baseline = OsnmaEngine(
+                Bits.fromHex(TestVectors.MERKLE_ROOT_1),
+                emptyList(),
+                config = OsnmaConfig.BASELINE
+            )
+            val optimized = OsnmaEngine(
+                Bits.fromHex(TestVectors.MERKLE_ROOT_1),
+                emptyList(),
+                config = OsnmaConfig()
+            )
+            for (p in pages) {
+                if (p.gst.subframe() > stopSf) break
+                baseline.feedPage(p.svn, p.gst, p.page)
+                optimized.feedPage(p.svn, p.gst, p.page)
+            }
+            assertEquals(0, baseline.statistics.krootVerified)
+            assertEquals(0, optimized.statistics.krootVerified)
+
+            baseline.addPublicKey(TestVectors.publicKey1())
+            optimized.addPublicKey(TestVectors.publicKey1())
+
+            assertEquals(1, baseline.statistics.krootVerified)
+            assertEquals(1, optimized.statistics.krootVerified)
+            assertTrue(
+                "BASELINE must not retry TESLA keys beyond the KROOT completion subframe",
+                baseline.status().teslaKey!!.gstSubframe <= completionSf
+            )
+            assertTrue(
+                "Optimized mode must retry buffered TESLA keys through lastOsnmaSubframe",
+                optimized.status().teslaKey!!.gstSubframe > completionSf
+            )
+            assertTrue(optimized.statistics.teslaKeysVerified > baseline.statistics.teslaKeysVerified)
+        }
     }
 }
