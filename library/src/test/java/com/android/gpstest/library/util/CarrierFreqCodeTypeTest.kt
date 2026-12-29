@@ -25,6 +25,7 @@ import com.android.gpstest.library.util.CarrierFreqUtils.CF_UNSUPPORTED
 import com.android.gpstest.library.util.SatelliteUtil.toSatelliteGroup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -462,6 +463,79 @@ class CarrierFreqCodeTypeTest {
         assertFalse(CarrierFreqUtils.isPrimaryCarrier(CF_UNKNOWN))
         assertFalse(CarrierFreqUtils.isPrimaryCarrier(CF_UNSUPPORTED))
         assertFalse(CarrierFreqUtils.isPrimaryCarrier(null))
+    }
+
+    @Test
+    fun satelliteStatusEqualityAndCopyIncludeCodeTypeAndCarrierFields() {
+        val via8ArgAndSetters = SatelliteStatus(
+            1,
+            GnssType.NAVSTAR,
+            32f,
+            true,
+            true,
+            true,
+            45f,
+            180f,
+        ).apply {
+            hasCarrierFrequency = true
+            carrierFrequencyHz = 1575420000.0
+            hasBasebandCn0DbHz = true
+            basebandCn0DbHz = 28f
+            hasCodeType = true
+            codeType = "C"
+        }
+
+        val viaFullConstructor = SatelliteStatus(
+            svid = 1,
+            gnssType = GnssType.NAVSTAR,
+            cn0DbHz = 32f,
+            hasAlmanac = true,
+            hasEphemeris = true,
+            usedInFix = true,
+            elevationDegrees = 45f,
+            azimuthDegrees = 180f,
+            sbasType = SbasType.UNKNOWN,
+            hasCarrierFrequency = true,
+            carrierFrequencyHz = 1575420000.0,
+            hasBasebandCn0DbHz = true,
+            basebandCn0DbHz = 28f,
+            hasCodeType = true,
+            codeType = "C",
+        )
+
+        assertEquals(viaFullConstructor, via8ArgAndSetters)
+        assertEquals(viaFullConstructor.hashCode(), via8ArgAndSetters.hashCode())
+
+        // Verify @JvmOverloads preserves the 8-argument Java constructor signature
+        val eightArgCtor = SatelliteStatus::class.java.getConstructor(
+            Int::class.javaPrimitiveType,
+            GnssType::class.java,
+            Float::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+            Float::class.javaPrimitiveType,
+            Float::class.javaPrimitiveType,
+        )
+        val viaJava8Arg = eightArgCtor.newInstance(1, GnssType.NAVSTAR, 32f, true, true, true, 45f, 180f)
+        assertFalse(viaJava8Arg.hasCodeType)
+        assertNull(viaJava8Arg.codeType)
+
+        // Code-type-only updates must produce unequal SatelliteStatus and List<SatelliteStatus>
+        // instances so Compose status rows recompose from "L1" to "L1C" immediately
+        val l1cCopy = viaFullConstructor.copy(codeType = "L")
+        assertNotEquals(viaFullConstructor, l1cCopy)
+        assertNotEquals(listOf(viaFullConstructor), listOf(l1cCopy))
+        assertNotEquals(viaFullConstructor.hashCode(), l1cCopy.hashCode())
+        assertEquals("L", l1cCopy.codeType)
+        assertTrue(l1cCopy.hasCodeType)
+
+        assertNotEquals(viaFullConstructor, viaFullConstructor.copy(hasCodeType = false))
+        assertNotEquals(viaFullConstructor, viaFullConstructor.copy(hasCarrierFrequency = false))
+        assertNotEquals(viaFullConstructor, viaFullConstructor.copy(carrierFrequencyHz = 1176450000.0))
+        assertNotEquals(viaFullConstructor, viaFullConstructor.copy(hasBasebandCn0DbHz = false))
+        assertNotEquals(viaFullConstructor, viaFullConstructor.copy(basebandCn0DbHz = 25f))
+        assertNotEquals(viaFullConstructor, viaFullConstructor.copy(sbasType = SbasType.WAAS))
     }
 
     private fun statusWithCfAndCode(
