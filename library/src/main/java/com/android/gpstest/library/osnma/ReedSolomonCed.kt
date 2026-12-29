@@ -217,8 +217,14 @@ internal class ReedSolomonCedStore {
         var iod2Lsb: Int? = null
         /** Bitmask of rsWords (bits 0..3) received while [fullIod] was still unknown */
         var preFullIodRsMask: Int = 0
+        /** Directly received CED words (WT 1..4) and their latest reception timestamps */
         val cedWords: Array<ByteArray?> = arrayOfNulls(4)
+        val cedGst: Array<Gst?> = arrayOfNulls(4)
+        /** Directly received RS parity words (WT 17..20) and their latest reception timestamps */
         val rsWords: Array<ByteArray?> = arrayOfNulls(4)
+        val rsGst: Array<Gst?> = arrayOfNulls(4)
+        /** Latest subframe where WT 1..4 was directly received or RS-recovered for this epoch */
+        val cedFreshSubframe: Array<Gst?> = arrayOfNulls(4)
 
         fun reset(newFullIod: Int? = null, newIod2Lsb: Int? = null, gst: Gst? = null) {
             firstUpdateGst = gst
@@ -231,11 +237,27 @@ internal class ReedSolomonCedStore {
                 iod2Lsb = newIod2Lsb
             }
             cedWords.fill(null)
+            cedGst.fill(null)
             rsWords.fill(null)
+            rsGst.fill(null)
+            cedFreshSubframe.fill(null)
+        }
+
+        fun oldestRetainedGst(): Gst? {
+            var oldest: Gst? = null
+            for (g in cedGst) {
+                if (g != null && (oldest == null || g < oldest)) oldest = g
+            }
+            for (g in rsGst) {
+                if (g != null && (oldest == null || g < oldest)) oldest = g
+            }
+            return oldest
         }
     }
 
     private val buffers = HashMap<Int, SatBuffer>()
+
+    class RecoveredWord(val wordType: Int, val word: ByteArray, val subframe: Gst)
 
     /**
      * Feeds a 16-byte (128-bit) Galileo I/NAV word from satellite [svn] at [gst].
@@ -243,9 +265,20 @@ internal class ReedSolomonCedStore {
      * Only word types 1..4 and 17..20 are processed; all other word types or malformed sizes are
      * ignored and return an empty list. When at least 4 words from the same IOD epoch are
      * available and at least one CED word (WT 1..4) is missing, attempts RS erasure decoding and
-     * returns the newly recovered `(wt, word)` pairs for WT 1..4.
+     * returns the recovered `(wt, word)` pairs for WT 1..4. Once an epoch has been recovered, a
+     * subsequent fresh sufficient group (at least 4 newly received words in subframes strictly
+     * newer than a CED word's last direct or recovered subframe) re-decodes and refreshes the
+     * stale CED words so OSNMA COP checks stay satisfied without extending stale inputs.
      */
-    fun feed(svn: Int, gst: Gst, word: ByteArray): List<Pair<Int, ByteArray>> {
+    fun feed(svn: Int, gst: Gst, word: ByteArray): List<Pair<Int, ByteArray>> =
+        feedRecovered(svn, gst, word).map { it.wordType to it.word }
+
+    /**
+     * Like [feed], but includes the effective subframe of each recovered word: the oldest subframe
+     * among the received input words used to decode it, so callers enforce the same COP age
+     * semantics as directly received words.
+     */
+    fun feedRecovered(svn: Int, gst: Gst, word: ByteArray): List<RecoveredWord> {
         if (word.size != WORD_BYTES) return emptyList()
         val wt = Bits.readInt(word, 0, 6)
         val isCed = wt in 1..4
@@ -260,6 +293,7 @@ internal class ReedSolomonCedStore {
             buf.reset()
         }
 
+        val currentSf = gst.subframe()
         if (isCed) {
             val fullIod = Bits.readInt(word, 6, 10)
             val iod2 = fullIod and 0x3
@@ -268,16 +302,20 @@ internal class ReedSolomonCedStore {
             } else if (buf.fullIod == null && buf.iod2Lsb == iod2) {
                 buf.fullIod = fullIod
             }
-            if (buf.firstUpdateGst == null) buf.firstUpdateGst = gst
-            buf.cedWords[wt - 1] = word.copyOf()
+            val idx = wt - 1
+            buf.cedWords[idx] = word.copyOf()
+            buf.cedGst[idx] = gst
+            buf.cedFreshSubframe[idx] = currentSf
+            buf.firstUpdateGst = buf.oldestRetainedGst()
         } else {
             val iod2 = Bits.readInt(word, 14, 2)
             if (buf.iod2Lsb != iod2) {
                 buf.reset(newIod2Lsb = iod2, gst = gst)
             }
-            if (buf.firstUpdateGst == null) buf.firstUpdateGst = gst
             val rsIdx = wt - 17
             buf.rsWords[rsIdx] = word.copyOf()
+            buf.rsGst[rsIdx] = gst
+            buf.firstUpdateGst = buf.oldestRetainedGst()
             if (buf.fullIod == null) {
                 buf.preFullIodRsMask = buf.preFullIodRsMask or (1 shl rsIdx)
             } else {
@@ -285,40 +323,85 @@ internal class ReedSolomonCedStore {
             }
         }
 
-        var cedCount = 0
-        for (w in buf.cedWords) if (w != null) cedCount++
-        var rsCount = 0
-        for (w in buf.rsWords) if (w != null) rsCount++
+        val receivedSfs = ArrayList<Gst>(8)
+        for (g in buf.cedGst) if (g != null) receivedSfs.add(g.subframe())
+        for (g in buf.rsGst) if (g != null) receivedSfs.add(g.subframe())
+        if (receivedSfs.size < 4) return emptyList()
 
-        if (cedCount == 4 || cedCount + rsCount < 4) return emptyList()
+        var hasUnrecoveredCed = false
+        for (sf in buf.cedFreshSubframe) {
+            if (sf == null) {
+                hasUnrecoveredCed = true
+                break
+            }
+        }
 
-        val recovered = decodeAndRecover(buf)
-        if (recovered.isEmpty() && buf.fullIod != null && buf.preFullIodRsMask != 0) {
+        val minSubframe: Gst? = if (hasUnrecoveredCed) {
+            null
+        } else {
+            receivedSfs.sortDescending()
+            val fourthNewestSf = receivedSfs[3]
+            var needsRefresh = false
+            for (sf in buf.cedFreshSubframe) {
+                if (sf != null && sf < fourthNewestSf) {
+                    needsRefresh = true
+                    break
+                }
+            }
+            if (!needsRefresh) return emptyList()
+            fourthNewestSf
+        }
+
+        val recovered = decodeAndRecover(buf, minSubframe)
+        if (recovered.isEmpty() && minSubframe == null &&
+            buf.fullIod != null && buf.preFullIodRsMask != 0
+        ) {
             // Unverified RS words collected before fullIod was known may belong to an earlier
             // epoch that shared the same 2-LSB iod2. Drop them while keeping the newer CED words
-            // (and any post-fullIod RS words) so the new epoch is not permanently poisoned.
-            // Note: in the 60-erasure zero-redundancy case (WT 2-4 + 1 RS word), only the 8-bit
-            // fullIod MSB check guards against a stale RS word; clearing stale RS words on epoch
-            // transitions eliminates the primary trigger, and OSNMA MAC tags still authenticate
-            // all recovered CED words before trust.
+            // (and any post-fullIod RS words) and preserving the oldest retained reception time
+            // so the 1800-second age guard still applies to retained CED words.
             for (i in 0 until 4) {
                 if ((buf.preFullIodRsMask and (1 shl i)) != 0) {
                     buf.rsWords[i] = null
+                    buf.rsGst[i] = null
                 }
             }
             buf.preFullIodRsMask = 0
-            buf.firstUpdateGst = gst
+            buf.firstUpdateGst = buf.oldestRetainedGst()
         }
         return recovered
     }
 
-    private fun decodeAndRecover(buf: SatBuffer): List<Pair<Int, ByteArray>> {
+    private fun decodeAndRecover(
+        buf: SatBuffer,
+        minSubframe: Gst?
+    ): List<RecoveredWord> {
         val iod2Lsb = buf.iod2Lsb ?: return emptyList()
+        val includeCed = BooleanArray(4) { i ->
+            buf.cedWords[i] != null &&
+                (minSubframe == null || buf.cedGst[i]!!.subframe() >= minSubframe)
+        }
+        val includeRs = BooleanArray(4) { i ->
+            buf.rsWords[i] != null &&
+                (minSubframe == null || buf.rsGst[i]!!.subframe() >= minSubframe)
+        }
+        var oldestUsedSf: Gst? = null
+        for (i in 0 until 4) {
+            if (includeCed[i]) {
+                val sf = buf.cedGst[i]!!.subframe()
+                if (oldestUsedSf == null || sf < oldestUsedSf) oldestUsedSf = sf
+            }
+            if (includeRs[i]) {
+                val sf = buf.rsGst[i]!!.subframe()
+                if (oldestUsedSf == null || sf < oldestUsedSf) oldestUsedSf = sf
+            }
+        }
+        val effectiveSf = oldestUsedSf ?: return emptyList()
         val codeVectorGal = ByteArray(Rs255_195ErasureDecoder.CODEWORD_BYTES)
 
         // Pack 58-byte information vector (bytes 0..57)
-        val w1 = buf.cedWords[0]
-        if (w1 != null) {
+        if (includeCed[0]) {
+            val w1 = buf.cedWords[0]!!
             System.arraycopy(w1, 0, codeVectorGal, 0, WORD_BYTES)
             Bits.copy(w1, 14, codeVectorGal, 6, 2)
             Bits.copy(w1, 6, codeVectorGal, 8, 8)
@@ -326,16 +409,16 @@ internal class ReedSolomonCedStore {
             codeVectorGal[0] = ((1 shl 2) or iod2Lsb).toByte()
         }
         for (i in 0 until 3) {
-            val w = buf.cedWords[i + 1]
-            if (w != null) {
+            if (includeCed[i + 1]) {
+                val w = buf.cedWords[i + 1]!!
                 System.arraycopy(w, 2, codeVectorGal, 16 + 14 * i, 14)
             }
         }
 
         // Pack 60-byte parity vector (bytes 58..117)
         for (i in 0 until 4) {
-            val w = buf.rsWords[i]
-            if (w != null) {
+            if (includeRs[i]) {
+                val w = buf.rsWords[i]!!
                 val base = Rs255_195ErasureDecoder.INFO_BYTES + 15 * i
                 codeVectorGal[base] = Bits.readInt(w, 6, 8).toByte()
                 System.arraycopy(w, 2, codeVectorGal, base + 1, 14)
@@ -343,7 +426,7 @@ internal class ReedSolomonCedStore {
         }
 
         // Collect erasure positions in Galileo order and swap to standard RS polynomial order
-        val erasuresGal = collectErasurePositions(buf)
+        val erasuresGal = collectErasurePositions(includeCed, includeRs)
         val codeVectorStd = swapCodeVectorFormat(codeVectorGal)
         val erasuresStd = IntArray(erasuresGal.size) { i -> swapErasurePosition(erasuresGal[i]) }
 
@@ -384,43 +467,46 @@ internal class ReedSolomonCedStore {
             System.arraycopy(decodedGal, base + 1, w, 2, 14)
         }
 
-        // Word-by-word sanity checks against all already-received words before mutating buffer
+        // Word-by-word sanity checks against all included received words before mutating buffer
         for (i in 0 until 4) {
-            val existing = buf.cedWords[i]
-            if (existing != null && !existing.contentEquals(decodedCedWords[i])) {
+            if (includeCed[i] && !buf.cedWords[i]!!.contentEquals(decodedCedWords[i])) {
                 return emptyList()
             }
         }
         for (i in 0 until 4) {
-            val existing = buf.rsWords[i]
-            if (existing != null && !existing.contentEquals(decodedRsWords[i])) {
+            if (includeRs[i] && !buf.rsWords[i]!!.contentEquals(decodedRsWords[i])) {
                 return emptyList()
             }
         }
 
-        // Commit recovered words to buffer and return newly recovered CED words (WT 1..4)
+        // Record epoch IOD and emit newly recovered or refreshed CED words without writing decoded
+        // words into cedWords/rsWords so future fresh groups remain distinguishable.
         buf.fullIod = recoveredFullIod
         buf.preFullIodRsMask = 0
-        val newlyRecovered = ArrayList<Pair<Int, ByteArray>>(4)
+        val emitted = ArrayList<RecoveredWord>(4)
         for (i in 0 until 4) {
-            if (buf.cedWords[i] == null) {
-                buf.cedWords[i] = decodedCedWords[i]
-                newlyRecovered.add((i + 1) to decodedCedWords[i].copyOf())
+            val lastSf = buf.cedFreshSubframe[i]
+            val shouldEmit = if (minSubframe == null) {
+                lastSf == null
+            } else {
+                lastSf == null || lastSf < minSubframe
+            }
+            if (shouldEmit) {
+                buf.cedFreshSubframe[i] = effectiveSf
+                emitted.add(RecoveredWord(i + 1, decodedCedWords[i].copyOf(), effectiveSf))
             }
         }
-        for (i in 0 until 4) {
-            if (buf.rsWords[i] == null) {
-                buf.rsWords[i] = decodedRsWords[i]
-            }
-        }
-        return newlyRecovered
+        return emitted
     }
 
-    private fun collectErasurePositions(buf: SatBuffer): IntArray {
+    private fun collectErasurePositions(
+        includeCed: BooleanArray,
+        includeRs: BooleanArray
+    ): IntArray {
         val positions = IntArray(Rs255_195ErasureDecoder.CODEWORD_BYTES)
         var count = 0
         for (i in 0 until 4) {
-            if (buf.cedWords[i] == null) {
+            if (!includeCed[i]) {
                 if (i == 0) {
                     // Byte 0 is always known: 0b000001 || iod2Lsb
                     for (p in 1..15) positions[count++] = p
@@ -431,7 +517,7 @@ internal class ReedSolomonCedStore {
             }
         }
         for (i in 0 until 4) {
-            if (buf.rsWords[i] == null) {
+            if (!includeRs[i]) {
                 val start = Rs255_195ErasureDecoder.INFO_BYTES + 15 * i
                 for (p in start until start + 15) positions[count++] = p
             }

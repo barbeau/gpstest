@@ -87,8 +87,9 @@ class OsnmaProgressViewTest {
 
     /**
      * Pixel 10 Pro XL: every authenticated satellite says whose tags authenticated it. With
-     * Reed-Solomon WT 17-20 recovery, E34's missing CED words are recovered so E34 is authenticated
-     * by E03's tags, and E32 is also authenticated by its own tags in addition to E03's.
+     * Reed-Solomon WT 17-20 recovery (and fresh-group COP refreshes), E34's missing CED words are
+     * recovered so E34 is authenticated by E03's tags, and E32 is also authenticated by E30's and
+     * its own tags in addition to E03's.
      */
     @Test
     fun authenticatedBy() {
@@ -101,7 +102,7 @@ class OsnmaProgressViewTest {
         }
         assertEquals(
             mapOf(
-                3 to listOf(3), 25 to listOf(25), 30 to listOf(30), 32 to listOf(3, 32),
+                3 to listOf(3), 25 to listOf(25), 30 to listOf(30), 32 to listOf(3, 30, 32),
                 34 to listOf(3), 36 to listOf(36)
             ),
             authenticated.associate { it.svn to it.cedAuthenticatedBy.toList() }

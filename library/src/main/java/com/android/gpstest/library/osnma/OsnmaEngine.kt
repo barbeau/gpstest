@@ -287,9 +287,19 @@ class OsnmaEngine internal constructor(
 
         navData.feed(svn, gst.subframe(), page.word)
         if (config.reedSolomonRecovery) {
-            for ((_, recoveredWord) in rsCed.feed(svn, gst, page.word)) {
-                navData.feed(svn, gst.subframe(), recoveredWord)
-                optStats.rsWordsRecovered++
+            val recovered = rsCed.feedRecovered(svn, gst, page.word)
+            if (recovered.isNotEmpty()) {
+                val sf = gst.subframe()
+                val currentDirectIod = navData.directCedIod(svn, sf)
+                for (rec in recovered) {
+                    val recIod = Bits.readInt(rec.word, 6, 10)
+                    if (currentDirectIod != null && recIod != currentDirectIod) continue
+                    val targetDirectIod = navData.directCedIod(svn, rec.subframe)
+                    if (targetDirectIod != null && recIod != targetDirectIod) continue
+                    if (navData.feed(svn, rec.subframe, rec.word, direct = false)) {
+                        optStats.rsWordsRecovered++
+                    }
+                }
             }
         }
 

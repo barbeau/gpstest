@@ -942,4 +942,275 @@ class ReedSolomonCedTest {
         assertEquals(0, engine.statistics.teslaKeysFailed)
         assertTrue(engine.status().satellites.first { it.svn == svn }.cedAuthenticated)
     }
+
+    @Test
+    fun store_staleRsCleanupPreservesAgeOfRetainedCedWords() {
+        // Stale RS words from fullIod=65 (iod2=1) arrive at t=0 and t=2; current CED words from
+        // fullIod=61 (iod2=1) arrive at t=4 (WT 1) and t=1700 (WT 2). Cleanup drops stale RS words
+        // but must preserve WT 1's timestamp (t=4), so fresh parity at t=1806/1808 (> 1800 s after
+        // WT 1) must reset the buffer instead of decoding with the stale WT 1.
+        val store = ReedSolomonCedStore()
+        val svn = 5
+        val t0 = Gst(1267, 39791)
+
+        assertTrue(store.feed(svn, t0, walkAtomiumSvid5Group.words.getValue(17)).isEmpty())
+        assertTrue(store.feed(svn, t0.addSeconds(2), walkAtomiumSvid5Group.words.getValue(18)).isEmpty())
+        assertTrue(store.feed(svn, t0.addSeconds(4), walkAtomiumSvid34Group.words.getValue(1)).isEmpty())
+        // 4th word at t0 + 1700 fails decode and drops stale pre-fullIod RS words
+        assertTrue(store.feed(svn, t0.addSeconds(1700), walkAtomiumSvid34Group.words.getValue(2)).isEmpty())
+
+        // t0 + 1806 is 1802 s after retained WT 1 (t0 + 4) -> exceeds 1800 s limit and resets!
+        assertTrue(store.feed(svn, t0.addSeconds(1806), walkAtomiumSvid34Group.words.getValue(17)).isEmpty())
+        assertTrue(store.feed(svn, t0.addSeconds(1808), walkAtomiumSvid34Group.words.getValue(18)).isEmpty())
+    }
+
+    @Test
+    fun store_andEngine_refreshRecoveredWordForCopCheckOnFreshSufficientGroup() {
+        val group = pixel10Svid3Group
+        val svn = group.svn
+        val sf0 = Gst(1400, 0)
+        val sf2 = Gst(1400, 60)
+
+        // 1) Store-level checks:
+        //    - Initial recovery in sf0 from WT 2-4 + WT 17 recovers WT 1.
+        //    - Another RS word (WT 18) in the same subframe sf0 does not duplicate recovery.
+        //    - In sf2, receiving only WT 2-4 without fresh parity does NOT refresh using sf0's parity.
+        //    - Receiving fresh WT 17 in sf2 completes a fresh sufficient group and refreshes WT 1.
+        //    - A healthy subframe receiving direct WT 1-4 + WT 17-20 returns empty (no redundant decode).
+        run {
+            val store = ReedSolomonCedStore()
+            assertTrue(store.feed(svn, sf0.addSeconds(1), group.words.getValue(2)).isEmpty())
+            assertTrue(store.feed(svn, sf0.addSeconds(3), group.words.getValue(3)).isEmpty())
+            assertTrue(store.feed(svn, sf0.addSeconds(5), group.words.getValue(4)).isEmpty())
+            val first = store.feed(svn, sf0.addSeconds(7), group.words.getValue(17)).toMap()
+            assertEquals(setOf(1), first.keys)
+            assertArrayEquals(group.words.getValue(1), first.getValue(1))
+
+            // Same-subframe extra parity word does not re-emit WT 1
+            assertTrue(store.feed(svn, sf0.addSeconds(9), group.words.getValue(18)).isEmpty())
+
+            // In sf2, 3 fresh CED words alone must NOT refresh WT 1 using sf0's stale parity
+            assertTrue(store.feed(svn, sf2.addSeconds(1), group.words.getValue(2)).isEmpty())
+            assertTrue(store.feed(svn, sf2.addSeconds(3), group.words.getValue(3)).isEmpty())
+            assertTrue(store.feed(svn, sf2.addSeconds(5), group.words.getValue(4)).isEmpty())
+
+            // 4th fresh word in sf2 refreshes WT 1 cleanly with effective subframe sf2
+            val refreshed = store.feedRecovered(svn, sf2.addSeconds(7), group.words.getValue(17))
+            assertEquals(1, refreshed.size)
+            assertEquals(1, refreshed[0].wordType)
+            assertEquals(sf2, refreshed[0].subframe)
+            assertArrayEquals(group.words.getValue(1), refreshed[0].word)
+
+            // Extra parity word in sf2 does not refresh again
+            assertTrue(store.feed(svn, sf2.addSeconds(9), group.words.getValue(18)).isEmpty())
+        }
+
+        // Cross-subframe group stamps recovered words with the oldest input subframe (never newer)
+        run {
+            val store = ReedSolomonCedStore()
+            assertTrue(store.feedRecovered(svn, sf0.addSeconds(1), group.words.getValue(17)).isEmpty())
+            assertTrue(store.feedRecovered(svn, sf2.addSeconds(1), group.words.getValue(2)).isEmpty())
+            assertTrue(store.feedRecovered(svn, sf2.addSeconds(3), group.words.getValue(3)).isEmpty())
+            val rec = store.feedRecovered(svn, sf2.addSeconds(5), group.words.getValue(4))
+            assertEquals(1, rec.size)
+            assertEquals(1, rec[0].wordType)
+            assertEquals(sf0, rec[0].subframe)
+        }
+
+        run {
+            val store = ReedSolomonCedStore()
+            for ((i, wt) in listOf(1, 2, 3, 4, 17, 18, 19, 20).withIndex()) {
+                assertTrue(
+                    "Healthy subframe with direct WT 1-4 must not emit RS recovery on WT $wt",
+                    store.feed(svn, sf0.addSeconds(1 + 2 * i), group.words.getValue(wt)).isEmpty()
+                )
+            }
+        }
+
+        // 2) Engine-level COP=2 check:
+        //    Recover WT 1 in sf0, skip sf1, then receive fresh WT 2-4 + WT 17 + WT 5 in sf2.
+        //    A COP=2 ADKD 0 tag in sfMack (sf2 + 30 s, authenticating nav as of sf2) requires
+        //    maxAge + 1 <= 2, which fails if WT 1 stayed stuck at sf0 (age 2) and passes once
+        //    refreshed at sf2 (age 0).
+        val sfMack = sf2.addSubframes(1)
+        val sfKey = sfMack.addSubframes(1)
+        val wt5 = ByteArray(16).also { Bits.write(it, 0, 6, 5L); it[4] = 0x2A }
+        val cedBits = assembleCedBits(group, wt5)
+        val chain = TeslaChain(
+            chainId = 1,
+            hashFunction = HashFunction.SHA_256,
+            macFunction = MacFunction.HMAC_SHA_256,
+            keySizeBytes = 16,
+            tagSizeBits = 40,
+            macLookupTable = 33,
+            alpha = 0x112233445566L
+        )
+        val kKey = TeslaKey(Bits.fromHex("2233445566778899AABBCCDDEEFF0011"), chain, sfKey)
+        val kAnchor = kKey.derive(4) // sf0
+        val nmaHeader = ((NmaStatus.OPERATIONAL.ordinal shl 6) or (1 shl 4) or
+            (Cpks.NOMINAL.ordinal shl 1)).toByte()
+
+        val mack = ByteArray(SubframeLayout.MACK_BYTES)
+        val macseqInput = BitWriter(64)
+            .put(svn.toLong(), 8)
+            .put(sfMack.wn.toLong(), 12)
+            .put(sfMack.tow.toLong(), 20)
+            .toByteArray()
+        val validMacseq = Bits.read(OsnmaCrypto.hmacSha256(kKey.data, macseqInput), 0, 12)
+        Bits.write(mack, 40, 12, validMacseq)
+        Bits.write(mack, 52, 4, 2L) // Tag0 COP = 2 (maxAge <= 1)
+        val tag0Input = BitWriter(96)
+            .put(svn.toLong(), 8)
+            .put(sfMack.wn.toLong(), 12)
+            .put(sfMack.tow.toLong(), 20)
+            .put(1L, 8) // ctr = 1 for Tag0
+            .put(NmaStatus.OPERATIONAL.ordinal.toLong(), 2)
+            .putBits(cedBits, 0, NavDataStore.CED_BITS)
+            .toByteArray()
+        Bits.copy(OsnmaCrypto.hmacSha256(kKey.data, tag0Input), 0, mack, 0, 40)
+
+        val mackKey = ByteArray(SubframeLayout.MACK_BYTES)
+        Bits.copy(kKey.data, 0, mackKey, chain.keyOffsetBits, chain.keySizeBits)
+
+        val engine = OsnmaEngine(
+            merkleRoot = null,
+            storedKey = kAnchor.toStored(),
+            config = OsnmaConfig.BASELINE.copy(reedSolomonRecovery = true)
+        )
+        // sf0: WT 2, 3, 4, 17 -> recovers WT 1 at sf0
+        for ((i, wt) in listOf(2, 3, 4, 17).withIndex()) {
+            engine.feedPage(svn, sf0.addSeconds(1 + 2 * i), buildInavPageFromWord(group.words.getValue(wt)))
+        }
+        // sf2 (60 s later): WT 2, 3, 4, 17, 5 -> refreshes WT 1 at sf2
+        for ((i, wt) in listOf(2, 3, 4, 17).withIndex()) {
+            engine.feedPage(svn, sf2.addSeconds(1 + 2 * i), buildInavPageFromWord(group.words.getValue(wt)))
+        }
+        engine.feedPage(svn, sf2.addSeconds(9), buildInavPageFromWord(wt5))
+
+        val dummyWord = ByteArray(16).also { Bits.write(it, 0, 6, 16L) }
+        for (p in 0..1) {
+            val hdr = if (p == 0) nmaHeader else 0x01
+            engine.feedPage(
+                svn,
+                sfMack.addSeconds(1 + 2 * p),
+                buildInavPageFromWord(dummyWord, hdr, mack.copyOfRange(p * 4, p * 4 + 4))
+            )
+        }
+        for (p in 0 until SubframeLayout.PAGES) {
+            val hdr = if (p == 0) nmaHeader else 0x01
+            engine.feedPage(
+                svn,
+                sfKey.addSeconds(1 + 2 * p),
+                buildInavPageFromWord(dummyWord, hdr, mackKey.copyOfRange(p * 4, p * 4 + 4))
+            )
+        }
+        engine.flushSubframe()
+
+        assertEquals(2, engine.optimizationStatistics.rsWordsRecovered)
+        assertEquals(1, engine.statistics.tagsOkAdkd0)
+        assertEquals(0, engine.statistics.tagsFailed)
+        assertTrue(engine.status().satellites.first { it.svn == svn }.cedAuthenticated)
+    }
+
+    @Test
+    fun engine_parityOnlyRecovery_doesNotDisplaceDirectCedInSameSubframe() {
+        val svn = 5
+        val sf0 = Gst(1400, 0)
+        val sfMack = Gst(1400, 30)
+        val sfKey = Gst(1400, 60)
+        val wt5 = ByteArray(16).also { Bits.write(it, 0, 6, 5L); it[4] = 0x77 }
+        val directGroup = walkAtomiumSvid34Group // fullIod=61, iod2=1
+        val otherGroup = openSkySvid3Group // fullIod=127, iod2=3 (different iod2 -> resets RS buffer)
+        val directCedBits = assembleCedBits(directGroup, wt5)
+
+        val chain = TeslaChain(
+            chainId = 1,
+            hashFunction = HashFunction.SHA_256,
+            macFunction = MacFunction.HMAC_SHA_256,
+            keySizeBytes = 16,
+            tagSizeBits = 40,
+            macLookupTable = 33,
+            alpha = 0x112233445566L
+        )
+        val kKey = TeslaKey(Bits.fromHex("33445566778899AABBCCDDEEFF001122"), chain, sfKey)
+        val kAnchor = kKey.derive(2) // sf0
+        val nmaHeader = ((NmaStatus.OPERATIONAL.ordinal shl 6) or (1 shl 4) or
+            (Cpks.NOMINAL.ordinal shl 1)).toByte()
+
+        val mack = ByteArray(SubframeLayout.MACK_BYTES)
+        val macseqInput = BitWriter(64)
+            .put(svn.toLong(), 8)
+            .put(sfMack.wn.toLong(), 12)
+            .put(sfMack.tow.toLong(), 20)
+            .toByteArray()
+        val validMacseq = Bits.read(OsnmaCrypto.hmacSha256(kKey.data, macseqInput), 0, 12)
+        Bits.write(mack, 40, 12, validMacseq)
+        Bits.write(mack, 52, 4, 2L)
+        val tag0Input = BitWriter(96)
+            .put(svn.toLong(), 8)
+            .put(sfMack.wn.toLong(), 12)
+            .put(sfMack.tow.toLong(), 20)
+            .put(1L, 8)
+            .put(NmaStatus.OPERATIONAL.ordinal.toLong(), 2)
+            .putBits(directCedBits, 0, NavDataStore.CED_BITS)
+            .toByteArray()
+        Bits.copy(OsnmaCrypto.hmacSha256(kKey.data, tag0Input), 0, mack, 0, 40)
+
+        val mackKey = ByteArray(SubframeLayout.MACK_BYTES)
+        Bits.copy(kKey.data, 0, mackKey, chain.keyOffsetBits, chain.keySizeBits)
+        val dummyWord = ByteArray(16).also { Bits.write(it, 0, 6, 16L) }
+
+        fun runCase(partialDirectFirst: Boolean) {
+            val engine = OsnmaEngine(
+                merkleRoot = null,
+                storedKey = kAnchor.toStored(),
+                config = OsnmaConfig.BASELINE.copy(reedSolomonRecovery = true)
+            )
+            if (partialDirectFirst) {
+                // Direct WT 1-2 of fullIod=61, then 4 parity words of fullIod=127, then direct WT 3-4
+                engine.feedPage(svn, sf0.addSeconds(1), buildInavPageFromWord(directGroup.words.getValue(1)))
+                engine.feedPage(svn, sf0.addSeconds(3), buildInavPageFromWord(directGroup.words.getValue(2)))
+                for ((i, wt) in listOf(17, 18, 19, 20).withIndex()) {
+                    engine.feedPage(svn, sf0.addSeconds(5 + 2 * i), buildInavPageFromWord(otherGroup.words.getValue(wt)))
+                }
+                engine.feedPage(svn, sf0.addSeconds(13), buildInavPageFromWord(directGroup.words.getValue(3)))
+                engine.feedPage(svn, sf0.addSeconds(15), buildInavPageFromWord(directGroup.words.getValue(4)))
+                engine.feedPage(svn, sf0.addSeconds(17), buildInavPageFromWord(wt5))
+            } else {
+                // Complete direct WT 1-4 + WT 5 of fullIod=61, then 4 parity words of fullIod=127 in sf0
+                for ((i, wt) in listOf(1, 2, 3, 4).withIndex()) {
+                    engine.feedPage(svn, sf0.addSeconds(1 + 2 * i), buildInavPageFromWord(directGroup.words.getValue(wt)))
+                }
+                engine.feedPage(svn, sf0.addSeconds(9), buildInavPageFromWord(wt5))
+                for ((i, wt) in listOf(17, 18, 19, 20).withIndex()) {
+                    engine.feedPage(svn, sf0.addSeconds(11 + 2 * i), buildInavPageFromWord(otherGroup.words.getValue(wt)))
+                }
+            }
+            for (p in 0..1) {
+                val hdr = if (p == 0) nmaHeader else 0x01
+                engine.feedPage(
+                    svn,
+                    sfMack.addSeconds(1 + 2 * p),
+                    buildInavPageFromWord(dummyWord, hdr, mack.copyOfRange(p * 4, p * 4 + 4))
+                )
+            }
+            for (p in 0 until SubframeLayout.PAGES) {
+                val hdr = if (p == 0) nmaHeader else 0x01
+                engine.feedPage(
+                    svn,
+                    sfKey.addSeconds(1 + 2 * p),
+                    buildInavPageFromWord(dummyWord, hdr, mackKey.copyOfRange(p * 4, p * 4 + 4))
+                )
+            }
+            engine.flushSubframe()
+
+            assertEquals(0, engine.optimizationStatistics.rsWordsRecovered)
+            assertEquals(1, engine.statistics.tagsOkAdkd0)
+            assertEquals(0, engine.statistics.tagsFailed)
+            assertTrue(engine.status().satellites.first { it.svn == svn }.cedAuthenticated)
+        }
+
+        runCase(partialDirectFirst = false)
+        runCase(partialDirectFirst = true)
+    }
 }

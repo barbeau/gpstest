@@ -661,23 +661,40 @@ internal class NavData(val bits: ByteArray, val lengthBits: Int, val maxAge: Int
  */
 internal class NavDataStore(private val depthSubframes: Int = 30) {
 
-    private class Entry(val subframe: Gst, val word: ByteArray)
+    private class Entry(val subframe: Gst, val word: ByteArray, val direct: Boolean = true)
 
     // svn -> word type -> receptions, oldest first
     private val words = HashMap<Int, HashMap<Int, ArrayDeque<Entry>>>()
+    // svn -> (subframe, IODnav) of the latest directly received CED word (WT 1..4)
+    private val lastDirectCedIod = HashMap<Int, Pair<Gst, Int>>()
 
-    fun feed(svn: Int, gstSubframe: Gst, word: ByteArray) {
+    fun feed(svn: Int, gstSubframe: Gst, word: ByteArray, direct: Boolean = true): Boolean {
         val type = Bits.readInt(word, 0, 6)
-        if (type !in STORED_TYPES) return
+        if (type !in STORED_TYPES) return false
         val list = words.getOrPut(svn) { HashMap() }.getOrPut(type) { ArrayDeque() }
         val last = list.lastOrNull()
-        if (last != null && last.subframe == gstSubframe) {
-            list.removeLast()
+        if (last != null) {
+            if (!direct && gstSubframe < last.subframe) return false
+            if (last.subframe == gstSubframe) {
+                if (!direct && last.direct) return false
+                list.removeLast()
+            }
         }
-        list.addLast(Entry(gstSubframe, word.copyOf()))
+        list.addLast(Entry(gstSubframe, word.copyOf(), direct))
+        if (direct && type in 1..4) {
+            lastDirectCedIod[svn] = gstSubframe to Bits.readInt(word, 6, 10)
+        }
         val oldest = gstSubframe.addSubframes(-depthSubframes)
         while (list.isNotEmpty() && list.first().subframe < oldest) list.removeFirst()
+        return true
     }
+
+    /**
+     * Returns the 10-bit IODnav of the latest directly received CED word (WT 1..4) in [subframe],
+     * or null if no direct CED word has been stored for [svn] in [subframe].
+     */
+    fun directCedIod(svn: Int, subframe: Gst): Int? =
+        lastDirectCedIod[svn]?.takeIf { it.first == subframe }?.second
 
     private fun latest(svn: Int, type: Int, subframe: Gst): Entry? =
         words[svn]?.get(type)?.lastOrNull { it.subframe <= subframe }
@@ -708,7 +725,10 @@ internal class NavDataStore(private val depthSubframes: Int = 30) {
     fun timing(svn: Int, subframe: Gst): NavData? =
         assemble(svn, subframe, TIMING_PARTS, TIMING_BITS)
 
-    fun clear() = words.clear()
+    fun clear() {
+        words.clear()
+        lastDirectCedIod.clear()
+    }
 
     companion object {
         const val CED_BITS = 549
