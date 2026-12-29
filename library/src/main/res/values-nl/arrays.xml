@@ -41,6 +41,5 @@
     <string-array name="main_help_options">
         <item>Wat is er nieuw?</item>
         <item>Over &amp; Uitleg</item>
-        <item>@string/navdrawer_item_known_issues</item>
     </string-array>
 </resources>

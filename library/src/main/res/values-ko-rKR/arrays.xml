@@ -41,6 +41,5 @@
     <string-array name="main_help_options">
         <item>새로운 소식</item>
         <item>정보</item>
-        <item>@string/navdrawer_item_known_issues</item>
     </string-array>
 </resources>

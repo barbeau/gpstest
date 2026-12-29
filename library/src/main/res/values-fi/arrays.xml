@@ -41,6 +41,5 @@
     <string-array name="main_help_options">
         <item>Mikä on uutta?</item>
         <item>Muuta</item>
-        <item>@string/navdrawer_item_known_issues</item>
     </string-array>
 </resources>
