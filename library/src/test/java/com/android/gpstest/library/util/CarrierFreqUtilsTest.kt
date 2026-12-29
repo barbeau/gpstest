@@ -21,6 +21,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.w3c.dom.Element
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 
 class CarrierFreqUtilsTest {
 
@@ -140,5 +143,43 @@ class CarrierFreqUtilsTest {
         assertFalse(CarrierFreqUtils.isPrimaryCarrier(CF_UNKNOWN))
         assertFalse(CarrierFreqUtils.isPrimaryCarrier(CF_UNSUPPORTED))
         assertFalse(CarrierFreqUtils.isPrimaryCarrier(null))
+    }
+
+    @Test
+    fun helpTextStringsUseG1aAndNeverL1C() {
+        val resDir = listOf(File("src/main/res"), File("library/src/main/res"))
+            .firstOrNull { it.isDirectory }
+            ?: error("Missing library res directory from ${File(".").absolutePath}")
+
+        val stringsFiles = resDir.listFiles()
+            ?.filter { it.isDirectory && it.name.startsWith("values") }
+            ?.map { File(it, "strings.xml") }
+            ?.filter { it.isFile }
+            .orEmpty()
+        assertTrue("Expected strings.xml files under ${resDir.path}", stringsFiles.isNotEmpty())
+
+        val factory = DocumentBuilderFactory.newInstance()
+        var helpTextCount = 0
+        for (file in stringsFiles) {
+            val doc = factory.newDocumentBuilder().parse(file)
+            val nodes = doc.getElementsByTagName("string")
+            for (i in 0 until nodes.length) {
+                val el = nodes.item(i) as Element
+                if (el.getAttribute("name") == "help_text") {
+                    helpTextCount++
+                    val text = el.textContent
+                    val dirName = file.parentFile?.name ?: "values"
+                    assertFalse(
+                        "$dirName/strings.xml help_text still references L1-C",
+                        text.contains("L1-C"),
+                    )
+                    assertTrue(
+                        "$dirName/strings.xml help_text should reference G1a",
+                        text.contains("G1a"),
+                    )
+                }
+            }
+        }
+        assertEquals(12, helpTextCount)
     }
 }

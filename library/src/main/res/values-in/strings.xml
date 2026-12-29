@@ -359,7 +359,7 @@
         <b>ID atau PRN</b>
         - Pengidentifikasi satelit ini (pseudorandom noise untuk GPS)\n&#8226;\u0020
         <b>FK</b>
-        - Label (cth, \"L1\") untuk sinyal frekuensi karier yang terlacak. Apabila frekuensi tidak dikenali, akan ditampilkan dengan frekuensi dasar dalam MHz (tersedia pada Android 8.0+, namun belum pasti didukung setiap perangkat). Sinyal L1 untuk CDMA GLONASS baru, ditampilkan sebagai \"L1-C\".\n&#8226;\u0020
+        - Label (cth, \"L1\") untuk sinyal frekuensi karier yang terlacak. Apabila frekuensi tidak dikenali, akan ditampilkan dengan frekuensi dasar dalam MHz (tersedia pada Android 8.0+, namun belum pasti didukung setiap perangkat). Sinyal L1 untuk CDMA GLONASS baru, ditampilkan sebagai \"G1a\".\n&#8226;\u0020
         <b>SNR</b>
         - Rasio sinyal-terhadap-kebisingan (Android M dan lebih rendah) (https://bit.ly/SNR-CN0)\n&#8226;\u0020
         <b>C/N0</b>
