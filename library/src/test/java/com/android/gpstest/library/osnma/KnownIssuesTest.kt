@@ -154,6 +154,26 @@ class KnownIssuesTest {
         assertEquals(IssueState.DETECTED, h.stateOf(KnownIssue.SHIFTED_LAYOUT, null))
     }
 
+    /**
+     * Missing pages can be poor reception: one session with enough complete subframes proves that
+     * this build delivers them, before or after a session that looked like the issue
+     */
+    @Test
+    fun history_missingPagesRuledOutByGoodReception() {
+        val indoors = mapOf(KnownIssue.MISSING_PAGES to IssueResult(IssueState.DETECTED, 10, 2))
+        val outdoors = mapOf(KnownIssue.MISSING_PAGES to IssueResult(IssueState.NOT_SEEN, 10, 10))
+        var h = KnownIssuesHistory().forBuild("A", 1).record(indoors)
+        assertEquals(IssueState.DETECTED, h.stateOf(KnownIssue.MISSING_PAGES, null))
+        // Shown right away, and kept
+        assertEquals(IssueState.NOT_SEEN, h.stateOf(KnownIssue.MISSING_PAGES, outdoors.getValue(KnownIssue.MISSING_PAGES)))
+        h = h.record(outdoors)
+        assertEquals(IssueState.NOT_SEEN, h.stateOf(KnownIssue.MISSING_PAGES, null))
+        // Indoors again: still ruled out, and not "seen before" after the next update
+        h = h.record(indoors)
+        assertEquals(IssueState.NOT_SEEN, h.stateOf(KnownIssue.MISSING_PAGES, indoors.getValue(KnownIssue.MISSING_PAGES)))
+        assertEquals(IssueState.NOT_CHECKED, h.forBuild("B", 2).stateOf(KnownIssue.MISSING_PAGES, null))
+    }
+
     @Test
     fun pixel8ProLog_shiftedLayout() {
         val r = KnownIssues.evaluate(checksOf("/osnma/pixel8pro_gal_inav.txt"))

@@ -34,10 +34,14 @@ enum class IssueTracker(private val baseUrl: String) {
  *
  * @param issueNumber the number of the issue in [tracker]
  * @param tracker where the issue is reported
+ * @param dependsOnReception true if poor reception looks the same as the issue. Then it's the
+ * other way round than for the others: seeing it proves nothing, but data that doesn't show it
+ * proves that this Android build works (see [KnownIssuesHistory.record])
  */
 enum class KnownIssue(
     val issueNumber: Long,
-    val tracker: IssueTracker = IssueTracker.GOOGLE
+    val tracker: IssueTracker = IssueTracker.GOOGLE,
+    val dependsOnReception: Boolean = false
 ) {
     /** TYPE_GAL_I pages shifted by 4 bits (seen on the Pixel 8 Pro) */
     SHIFTED_LAYOUT(580675649),
@@ -50,7 +54,7 @@ enum class KnownIssue(
     REPACKED_LAYOUT(910, IssueTracker.GPSTEST),
 
     /** Fewer than half of the subframes complete although the satellites are tracked (Pixel 8 Pro) */
-    MISSING_PAGES(580885286),
+    MISSING_PAGES(580885286, dependsOnReception = true),
 
     /** Pages delivered twice in a row (Pixel 11 Pro) */
     REPEATED_PAGES(583449761),
@@ -258,22 +262,34 @@ data class KnownIssuesHistory(
             detectedBefore = detectedBefore + detected
         )
 
-    /** Adds this session's results; an issue seen once on this build stays detected */
+    /**
+     * Adds this session's results. An issue seen once on this build stays detected, except one
+     * that poor reception can look like ([KnownIssue.dependsOnReception]): once a session on this
+     * build ruled it out, it stays ruled out, e.g. after a first start indoors.
+     */
     fun record(results: Map<KnownIssue, IssueResult>): KnownIssuesHistory {
-        val nowDetected = results.filterValues { it.state == IssueState.DETECTED }.keys
-        val nowNotSeen = results.filterValues { it.state == IssueState.NOT_SEEN }.keys
-        val allDetected = detected + nowDetected
-        return copy(detected = allDetected, notSeen = (notSeen + nowNotSeen) - allDetected)
+        val anyDetected = detected + results.filterValues { it.state == IssueState.DETECTED }.keys
+        val anyNotSeen = notSeen + results.filterValues { it.state == IssueState.NOT_SEEN }.keys
+        val both = anyDetected intersect anyNotSeen
+        val (ruledOut, confirmed) = both.partition { it.dependsOnReception }
+        return copy(detected = anyDetected - ruledOut, notSeen = anyNotSeen - confirmed)
     }
 
     /**
      * What the screen shows for [issue]: this session's result where it found the issue or ruled
-     * it out, otherwise what earlier sessions found
+     * it out, otherwise what earlier sessions found. Which one wins if they differ is the same as
+     * in [record].
      */
-    fun stateOf(issue: KnownIssue, session: IssueResult?): IssueState = when {
-        session?.state == IssueState.DETECTED || issue in detected -> IssueState.DETECTED
-        session?.state == IssueState.NOT_SEEN || issue in notSeen -> IssueState.NOT_SEEN
-        issue in detectedBefore -> IssueState.SEEN_BEFORE_UPDATE
-        else -> IssueState.NOT_CHECKED
+    fun stateOf(issue: KnownIssue, session: IssueResult?): IssueState {
+        val seen = session?.state == IssueState.DETECTED || issue in detected
+        val ruledOut = session?.state == IssueState.NOT_SEEN || issue in notSeen
+        return when {
+            seen && ruledOut ->
+                if (issue.dependsOnReception) IssueState.NOT_SEEN else IssueState.DETECTED
+            seen -> IssueState.DETECTED
+            ruledOut -> IssueState.NOT_SEEN
+            issue in detectedBefore -> IssueState.SEEN_BEFORE_UPDATE
+            else -> IssueState.NOT_CHECKED
+        }
     }
 }

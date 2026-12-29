@@ -296,6 +296,12 @@ private fun evidence(
             }
         }
     }
+    // Looks like missing pages now, but this build has already shown that it delivers them
+    if (issue == KnownIssue.MISSING_PAGES && shown == IssueState.NOT_SEEN &&
+        session?.state == IssueState.DETECTED
+    ) {
+        return stringResource(R.string.known_issues_evidence_subframes_reception, found, checked)
+    }
     return when (shown) {
         IssueState.DETECTED, IssueState.NOT_SEEN ->
             stringResource(R.string.known_issues_evidence_earlier_session)
