@@ -208,17 +208,8 @@ class OsnmaRepository @Inject constructor(
     private var inavSeen =
         prefs.getBoolean(context.getString(R.string.pref_key_osnma_inav_seen), false)
 
-    // Results of the "Known Android issues" checks of earlier sessions, per Android build. In
-    // their own preferences file, which isn't backed up or moved to another phone
-    private val observationPrefs = KnownIssuesStore.preferences(context)
-    private var knownIssuesHistory = KnownIssuesStore.load(observationPrefs)
-
     private val _state = MutableStateFlow(
-        OsnmaUiState(
-            enabled = isEnabled(),
-            inavSeenBefore = inavSeen,
-            knownIssuesHistory = knownIssuesHistory
-        )
+        OsnmaUiState(enabled = isEnabled(), inavSeenBefore = inavSeen)
     )
     val state: StateFlow<OsnmaUiState> = _state
 
@@ -259,6 +250,12 @@ class OsnmaRepository @Inject constructor(
     private var pagesParityPassed = 0L
     private var pagesCorrupted = 0L
     private var crcFailedButParityPassed = 0L
+
+    // Results of the "Known Android issues" checks of earlier sessions, per Android build. In
+    // their own preferences file, which isn't backed up or moved to another phone. Loaded in init,
+    // so they aren't read from disk on the main thread, which creates this repository
+    private val observationPrefs by lazy { KnownIssuesStore.preferences(context) }
+    private var knownIssuesHistory = KnownIssuesHistory()
 
     private val listener = object : OsnmaEngine.Listener {
         override fun onPublicKeyAuthenticated(key: OsnmaPublicKey) {
@@ -312,6 +309,11 @@ class OsnmaRepository @Inject constructor(
     }
 
     init {
+        // First task on the executor: nothing else there uses the history before it's loaded
+        executor.execute {
+            knownIssuesHistory = KnownIssuesStore.load(observationPrefs)
+            _state.value = _state.value.copy(knownIssuesHistory = knownIssuesHistory)
+        }
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
         // Republish regularly so that the UI notices when pages stop arriving
         executor.scheduleWithFixedDelay(
