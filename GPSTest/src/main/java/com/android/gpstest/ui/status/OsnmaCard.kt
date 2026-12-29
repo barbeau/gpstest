@@ -73,6 +73,7 @@ import com.android.gpstest.library.data.OsnmaUiState
 import com.android.gpstest.library.data.ReceiverClockStatus
 import com.android.gpstest.library.data.TimeSource
 import com.android.gpstest.library.osnma.Gst
+import com.android.gpstest.library.osnma.InavLayout
 import com.android.gpstest.library.osnma.KeySource
 import com.android.gpstest.library.osnma.MacFunction
 import com.android.gpstest.library.osnma.NmaStatus
@@ -568,10 +569,11 @@ private fun Expanded(state: OsnmaUiState) {
         )
         DetailRow(
             R.string.osnma_label_layout,
-            when (state.layoutOffsetBits) {
+            when (state.dataLayout) {
                 null -> unknown
-                0 -> stringResource(R.string.osnma_layout_standard)
-                else -> stringResource(R.string.osnma_layout_shifted)
+                InavLayout.STANDARD -> stringResource(R.string.osnma_layout_standard)
+                InavLayout.SHIFTED_4 -> stringResource(R.string.osnma_layout_shifted)
+                InavLayout.REPACKED_CRC_RECOVERED -> stringResource(R.string.osnma_layout_recovered)
             }
         )
         DetailRow(
