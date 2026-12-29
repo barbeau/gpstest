@@ -756,7 +756,7 @@
     <string name="capabilities_clear_confirm">Clear</string>
     <string name="capabilities_footer">\"Seen\" is kept per Android build and starts again after a system update. Some things only show up in certain situations, e.g. carrier phase outdoors with a clear sky, so \"not seen\" doesn\'t always mean the phone can\'t. GNSS keeps running while this screen is open.</string>
     <string name="known_issues_title">Known Android issues</string>
-    <string name="known_issues_intro">Bugs in how Android delivers GNSS data that were found with GPSTest. Each card links to the report, most of them at Google. GPSTest works around the bugs, and checks for them in the data it receives, so the result is for this phone and this software version.</string>
+    <string name="known_issues_intro">Bugs in how Android delivers GNSS data that were found with GPSTest. Each card links to the report, most of them at Google. GPSTest works around those in Galileo messages, which it reads for OSNMA, and checks for all of them in the data it receives, so the result is for this phone and this software version.</string>
     <string name="known_issues_osnma_off">Galileo OSNMA is turned off in Settings. It runs these checks, so nothing new is checked while it\'s off.</string>
     <string name="known_issues_open_settings">Open Settings ›</string>
     <string name="known_issues_phone">Phone</string>
@@ -766,7 +766,8 @@
     <!-- Since when the results for this build are collected (the day it was first seen), e.g. "5 Nov 2026" -->
     <string name="known_issues_checked_since">Results since</string>
     <string name="known_issues_section_galileo">Galileo navigation messages</string>
-    <string name="known_issues_footer">\"Not checked yet\" until the phone has delivered enough Galileo pages. GNSS keeps running while this screen is open, so the checks continue and the results update here. Results are kept for each Android build: after a system update, issues found before show as \"Seen before update\" until they show up again, so you can see whether an update fixed them.</string>
+    <string name="known_issues_section_other">GPS, BeiDou and GLONASS messages</string>
+    <string name="known_issues_footer">\"Not checked yet\" until the phone has delivered enough messages. GNSS keeps running while this screen is open, so the checks continue and the results update here. Results are kept for each Android build: after a system update, issues found before show as \"Seen before update\" until they show up again, so you can see whether an update fixed them.</string>
     <!-- Link to the issue in Google's issue tracker, e.g. "Google issue 580675649" -->
     <string name="known_issues_no_browser">No app found to open the link</string>
     <string name="known_issues_google_issue">Google issue %1$d ↗</string>
@@ -787,6 +788,14 @@
     <string name="known_issue_last_page_description">The last page of a subframe carries the number of the next subframe. GPSTest allows for it.</string>
     <string name="known_issue_ids_title">Message IDs aren\'t subframe numbers</string>
     <string name="known_issue_ids_description">The message IDs don\'t match the Galileo subframes, so GPSTest ignores them and places the pages by their time.</string>
+    <string name="known_issue_filler_title">Missing data marked as correct</string>
+    <string name="known_issue_filler_description">Some GPS or BeiDou messages contain the placeholder 0x0BADC0DE (\"bad code\") in place of words the phone didn\'t receive, but are marked as free of errors. Apps that trust the mark read wrong values.</string>
+    <string name="known_issue_gps_words_title">GPS words with bits turned over</string>
+    <string name="known_issue_gps_words_description">The phone delivers GPS words not as the satellite sent them, but with some bits turned over. Android\'s documentation doesn\'t say which form is right, and phones differ, so apps have to try all forms.</string>
+    <string name="known_issue_gps_ids_title">GPS message IDs out of range</string>
+    <string name="known_issue_gps_ids_description">The message ID of GPS subframes 4 and 5 should be the page number, 1 to 25. The phone also delivers higher ones.</string>
+    <string name="known_issue_repeated_other_title">Messages delivered twice</string>
+    <string name="known_issue_repeated_other_description">Some GPS, BeiDou or GLONASS messages arrive twice in a row, like the Galileo pages.</string>
     <!-- What a result is based on -->
     <string name="known_issues_evidence_shifted">This session: all %1$d pages shifted</string>
     <string name="known_issues_evidence_repacked">This session: all %1$d pages affected</string>
@@ -802,6 +811,7 @@
     <string name="known_issues_evidence_last_pages_ok">Checked: %1$d last pages of a subframe</string>
     <string name="known_issues_evidence_ids_wrong">This session: %1$d of %2$d message IDs didn\'t match</string>
     <string name="known_issues_evidence_ids_ok">Checked: %1$d message IDs</string>
+    <string name="known_issues_evidence_messages">This session: %1$d of %2$d messages</string>
     <string name="known_issues_evidence_earlier_session">From an earlier session on this Android build</string>
     <string name="known_issues_evidence_before_update">Seen before the last system update, not checked on this build yet</string>
     <string name="known_issues_evidence_not_checked">Not enough data yet</string>
