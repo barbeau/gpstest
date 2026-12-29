@@ -15,7 +15,6 @@
  */
 package com.android.gpstest
 
-import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -45,6 +44,8 @@ import com.android.gpstest.Application.Companion.app
 import com.android.gpstest.Application.Companion.prefs
 import com.android.gpstest.io.CsvFileLogger
 import com.android.gpstest.io.JsonFileLogger
+import com.android.gpstest.library.util.CarrierFreqUtils
+import com.android.gpstest.library.capabilities.SeenCapabilitiesTracker
 import com.android.gpstest.library.data.LocationRepository
 import com.android.gpstest.library.data.OsnmaRepository
 import com.android.gpstest.library.model.SatelliteGroup
@@ -78,9 +79,9 @@ import com.android.gpstest.library.util.PreferenceUtil.writeStatusToFile
 import com.android.gpstest.library.util.PreferenceUtils
 import com.android.gpstest.library.util.SatelliteUtil.toSatelliteGroup
 import com.android.gpstest.library.util.SatelliteUtil.toSatelliteStatus
-import com.android.gpstest.library.util.SatelliteUtils
 import com.android.gpstest.osnma.OsnmaTimeSources
 import com.android.gpstest.ui.MainActivity
+import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -163,6 +164,19 @@ class ForegroundOnlyLocationService : LifecycleService() {
     // Galileo OSNMA authentication of the navigation messages, injected via Hilt
     @Inject
     lateinit var osnmaRepository: OsnmaRepository
+
+    // What the phone delivers, for the GNSS capabilities screen, injected via Hilt. The screen
+    // needs Android 14, and what was seen is kept per Android build, so nothing recorded before
+    // would ever be shown: null (and never created) below
+    @Inject
+    lateinit var seenCapabilitiesTracker: Lazy<SeenCapabilitiesTracker>
+    private val seenCapabilities: SeenCapabilitiesTracker? by lazy {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            seenCapabilitiesTracker.get()
+        } else {
+            null
+        }
+    }
 
     // Get a reference to the Job from the Flow so we can stop it from UI events
     private var locationFlow: Job? = null
@@ -322,7 +336,6 @@ class ForegroundOnlyLocationService : LifecycleService() {
         }
     }
 
-    @SuppressLint("NewApi")
     @ExperimentalCoroutinesApi
     private fun observeFlows() {
         observeLocationFlow()
@@ -332,7 +345,10 @@ class ForegroundOnlyLocationService : LifecycleService() {
         observeMeasurementsFlow()
         observeSensorFlow()
         observeOsnmaFlow()
-        if (SatelliteUtils.isGnssAntennaInfoSupported(getSystemService(Context.LOCATION_SERVICE) as LocationManager)) {
+        // Whatever GnssCapabilities.hasAntennaInfo() says, like the measurements and navigation
+        // messages: some phones don't declare what they deliver, and Android can report the
+        // capabilities only after GNSS started
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             observeAntennaFlow()
         }
     }
@@ -392,6 +408,8 @@ class ForegroundOnlyLocationService : LifecycleService() {
                 // Note - this Flow needs to be active so the Activity/Fragments get TTFF
                 // when it's created while the service is running in the background
                 currentSatellites = it.toSatelliteGroup()
+                // The signals tracked and used in the fix, for the GNSS capabilities screen
+                seenCapabilities?.onSatellites(it)
 
                 // Show location in notification
                 notificationManager.notify(
@@ -420,6 +438,7 @@ class ForegroundOnlyLocationService : LifecycleService() {
             .flowWithLifecycle(lifecycle, Lifecycle.State.STARTED)
             .onEach {
                 //Log.d(TAG, "Service NMEA: $it")
+                seenCapabilities?.onNmea()
                 GlobalScope.launch(Dispatchers.IO) {
                     if (writeNmeaToAndroidMonitor(app, prefs)) {
                         writeNmeaToAndroidStudio(
@@ -450,6 +469,7 @@ class ForegroundOnlyLocationService : LifecycleService() {
                 // Hand Galileo I/NAV pages to OSNMA right away: it uses the arrival time to work
                 // out the Galileo System Time of each page
                 osnmaRepository.onNavigationMessage(it)
+                seenCapabilities?.onNavigationMessage(it.type)
                 GlobalScope.launch(Dispatchers.IO) {
                     if (writeNavMessageToLogcat(app, prefs)) {
                         writeNavMessageToAndroidStudio(it)
@@ -476,6 +496,8 @@ class ForegroundOnlyLocationService : LifecycleService() {
                 //Log.d(TAG, "Service measurement: $it")
                 // The receiver clock helps OSNMA time the Galileo pages
                 osnmaRepository.onMeasurements(it)
+                // Carrier phase, AGC etc., for the GNSS capabilities screen
+                seenCapabilities?.onMeasurements(it)
                 GlobalScope.launch(Dispatchers.IO) {
                     if (writeMeasurementToLogcat(app, prefs)) {
                         for (m in it.measurements) {
@@ -564,6 +586,12 @@ class ForegroundOnlyLocationService : LifecycleService() {
             .flowWithLifecycle(lifecycle, Lifecycle.State.STARTED)
             .onEach {
                 //Log.d(TAG, "Service antennas: $it")
+                // For the GNSS capabilities screen (on the main thread, like the other flows)
+                seenCapabilities?.onAntennas(
+                    it.size,
+                    it.map { info -> CarrierFreqUtils.getCarrierFrequencyLabel(info) }
+                        .filter { band -> band != CarrierFreqUtils.CF_UNKNOWN && band != CarrierFreqUtils.CF_UNSUPPORTED }
+                )
                 GlobalScope.launch(Dispatchers.IO) {
                     if (writeAntennaInfoToFileCsv(app, prefs) || writeAntennaInfoToFileJson(app, prefs)) {
                         initLogging()

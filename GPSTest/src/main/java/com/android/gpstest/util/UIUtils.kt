@@ -21,6 +21,7 @@ import android.content.DialogInterface
 import android.content.Intent
 import android.location.Location
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.text.TextUtils
 import android.widget.CheckBox
@@ -197,16 +198,29 @@ internal object UIUtils {
     }
 
     /**
-     * The Help list: What's New, About, and Known Android issues. [openKnownIssues] opens the
-     * latter; MainActivity passes a function that keeps GNSS running while it's open.
+     * The Help list: What's New, About, Known Android issues and GNSS capabilities.
+     * [openKnownIssues] and [openCapabilities] open the latter two; MainActivity passes functions
+     * that keep GNSS running while they're open.
      */
-    fun createHelpDialog(activity: Activity, openKnownIssues: () -> Unit): Dialog {
+    fun createHelpDialog(
+        activity: Activity,
+        openKnownIssues: () -> Unit,
+        openCapabilities: () -> Unit
+    ): Dialog {
         val builder = AlertDialog.Builder(activity)
         builder.setTitle(R.string.title_help)
-        // The translated array only has the first two items. The name of the screen is added here,
-        // so the translation service can't overwrite it
+        // The translated array only has the first two items. The names of the screens are added
+        // here, so the translation service can't overwrite them. GNSS capabilities needs Android
+        // 14 (API 34)
         val options = activity.resources.getStringArray(R.array.main_help_options).take(2) +
-            activity.getString(R.string.navdrawer_item_known_issues)
+            listOfNotNull(
+                activity.getString(R.string.navdrawer_item_known_issues),
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    activity.getString(R.string.navdrawer_item_capabilities)
+                } else {
+                    null
+                }
+            )
         builder.setItems(
             options.toTypedArray()
         ) { dialog: DialogInterface?, which: Int ->
@@ -216,6 +230,7 @@ internal object UIUtils {
                 )
                 1 -> activity.startActivity(Intent(activity, HelpActivity::class.java))
                 2 -> openKnownIssues()
+                3 -> openCapabilities()
             }
         }
         return builder.create()
