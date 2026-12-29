@@ -24,6 +24,7 @@ import androidx.core.content.edit
 import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.SatelliteStatus
 import com.android.gpstest.library.util.CarrierFreqUtils
+import com.android.gpstest.library.util.SatelliteUtils
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -44,7 +45,7 @@ data class SeenCapabilities(
     val measurements: Boolean = false,
     /** GnssNavigationMessage types that arrived */
     val navTypes: Set<Int> = emptySet(),
-    /** A measurement with a valid accumulated delta range (carrier phase) */
+    /** A measurement with a valid, nonzero accumulated delta range (carrier phase) */
     val adr: Boolean = false,
     /** Automatic gain control levels */
     val agc: Boolean = false,
@@ -94,7 +95,10 @@ data class SeenCapabilities(
             GnssType.GALILEO to "E5b" -> listOf(GnssNavigationMessage.TYPE_GAL_I)
             GnssType.GALILEO to "E5a" -> listOf(GnssNavigationMessage.TYPE_GAL_F)
             GnssType.QZSS to "L1" -> listOf(GnssNavigationMessage.TYPE_QZS_L1CA)
-            GnssType.IRNSS to "L5" -> listOf(GnssNavigationMessage.TYPE_IRN_L5CA)
+            GnssType.IRNSS to "L5" -> listOf(
+                GnssNavigationMessage.TYPE_IRN_L5CA, GnssNavigationMessage.TYPE_IRN_L5
+            )
+            GnssType.IRNSS to "L1" -> listOf(GnssNavigationMessage.TYPE_IRN_L1)
             GnssType.SBAS to "L1" -> listOf(GnssNavigationMessage.TYPE_SBS)
             else -> emptyList()
         }
@@ -129,6 +133,9 @@ data class SeenCapabilities(
             GnssNavigationMessage.TYPE_GAL_I -> "Galileo I/NAV"
             GnssNavigationMessage.TYPE_GAL_F -> "Galileo F/NAV"
             GnssNavigationMessage.TYPE_IRN_L5CA -> "IRNSS L5 C/A"
+            // Both since Android 16
+            GnssNavigationMessage.TYPE_IRN_L5 -> "IRNSS L5"
+            GnssNavigationMessage.TYPE_IRN_L1 -> "IRNSS L1"
             else -> "0x%04X".format(type)
         }
 
@@ -250,10 +257,9 @@ object SeenCapabilitiesTracker {
         update(
             old.copy(
                 measurements = old.measurements || measurements.isNotEmpty(),
-                adr = old.adr || measurements.any {
-                    it.accumulatedDeltaRangeState and
-                            android.location.GnssMeasurement.ADR_STATE_VALID != 0
-                },
+                // Valid and not 0 m, as some drivers set the valid flag on empty values: the same
+                // check as for the device database
+                adr = old.adr || measurements.any { SatelliteUtils.isCarrierPhaseSupported(it) },
                 // Since Android 13 in the event (GnssAutomaticGainControl); before, per
                 // measurement, which some drivers still fill
                 agc = old.agc ||

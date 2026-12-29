@@ -90,6 +90,14 @@ class SeenCapabilitiesTest {
     }
 
     @Test
+    fun navigationMessageNames() {
+        assertEquals("Galileo I/NAV", SeenCapabilities.navTypeName(GnssNavigationMessage.TYPE_GAL_I))
+        assertEquals("IRNSS L5", SeenCapabilities.navTypeName(GnssNavigationMessage.TYPE_IRN_L5))
+        assertEquals("IRNSS L1", SeenCapabilities.navTypeName(GnssNavigationMessage.TYPE_IRN_L1))
+        assertEquals("0x7F01", SeenCapabilities.navTypeName(0x7F01))
+    }
+
+    @Test
     fun navigationMessagesByBand() {
         assertEquals(
             listOf(GnssNavigationMessage.TYPE_GPS_L1CA, GnssNavigationMessage.TYPE_GPS_CNAV2),
@@ -102,6 +110,14 @@ class SeenCapabilitiesTest {
         assertEquals(
             listOf(GnssNavigationMessage.TYPE_BDS_D1, GnssNavigationMessage.TYPE_BDS_D2),
             SeenCapabilities.navTypesForBand(GnssType.BEIDOU, "B1I")
+        )
+        assertEquals(
+            listOf(GnssNavigationMessage.TYPE_IRN_L5CA, GnssNavigationMessage.TYPE_IRN_L5),
+            SeenCapabilities.navTypesForBand(GnssType.IRNSS, "L5")
+        )
+        assertEquals(
+            listOf(GnssNavigationMessage.TYPE_IRN_L1),
+            SeenCapabilities.navTypesForBand(GnssType.IRNSS, "L1")
         )
         // No Android type for it
         assertEquals(emptyList<Int>(), SeenCapabilities.navTypesForBand(GnssType.GALILEO, "E6"))

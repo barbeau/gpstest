@@ -376,8 +376,9 @@ private data class CompareItem(
 /** The rows of "declared vs. seen", for the screen and for sharing as text alike */
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 private fun compareItems(context: Context, caps: GnssCapabilities, seen: SeenCapabilities): List<CompareItem> {
+    // With SBAS, which has its own row too: it arrives the same way, and if it's the only type
+    // this row would be seen without saying what
     val navNames = seen.navTypes
-        .filter { it != GnssNavigationMessage.TYPE_SBS }
         .map { SeenCapabilities.navTypeName(it) }
         .sorted()
         .joinToString(" · ")
