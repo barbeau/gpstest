@@ -57,6 +57,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -640,11 +641,16 @@ private fun SatelliteDetails(
             val used = stringResource(
                 if (status.usedInFix) R.string.status_used else R.string.status_not_used
             )
+            // Once per update, as it goes through all samples of the window
+            val average = remember(status, cn0History, version) {
+                cn0History?.average(status, nowMillis)
+            }
+            val averageText = average?.let { stringResource(R.string.status_details_cn0_average, it) }
             Text(
                 text = stringResource(
                     R.string.status_details_signal,
                     label,
-                    joined(frequency, cn0, baseband, used)
+                    joined(frequency, cn0, averageText, baseband, used)
                 ),
                 fontSize = 12.sp
             )
@@ -654,6 +660,7 @@ private fun SatelliteDetails(
                     history = cn0History,
                     version = version,
                     nowMillis = nowMillis,
+                    average = average,
                     modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
                 )
             }
@@ -769,7 +776,8 @@ private const val CHART_MAX_CN0 = 50f
  * C/N0 of the signal of [status] over time, from 10 to 50 dB-Hz with grid lines at 20, 30 and
  * 40 dB-Hz. The right edge is [nowMillis], the left edge the start of the [history]. The line uses
  * the sky view color of the latest C/N0. It's averaged per pixel column when the history changes
- * ([version]) or the width does ([Cn0History.line]), so drawing only connects the points.
+ * ([version]) or the width does ([Cn0History.line]), so drawing only connects the points. A
+ * dashed line in the same colour marks the [average] over the window.
  */
 @Composable
 private fun Cn0Chart(
@@ -777,6 +785,7 @@ private fun Cn0Chart(
     history: Cn0History,
     version: Long,
     nowMillis: Long,
+    average: Float?,
     modifier: Modifier = Modifier,
 ) {
     var width by remember { mutableStateOf(0) }
@@ -792,6 +801,15 @@ private fun Cn0Chart(
         for (cn0 in 20..40 step 10) {
             val y = chartY(cn0.toFloat())
             drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+        }
+        if (average != null) {
+            drawLine(
+                lineColor.copy(alpha = 0.75f),
+                Offset(0f, chartY(average)),
+                Offset(size.width, chartY(average)),
+                strokeWidth = 1.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
+            )
         }
         val stroke = 2.dp.toPx()
         for (i in 0 until line.size) {
