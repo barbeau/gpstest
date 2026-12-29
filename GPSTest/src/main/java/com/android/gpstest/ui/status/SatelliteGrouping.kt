@@ -18,6 +18,7 @@ package com.android.gpstest.ui.status
 import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.SatelliteStatus
 import com.android.gpstest.library.model.SbasType
+import com.android.gpstest.library.util.CarrierFreqUtils
 import java.util.Locale
 
 /**
@@ -182,9 +183,15 @@ fun groupSatellites(
             GroupedSatellite(
                 svid = id.second,
                 gnssType = id.first,
-                signals = signals.sortedByDescending {
-                    if (it.hasCarrierFrequency) it.carrierFrequencyHz else 0.0
-                }
+                signals = signals.sortedWith(
+                    compareByDescending<SatelliteStatus> {
+                        if (it.hasCarrierFrequency) it.carrierFrequencyHz else 0.0
+                    }.thenBy {
+                        CarrierFreqUtils.getCarrierFrequencyLabel(it)
+                    }.thenBy {
+                        if (it.hasCodeType) it.codeType.orEmpty() else ""
+                    }
+                )
             )
         }
         ConstellationGroup(

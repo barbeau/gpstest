@@ -783,5 +783,23 @@ class ForegroundOnlyLocationService : LifecycleService() {
         // Fixed request codes, so the PendingIntents are reused
         private const val OPEN_ACTIVITY_REQUEST_CODE = 0
         private const val STOP_SERVICE_REQUEST_CODE = 1
+
+        /**
+         * Stops tracking without a bound activity, the same way as the notification's stop
+         * button. Used by the Known issues screen when the user leaves the app from it and
+         * MainActivity, which normally stops GNSS, is gone.
+         */
+        fun stopTracking(context: Context) {
+            try {
+                context.startService(
+                    Intent(context, ForegroundOnlyLocationService::class.java)
+                        .putExtra(EXTRA_CANCEL_LOCATION_TRACKING_FROM_NOTIFICATION, true)
+                )
+            } catch (e: IllegalStateException) {
+                // Android doesn't allow starting a service from the background. With a running
+                // foreground service the app isn't in the background, so this is unlikely
+                Log.e(TAG, "Couldn't stop tracking", e)
+            }
+        }
     }
 }
