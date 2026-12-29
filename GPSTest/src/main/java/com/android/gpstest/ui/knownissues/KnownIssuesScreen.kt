@@ -21,7 +21,6 @@ import android.content.Intent
 import android.os.Build
 import android.widget.Toast
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -33,7 +32,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Card
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
@@ -43,7 +41,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -58,6 +55,8 @@ import com.android.gpstest.library.osnma.IssueResult
 import com.android.gpstest.library.osnma.IssueState
 import com.android.gpstest.library.osnma.KnownIssue
 import com.android.gpstest.library.osnma.KnownIssues
+import com.android.gpstest.ui.components.ChipColors
+import com.android.gpstest.ui.components.StatusChip
 import kotlinx.coroutines.flow.StateFlow
 import java.text.DateFormat
 import java.util.Date
@@ -213,26 +212,17 @@ private fun IssueCard(issue: KnownIssue, session: IssueResult?, state: OsnmaUiSt
 private val accentText: Color
     @Composable get() = if (MaterialTheme.colors.isLight) MaterialTheme.colors.primary else Color(0xFF9FA8DA)
 
-/** The state as a small label with white text */
+/** The state of an issue, as the chips of the OSNMA card */
 @Composable
 private fun StateChip(state: IssueState) {
     val (text, color) = when (state) {
-        IssueState.DETECTED -> R.string.known_issues_state_detected to Color(0xFFD32F2F)
-        IssueState.NOT_SEEN -> R.string.known_issues_state_not_seen to Color(0xFF388E3C)
+        IssueState.DETECTED -> R.string.known_issues_state_detected to ChipColors.Red
+        IssueState.NOT_SEEN -> R.string.known_issues_state_not_seen to ChipColors.Green
         IssueState.SEEN_BEFORE_UPDATE ->
-            R.string.known_issues_state_seen_before_update to Color(0xFFEF6C00)
-        IssueState.NOT_CHECKED -> R.string.known_issues_state_not_checked to Color(0xFF757575)
+            R.string.known_issues_state_seen_before_update to ChipColors.Amber
+        IssueState.NOT_CHECKED -> R.string.known_issues_state_not_checked to ChipColors.Gray
     }
-    Text(
-        text = stringResource(text).uppercase(),
-        color = Color.White,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(color)
-            .padding(horizontal = 6.dp, vertical = 1.dp)
-    )
+    StatusChip(stringResource(text).uppercase(), color)
 }
 
 /**
