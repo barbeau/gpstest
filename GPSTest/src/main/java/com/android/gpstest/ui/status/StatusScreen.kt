@@ -79,10 +79,17 @@ import com.android.gpstest.library.util.CarrierFreqUtils
 import com.android.gpstest.library.util.MathUtils
 import com.android.gpstest.library.util.PreferenceUtils
 import com.android.gpstest.library.util.PreferenceUtils.gnssFilter
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 
+/** @param closeDetails closes the open signal details of the grouped list with every value */
 @Composable
-fun StatusScreen(viewModel: SignalInfoViewModel, osnmaState: StateFlow<OsnmaUiState>) {
+fun StatusScreen(
+    viewModel: SignalInfoViewModel,
+    osnmaState: StateFlow<OsnmaUiState>,
+    closeDetails: Flow<Unit> = emptyFlow()
+) {
     //
     // Observe LiveData from ViewModel
     //
@@ -119,7 +126,7 @@ fun StatusScreen(viewModel: SignalInfoViewModel, osnmaState: StateFlow<OsnmaUiSt
         groupSatellites(sbasStatuses, false, sortOrder)
     }
     val osnmaMarks = osnma.status?.takeIf { osnma.enabled }?.marks() ?: emptyMap()
-    val groupedListState = rememberGroupedListState()
+    val groupedListState = rememberGroupedListState(closeDetails)
 
     // A lazy column, so that the group headers of the grouped list can stay at the top while
     // scrolling

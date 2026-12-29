@@ -38,6 +38,7 @@ import com.android.gpstest.ui.theme.AppTheme
 import com.android.gpstest.util.UIUtils.isStatusLayoutNew
 import com.android.gpstest.util.UIUtils.showStatusSortDialog
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.MutableSharedFlow
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -45,6 +46,9 @@ class StatusFragment : Fragment() {
 
     @Inject
     lateinit var osnmaRepository: OsnmaRepository
+
+    /** Closes the open signal details of the grouped list */
+    private val closeDetails = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?,
@@ -59,7 +63,7 @@ class StatusFragment : Fragment() {
                     // TODO - add "system dark setting" as an option in preferences - Issue #277
                     darkTheme = darkTheme(app, prefs)
                 ) {
-                    StatusScreen(viewModel = viewModel, osnmaState = osnmaRepository.state)
+                    StatusScreen(viewModel, osnmaRepository.state, closeDetails)
                 }
             }
         }
@@ -69,7 +73,7 @@ class StatusFragment : Fragment() {
         super.onHiddenChanged(hidden)
         if (hidden) {
             // The user switched to another screen - close the signal details
-            StatusDetails.closeAll()
+            closeDetails.tryEmit(Unit)
         }
     }
 

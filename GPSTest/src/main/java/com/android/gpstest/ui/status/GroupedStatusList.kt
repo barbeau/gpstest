@@ -42,10 +42,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -83,8 +85,7 @@ import com.android.gpstest.library.util.CarrierFreqUtils
 import com.android.gpstest.library.util.LibUIUtils
 import com.android.gpstest.library.util.MathUtils
 import java.util.Locale
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Adds the grouped satellite list to the Status screen's lazy column: one row per satellite (its
@@ -227,39 +228,43 @@ private fun DrawScope.drawGroupOutline(color: Color, first: Boolean, last: Boole
 }
 
 /**
- * What the user opened or collapsed in the grouped list. It lives as long as the Status screen
- * (see [rememberGroupedListState]), so after the app is restarted all groups are expanded and no
- * signal details are open. Open signal details are also closed whenever the user switches to
- * another screen (see [StatusDetails]); collapsed groups stay collapsed.
+ * What the user opened or collapsed in the grouped list. Kept while the Status screen exists, and
+ * also when Android creates it again, e.g. when the phone is rotated (see
+ * [rememberGroupedListState]). On a new start all groups are expanded and no signal details are
+ * open. Open signal details are also closed whenever the user switches to another screen;
+ * collapsed groups stay collapsed.
  */
-class GroupedListState {
+class GroupedListState(
+    satellitesWithDetails: List<String> = emptyList(),
+    collapsedGroups: List<String> = emptyList()
+) {
     /** Keys of the satellites whose signal details the user opened by tapping them */
-    val satellitesWithDetails = mutableStateListOf<String>()
+    val satellitesWithDetails = satellitesWithDetails.toMutableStateList()
 
     /** Keys of the groups the user collapsed. Groups are expanded by default. */
-    val collapsedGroups = mutableStateListOf<String>()
-}
+    val collapsedGroups = collapsedGroups.toMutableStateList()
 
-@Composable
-fun rememberGroupedListState(): GroupedListState {
-    val state = remember { GroupedListState() }
-    LaunchedEffect(state) {
-        StatusDetails.closeRequests.collect { state.satellitesWithDetails.clear() }
+    companion object {
+        val Saver = listSaver<GroupedListState, List<String>>(
+            save = { listOf(ArrayList(it.satellitesWithDetails), ArrayList(it.collapsedGroups)) },
+            restore = { GroupedListState(it[0], it[1]) }
+        )
     }
-    return state
 }
 
 /**
- * Closes the open signal details of the Status list, e.g. when the user switches to another
- * screen. The Status screen is only hidden then, so its state would otherwise survive.
+ * The state of the grouped list.
+ *
+ * @param closeDetails closes the open signal details with every value, e.g. when the user switches
+ * to another screen. The Status screen is only hidden then, so they would stay open otherwise.
  */
-object StatusDetails {
-    private val _closeRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val closeRequests: SharedFlow<Unit> = _closeRequests
-
-    fun closeAll() {
-        _closeRequests.tryEmit(Unit)
+@Composable
+fun rememberGroupedListState(closeDetails: Flow<Unit>): GroupedListState {
+    val state = rememberSaveable(saver = GroupedListState.Saver) { GroupedListState() }
+    LaunchedEffect(state, closeDetails) {
+        closeDetails.collect { state.satellitesWithDetails.clear() }
     }
+    return state
 }
 
 @Composable
