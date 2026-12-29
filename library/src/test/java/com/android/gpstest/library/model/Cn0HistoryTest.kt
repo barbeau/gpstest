@@ -177,6 +177,17 @@ class Cn0HistoryTest {
     }
 
     @Test
+    fun hasSamples_onlyWithinTheWindow() {
+        val history = history(windowMillis = 10_000)
+        history.add(listOf(signal()), 1_000)
+        // Nothing added since, so nothing was dropped either
+        now = 11_000
+        assertTrue(history.hasSamples(signal()))
+        now = 11_001
+        assertEquals(false, history.hasSamples(signal()))
+    }
+
+    @Test
     fun line_isEmptyWithoutSamplesOrWidth() {
         val history = history()
         assertEquals(0, history.line(signal(), 100, 0).size)

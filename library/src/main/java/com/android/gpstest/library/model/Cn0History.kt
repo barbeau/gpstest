@@ -71,9 +71,15 @@ class Cn0History(
         version++
     }
 
-    /** Whether there are samples of the signal of [status] */
+    /**
+     * Whether there are samples of the signal of [status] within the window. Old ones are only
+     * dropped when new ones are added, so a signal can still have some that are older
+     */
     @Synchronized
-    fun hasSamples(status: SatelliteStatus): Boolean = key(status) in signals
+    fun hasSamples(status: SatelliteStatus): Boolean {
+        val buffer = signals[key(status)] ?: return false
+        return buffer.size > 0 && buffer.timeAt(buffer.size - 1) >= nowMillis() - windowMillis
+    }
 
     /**
      * The samples of the signal of [status] as a line for a chart that is [columns] pixels wide,
