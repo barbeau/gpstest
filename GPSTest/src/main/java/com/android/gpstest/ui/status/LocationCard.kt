@@ -35,6 +35,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,8 +59,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -68,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -164,17 +168,50 @@ fun LocationCard(
             },
         elevation = 2.dp
     ) {
-        Box {
-            Row(
-                modifier = Modifier
-                    .horizontalScroll(rememberScrollState())
+        BoxWithConstraints {
+            TwoColumnBlocks(
+                cardWidthPx = constraints.maxWidth,
+                modifier = Modifier.horizontalScroll(rememberScrollState())
             ) {
-                LabelColumn1()
-                ValueColumn1(context, location, altitudeMsl, dop)
-                LabelColumn2(location)
-                ValueColumn2(location, ttff, dop, satelliteMetadata, firstFixElapsedMillis, visible)
+                Row {
+                    LabelColumn1()
+                    ValueColumn1(context, location, altitudeMsl, dop)
+                }
+                Row {
+                    LabelColumn2(location)
+                    ValueColumn2(location, ttff, dop, satelliteMetadata, firstFixElapsedMillis, visible)
+                }
             }
             LockIcon(fixState)
+        }
+    }
+}
+
+/**
+ * Lays out the fix card's two blocks of labels and values: the first at the left, the second as
+ * far right as the card allows, so free space ends up between them instead of to the right of the
+ * second block. If both don't fit, the second follows the first and the card scrolls horizontally.
+ *
+ * The second block's position only uses the widest width it had so far, so it doesn't move a little
+ * every second while the time, TTFF/TSFF and accuracy values change length.
+ */
+@Composable
+private fun TwoColumnBlocks(
+    cardWidthPx: Int,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val widestSecond = remember { IntArray(1) }
+    val endPaddingPx = with(LocalDensity.current) { 8.dp.roundToPx() }
+    Layout(content = content, modifier = modifier) { measurables, _ ->
+        val first = measurables[0].measure(Constraints())
+        val second = measurables[1].measure(Constraints())
+        widestSecond[0] = maxOf(widestSecond[0], second.width)
+        val secondX = maxOf(first.width, cardWidthPx - widestSecond[0] - endPaddingPx)
+        val width = maxOf(cardWidthPx, secondX + second.width)
+        layout(width, maxOf(first.height, second.height)) {
+            first.place(0, 0)
+            second.place(secondX, 0)
         }
     }
 }
