@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.AlertDialog
@@ -145,7 +146,7 @@ fun CapabilitiesScreen(
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onOpenKnownIssues) {
+                TextButton(onClick = onOpenKnownIssues, modifier = Modifier.touchTarget()) {
                     Text(
                         text = stringResource(R.string.capabilities_open_known_issues),
                         fontSize = 14.sp,
@@ -167,11 +168,14 @@ fun CapabilitiesScreen(
     }
 }
 
+/** At least 48 dp high: this Compose version's buttons are only 36 dp */
+private fun Modifier.touchTarget() = heightIn(min = 48.dp)
+
 /** "Clear what was seen", after asking: it may have taken weeks to see all of it */
 @Composable
 private fun ClearButton(onClear: () -> Unit) {
     var asking by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { asking = true }) {
+    TextButton(onClick = { asking = true }, modifier = Modifier.touchTarget()) {
         Text(text = stringResource(R.string.capabilities_clear), fontSize = 14.sp, color = accentText)
     }
     if (asking) {
