@@ -15,6 +15,8 @@
  */
 package com.android.gpstest.library.model
 
+import android.os.SystemClock
+import androidx.annotation.VisibleForTesting
 import kotlin.math.roundToLong
 
 /**
@@ -24,10 +26,14 @@ import kotlin.math.roundToLong
  * Samples are stored per signal in primitive ring buffers (12 bytes per sample) instead of objects,
  * so an hour at one sample per second stays at about 4 MB for 80 signals in view.
  *
- * Times are in milliseconds of a monotonic clock, passed in by the caller.
+ * @param windowMillis how far back it goes
+ * @param clockMillis the clock, in milliseconds. By default the time since the phone was started,
+ * which also counts while the phone sleeps (System.nanoTime() doesn't: samples from before would
+ * look recent afterwards)
  */
 class Cn0History(
     val windowMillis: Long = DEFAULT_WINDOW_MILLIS,
+    private val clockMillis: () -> Long = { SystemClock.elapsedRealtime() },
 ) {
     data class Sample(val timeMillis: Long, val cn0DbHz: Float)
 
@@ -41,9 +47,16 @@ class Cn0History(
     var version = 0L
         private set
 
-    /** Adds the C/N0 of all [statuses] at [nowMillis] and drops samples older than the window */
+    /**
+     * Now, on the clock of the history. The charts use it too, so their right edge is "now" and a
+     * time without reception shows up as empty space at the end.
+     */
+    fun nowMillis(): Long = clockMillis()
+
+    /** Adds the C/N0 of all [statuses] now and drops samples older than the window */
     @Synchronized
-    fun add(statuses: List<SatelliteStatus>, nowMillis: Long) {
+    fun add(statuses: List<SatelliteStatus>) {
+        val nowMillis = nowMillis()
         statuses.forEach { status ->
             if (status.cn0DbHz == SatelliteStatus.NO_DATA) return@forEach
             signals.getOrPut(key(status)) { SignalBuffer() }.add(nowMillis, status.cn0DbHz)
@@ -58,7 +71,62 @@ class Cn0History(
         version++
     }
 
-    /** Samples of the signal of [status], oldest first */
+    /** Whether there are samples of the signal of [status] */
+    @Synchronized
+    fun hasSamples(status: SatelliteStatus): Boolean = key(status) in signals
+
+    /**
+     * The samples of the signal of [status] as a line for a chart that is [columns] pixels wide,
+     * with [nowMillis] at its right edge and the window before it. With an hour of history there
+     * are more samples than pixels, so they're averaged per pixel column.
+     *
+     * The line starts anew where the signal wasn't received for more than [gapMillis]. The columns
+     * are averaged on each side of a gap separately, so a gap is never bridged, even when both
+     * sides are in neighbouring columns or in the same one.
+     *
+     * Reads the samples right from their arrays: a chart is drawn every second, and an object per
+     * sample would add up to thousands per second and signal.
+     */
+    @Synchronized
+    fun line(
+        status: SatelliteStatus,
+        columns: Int,
+        nowMillis: Long,
+        gapMillis: Long = DEFAULT_GAP_MILLIS,
+    ): Cn0Line {
+        val line = Cn0Line()
+        val buffer = signals[key(status)] ?: return line
+        if (columns <= 0) return line
+        val columnMillis = windowMillis.toDouble() / columns
+        var previousTime = 0L
+        // The column being averaged
+        var column = -1
+        var sum = 0f
+        var count = 0
+        var startsSegment = true
+        for (i in 0 until buffer.size) {
+            val time = buffer.timeAt(i)
+            val age = nowMillis - time
+            if (age < 0 || age > windowMillis) continue
+            val sampleColumn = (columns - 1 - (age / columnMillis).toInt()).coerceIn(0, columns - 1)
+            val gap = count > 0 && time - previousTime > gapMillis
+            if (count > 0 && (gap || sampleColumn != column)) {
+                line.add(column, sum / count, startsSegment)
+                startsSegment = gap
+                sum = 0f
+                count = 0
+            }
+            column = sampleColumn
+            sum += buffer.valueAt(i)
+            count++
+            previousTime = time
+        }
+        if (count > 0) line.add(column, sum / count, startsSegment)
+        return line
+    }
+
+    /** Samples of the signal of [status], oldest first, one object each: for tests */
+    @VisibleForTesting
     @Synchronized
     fun get(status: SatelliteStatus): List<Sample> {
         val buffer = signals[key(status)] ?: return emptyList()
@@ -118,13 +186,10 @@ class Cn0History(
          */
         const val DEFAULT_WINDOW_MILLIS = 60 * 60_000L
 
-        private const val INITIAL_CAPACITY = 64
+        /** A signal that wasn't received for longer than this has a gap in its [line] */
+        const val DEFAULT_GAP_MILLIS = 3_000L
 
-        /**
-         * The clock of the history (milliseconds, monotonic). The charts use it too, so their
-         * right edge is "now" and a time without reception shows up as empty space at the end.
-         */
-        fun nowMillis(): Long = System.nanoTime() / 1_000_000
+        private const val INITIAL_CAPACITY = 64
 
         /**
          * Identifies a signal: constellation, SBAS system, satellite ID and carrier frequency,
@@ -138,5 +203,40 @@ class Cn0History(
             }
             return "${status.gnssType.name}_${status.sbasType.name}_${status.svid}_$band"
         }
+    }
+}
+
+/**
+ * The C/N0 of a signal as the points of a line, from left to right: per point the pixel column,
+ * the average C/N0 there, and whether a new segment starts with it (at the first point and after a
+ * gap). See [Cn0History.line].
+ */
+class Cn0Line {
+    private var columns = IntArray(INITIAL_CAPACITY)
+    private var values = FloatArray(INITIAL_CAPACITY)
+    private var starts = BooleanArray(INITIAL_CAPACITY)
+    var size = 0
+        private set
+
+    fun column(i: Int): Int = columns[i]
+
+    fun cn0DbHz(i: Int): Float = values[i]
+
+    fun startsSegment(i: Int): Boolean = starts[i]
+
+    internal fun add(column: Int, cn0DbHz: Float, startsSegment: Boolean) {
+        if (size == columns.size) {
+            columns = columns.copyOf(size * 2)
+            values = values.copyOf(size * 2)
+            starts = starts.copyOf(size * 2)
+        }
+        columns[size] = column
+        values[size] = cn0DbHz
+        starts[size] = startsSegment
+        size++
+    }
+
+    private companion object {
+        const val INITIAL_CAPACITY = 64
     }
 }

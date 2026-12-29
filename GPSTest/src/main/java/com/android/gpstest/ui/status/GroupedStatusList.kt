@@ -15,6 +15,7 @@
  */
 package com.android.gpstest.ui.status
 
+import androidx.annotation.ColorRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -38,8 +39,12 @@ import androidx.compose.material.Surface
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -49,7 +54,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
@@ -81,7 +88,8 @@ import kotlinx.coroutines.flow.SharedFlow
  * scrolled, and tapping the header collapses the group.
  *
  * @param historyVersion [Cn0History.version] of [cn0History], so open charts redraw on every
- * update, also when the readings stay the same
+ * update, also when the readings stay the same. As a state, which only the open details read:
+ * updates don't recompose the rest of the screen
  */
 @OptIn(ExperimentalFoundationApi::class)
 fun LazyListScope.groupedStatusItems(
@@ -90,7 +98,7 @@ fun LazyListScope.groupedStatusItems(
     osnmaMarks: Map<Int, OsnmaMark>,
     cn0History: Cn0History?,
     state: GroupedListState,
-    historyVersion: Long = 0L,
+    historyVersion: State<Long>,
 ) {
     if (groups.isEmpty()) {
         // Like the classic table, nothing is shown for SBAS if there are no SBAS satellites
@@ -459,30 +467,32 @@ private fun cn0Fraction(cn0: Float): Float {
     return ((cn0 - min) / (max - min)).coerceIn(0.08f, 1f)
 }
 
-/** Same thresholds and colours as GpsSkyView.getSatelliteColor() */
+/** The C/N0 values and their colors, from weak to strong, as in GpsSkyView.getSatelliteColor() */
+private val CN0_THRESHOLDS = floatArrayOf(
+    LibUIUtils.MIN_VALUE_CN0,
+    21.67f,
+    33.3f,
+    LibUIUtils.MAX_VALUE_CN0
+)
+
 @Composable
 private fun cn0Color(cn0: Float): Color {
-    val thresholds = floatArrayOf(
-        LibUIUtils.MIN_VALUE_CN0,
-        21.67f,
-        33.3f,
-        LibUIUtils.MAX_VALUE_CN0
-    )
-    val colors = listOf(
-        colorResource(R.color.gray),
-        colorResource(R.color.red),
-        colorResource(R.color.yellow),
-        colorResource(R.color.green)
-    )
-    if (cn0 <= thresholds.first()) return colors.first()
-    if (cn0 >= thresholds.last()) return colors.last()
-    for (i in 0 until thresholds.size - 1) {
-        if (cn0 <= thresholds[i + 1]) {
-            val f = (cn0 - thresholds[i]) / (thresholds[i + 1] - thresholds[i])
-            return lerp(colors[i], colors[i + 1], f)
+    if (cn0 <= CN0_THRESHOLDS.first()) return colorResource(cn0ColorId(0))
+    for (i in 0 until CN0_THRESHOLDS.size - 1) {
+        if (cn0 <= CN0_THRESHOLDS[i + 1]) {
+            val f = (cn0 - CN0_THRESHOLDS[i]) / (CN0_THRESHOLDS[i + 1] - CN0_THRESHOLDS[i])
+            return lerp(colorResource(cn0ColorId(i)), colorResource(cn0ColorId(i + 1)), f)
         }
     }
-    return colors.last()
+    return colorResource(cn0ColorId(CN0_THRESHOLDS.size - 1))
+}
+
+@ColorRes
+private fun cn0ColorId(threshold: Int): Int = when (threshold) {
+    0 -> R.color.gray
+    1 -> R.color.red
+    2 -> R.color.yellow
+    else -> R.color.green
 }
 
 @Composable
@@ -509,23 +519,21 @@ private fun elevationAzimuth(status: SatelliteStatus): String {
 private fun SatelliteDetails(
     satellite: GroupedSatellite,
     cn0History: Cn0History?,
-    @Suppress("UNUSED_PARAMETER") historyVersion: Long,
+    historyVersion: State<Long>,
 ) {
-    // historyVersion isn't read: as a parameter it makes this recompose (and read the history
-    // again) on every update of the history, also when the readings stay the same.
-    // Samples of all signals, by the signal's position. The right edge of the charts is now, on
-    // the history's clock, so the signals' charts line up and a time without reception shows as
-    // empty space on the right.
-    val history = satellite.signals.map { cn0History?.get(it) ?: emptyList() }
-    val hasHistory = history.any { it.isNotEmpty() }
-    val nowMillis = Cn0History.nowMillis()
+    // Read here, not further up, so an update of the history only recomposes the open details. The
+    // right edge of the charts is now, on the history's clock, so the signals' charts line up and
+    // a time without reception shows as empty space on the right
+    val version = historyVersion.value
+    val nowMillis = remember(version) { cn0History?.nowMillis() ?: 0L }
+    val hasHistory = cn0History != null && satellite.signals.any { cn0History.hasSamples(it) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colors.onSurface.copy(alpha = 0.05f))
             .padding(start = 66.dp, end = 12.dp, top = 4.dp, bottom = 6.dp)
     ) {
-        satellite.signals.forEachIndexed { index, status ->
+        satellite.signals.forEach { status ->
             val label = carrierLabel(status).ifEmpty { "\u2013" }
             val frequency = if (status.hasCarrierFrequency) {
                 stringResource(
@@ -556,11 +564,10 @@ private fun SatelliteDetails(
             )
             if (cn0History != null && hasHistory) {
                 Cn0Chart(
-                    // By position: two signals can compare equal, so indexOf could pick the
-                    // wrong one
-                    samples = history[index],
+                    status = status,
+                    history = cn0History,
+                    version = version,
                     nowMillis = nowMillis,
-                    windowMillis = cn0History.windowMillis,
                     modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
                 )
             }
@@ -681,96 +688,55 @@ private fun satelliteDescription(
 private const val CHART_MIN_CN0 = 10f
 private const val CHART_MAX_CN0 = 50f
 
-/** Breaks the line where a signal wasn't received for more than this time */
-private const val CHART_GAP_MILLIS = 3_000L
-
 /**
- * C/N0 of a signal over time, from 10 to 50 dB-Hz with grid lines at 20, 30 and 40 dB-Hz. The right
- * edge is [nowMillis], the left edge [windowMillis] earlier. The line uses the sky view color of
- * the latest C/N0.
- *
- * With an hour of history there are more samples than pixels, so the samples are averaged per pixel
- * column and the line connects the columns. The samples are first split into segments where the
- * signal wasn't received for more than [CHART_GAP_MILLIS], and averaged per column within each
- * segment, so a gap is never bridged, even when both sides fall into neighbouring columns.
+ * C/N0 of the signal of [status] over time, from 10 to 50 dB-Hz with grid lines at 20, 30 and
+ * 40 dB-Hz. The right edge is [nowMillis], the left edge the start of the [history]. The line uses
+ * the sky view color of the latest C/N0. It's averaged per pixel column when the history changes
+ * ([version]) or the width does ([Cn0History.line]), so drawing only connects the points.
  */
 @Composable
 private fun Cn0Chart(
-    samples: List<Cn0History.Sample>,
+    status: SatelliteStatus,
+    history: Cn0History,
+    version: Long,
     nowMillis: Long,
-    windowMillis: Long,
     modifier: Modifier = Modifier,
 ) {
-    val lineColor = cn0Color(samples.lastOrNull()?.cn0DbHz ?: CHART_MIN_CN0)
+    var width by remember { mutableStateOf(0) }
+    val line = remember(status, history, version, width) { history.line(status, width, nowMillis) }
+    val lineColor = cn0Color(if (line.size > 0) line.cn0DbHz(line.size - 1) else CHART_MIN_CN0)
     val gridColor = MaterialTheme.colors.onSurface.copy(alpha = 0.12f)
     Canvas(
         modifier = modifier
             .fillMaxWidth()
             .height(28.dp)
+            .onSizeChanged { width = it.width }
     ) {
-        fun y(cn0: Float): Float {
-            val clamped = cn0.coerceIn(CHART_MIN_CN0, CHART_MAX_CN0)
-            return size.height * (1f - (clamped - CHART_MIN_CN0) / (CHART_MAX_CN0 - CHART_MIN_CN0))
+        for (cn0 in 20..40 step 10) {
+            val y = chartY(cn0.toFloat())
+            drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
         }
-
-        listOf(20f, 30f, 40f).forEach {
-            drawLine(gridColor, Offset(0f, y(it)), Offset(size.width, y(it)), strokeWidth = 1f)
-        }
-
-        val columns = size.width.toInt().coerceAtLeast(1)
-        val columnMillis = windowMillis.toFloat() / columns
         val stroke = 2.dp.toPx()
-
-        // Draws one segment (no gap inside): its samples averaged per column, the columns
-        // connected; a dot at the start, so a single sample is visible too
-        fun drawSegment(sums: FloatArray, counts: IntArray, first: Int, last: Int) {
-            var previousColumn = -1
-            var previousY = 0f
-            for (column in first..last) {
-                if (counts[column] == 0) continue
-                val x = column + 0.5f
-                val yValue = y(sums[column] / counts[column])
-                if (previousColumn >= 0) {
-                    drawLine(
-                        lineColor,
-                        Offset(previousColumn + 0.5f, previousY),
-                        Offset(x, yValue),
-                        strokeWidth = stroke,
-                        cap = StrokeCap.Round
-                    )
-                } else {
-                    drawCircle(lineColor, radius = stroke / 2, center = Offset(x, yValue))
-                }
-                previousColumn = column
-                previousY = yValue
+        for (i in 0 until line.size) {
+            val point = Offset(line.column(i) + 0.5f, chartY(line.cn0DbHz(i)))
+            if (line.startsSegment(i)) {
+                // A dot at the start, so a single sample is visible too
+                drawCircle(lineColor, radius = stroke / 2, center = point)
+            } else {
+                drawLine(
+                    lineColor,
+                    Offset(line.column(i - 1) + 0.5f, chartY(line.cn0DbHz(i - 1))),
+                    point,
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round
+                )
             }
         }
-
-        // Per-column sums of the current segment; reset after each segment is drawn
-        val sums = FloatArray(columns)
-        val counts = IntArray(columns)
-        var firstColumn = -1
-        var lastColumn = -1
-        var previousTime = Long.MIN_VALUE
-        samples.forEach { sample ->
-            val age = nowMillis - sample.timeMillis
-            if (age < 0 || age > windowMillis) return@forEach
-            val column = (columns - 1 - (age / columnMillis).toInt()).coerceIn(0, columns - 1)
-            if (firstColumn >= 0 && sample.timeMillis - previousTime > CHART_GAP_MILLIS) {
-                // Gap: finish the segment so far and start a new one
-                drawSegment(sums, counts, firstColumn, lastColumn)
-                for (c in firstColumn..lastColumn) {
-                    sums[c] = 0f
-                    counts[c] = 0
-                }
-                firstColumn = -1
-            }
-            if (firstColumn < 0) firstColumn = column
-            lastColumn = column
-            sums[column] += sample.cn0DbHz
-            counts[column]++
-            previousTime = sample.timeMillis
-        }
-        if (firstColumn >= 0) drawSegment(sums, counts, firstColumn, lastColumn)
     }
+}
+
+/** The height of [cn0] in the chart */
+private fun DrawScope.chartY(cn0: Float): Float {
+    val clamped = cn0.coerceIn(CHART_MIN_CN0, CHART_MAX_CN0)
+    return size.height * (1f - (clamped - CHART_MIN_CN0) / (CHART_MAX_CN0 - CHART_MIN_CN0))
 }

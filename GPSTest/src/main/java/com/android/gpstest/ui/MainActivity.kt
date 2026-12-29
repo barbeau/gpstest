@@ -711,6 +711,8 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
         val success =
             IOUtils.deleteAidingData(app, getSystemService(LOCATION_SERVICE) as LocationManager)
         if (success) {
+            // The charts of the signals start again with the cold start
+            signalInfoViewModel.clearCn0History()
             Toast.makeText(
                 this, getString(R.string.delete_aiding_data_success),
                 Toast.LENGTH_SHORT

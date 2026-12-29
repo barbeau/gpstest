@@ -88,8 +88,10 @@ fun StatusScreen(viewModel: SignalInfoViewModel, osnmaState: StateFlow<OsnmaUiSt
     //
     val location: Location by viewModel.location.observeAsState(Location("default"))
     val ttff: String by viewModel.ttff.observeAsState("")
-    // Changes of the C/N0 history, so open charts in the grouped list redraw on every update
-    val cn0HistoryVersion: Long by viewModel.cn0HistoryVersion.observeAsState(0L)
+    // Changes of the C/N0 history, so open charts in the grouped list redraw on every update. Not
+    // read here (no "by"), only by the open signal details: it changes every second, which would
+    // recompose the whole screen
+    val cn0HistoryVersion: State<Long> = viewModel.cn0HistoryVersion.observeAsState(0L)
     val altitudeMsl: Double by viewModel.altitudeMsl.observeAsState(Double.NaN)
     val dop: DilutionOfPrecision by viewModel.dop.observeAsState(DilutionOfPrecision(Double.NaN,Double.NaN,Double.NaN))
     val satelliteMetadata: SatelliteMetadata by viewModel.filteredSatelliteMetadata.observeAsState(
@@ -108,11 +110,12 @@ fun StatusScreen(viewModel: SignalInfoViewModel, osnmaState: StateFlow<OsnmaUiSt
         p.getInt(key, 0)
     }
 
+    // Only for the grouped list; the classic table doesn't need them
     val sortOrder = GroupedSortOrder.fromIndex(groupedSortIndex)
-    val gnssGroups = remember(gnssStatuses, sortOrder) {
+    val gnssGroups = if (classicList) emptyList() else remember(gnssStatuses, sortOrder) {
         groupSatellites(gnssStatuses, true, sortOrder)
     }
-    val sbasGroups = remember(sbasStatuses, sortOrder) {
+    val sbasGroups = if (classicList) emptyList() else remember(sbasStatuses, sortOrder) {
         groupSatellites(sbasStatuses, false, sortOrder)
     }
     val osnmaMarks = osnma.status?.takeIf { osnma.enabled }?.marks() ?: emptyMap()
