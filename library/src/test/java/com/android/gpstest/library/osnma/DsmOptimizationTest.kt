@@ -2154,6 +2154,93 @@ class DsmOptimizationTest {
     }
 
     @Test
+    fun engine_retryPendingKroot_paddingArrivalPreservesChronologicalOrder() {
+        val keyPair = KeyPairGenerator.getInstance("EC").apply {
+            initialize(OsnmaCrypto.Curve.P256.spec, SecureRandom(ByteArray(16) { 9 }))
+        }.generateKeyPair()
+        val pkid = 2
+        val pubKey = OsnmaPublicKey.fromSec1(
+            pkid,
+            OsnmaCrypto.compress(OsnmaCrypto.Curve.P256, keyPair.public as ECPublicKey),
+            KeySource.IMPORTED
+        )!!
+        val header1 = ((NmaStatus.OPERATIONAL.ordinal shl 6) or (1 shl 4) or
+            (Cpks.NOMINAL.ordinal shl 1)).toByte()
+        val header2 = ((NmaStatus.OPERATIONAL.ordinal shl 6) or (2 shl 4) or
+            (Cpks.NOMINAL.ordinal shl 1)).toByte()
+        val kroot1 = buildSignedKroot(
+            keyPair, header1, pkid, chainId = 1, krootWn = 1400, krootTowh = 10,
+            krootKey = ByteArray(16) { 0x33 }
+        )
+        val kroot2 = buildSignedKroot(
+            keyPair, header2, pkid, chainId = 2, krootWn = 1400, krootTowh = 11,
+            krootKey = ByteArray(16) { 0x44 }
+        )
+        val sigEnd = DsmKroot(kroot1).signatureEndByte!!
+        assertEquals(93, sigEnd)
+        val padPos = (sigEnd until kroot1.size).first { kroot1[it] != 0.toByte() }
+        val padBlock = padPos / DsmAssembler.BLOCK_BYTES
+        val padPage = (padPos % DsmAssembler.BLOCK_BYTES) + 2
+
+        val sf0 = Gst(1400, 10 * 3600)
+        val sf1 = Gst(1400, 10 * 3600 + 1800) // > 13 subframes later so header1 is pruned
+        val sf2 = Gst(1400, 10 * 3600 + 1830)
+
+        fun feedScenario(corruptLatePadding: Boolean): OsnmaEngine {
+            val engine = OsnmaEngine(null, emptyList(), config = OsnmaConfig())
+            // sf0: older KROOT A (dsmId = 11) completes through signature only (missing all padding)
+            for (b in 0 until 7) {
+                feedDsmBlock(
+                    engine, svn = b + 1, subframe = sf0, nmaHeader = header1,
+                    dsmId = 11, blockId = b, blockBytes = kroot1.copyOfRange(b * 13, (b + 1) * 13)
+                )
+            }
+            feedDsmBlock(
+                engine, svn = 8, subframe = sf0, nmaHeader = header1,
+                dsmId = 11, blockId = 7, blockBytes = kroot1.copyOfRange(7 * 13, 8 * 13),
+                pages = 2..3
+            )
+            // sf1: newer KROOT B (dsmId = 0) completes fully
+            for (b in 0 until 8) {
+                feedDsmBlock(
+                    engine, svn = b + 1, subframe = sf1, nmaHeader = header2,
+                    dsmId = 0, blockId = b, blockBytes = kroot2.copyOfRange(b * 13, (b + 1) * 13)
+                )
+            }
+            // sf2: a single trailing padding byte arrives for older KROOT A
+            val lateBlock = kroot1.copyOfRange(padBlock * 13, (padBlock + 1) * 13)
+            if (corruptLatePadding) {
+                lateBlock[padPos % DsmAssembler.BLOCK_BYTES] =
+                    (lateBlock[padPos % DsmAssembler.BLOCK_BYTES].toInt() xor 0xFF).toByte()
+            }
+            feedDsmBlock(
+                engine, svn = 9, subframe = sf2, nmaHeader = header2,
+                dsmId = 11, blockId = padBlock, blockBytes = lateBlock,
+                pages = padPage..padPage
+            )
+            assertEquals(0, engine.statistics.krootVerified)
+            engine.addPublicKey(pubKey)
+            return engine
+        }
+
+        // 1) Valid late padding byte updates KROOT A without bumping it past newer KROOT B
+        val validEngine = feedScenario(corruptLatePadding = false)
+        assertEquals(2, validEngine.statistics.krootVerified)
+        assertEquals(0, validEngine.statistics.krootFailed)
+        assertEquals(2, validEngine.status().chainInForce)
+        assertEquals(NmaHeader(header2.toInt() and 0xFF), validEngine.status().nmaHeader)
+        assertEquals(2, validEngine.status().teslaKey?.chain?.chainId)
+
+        // 2) Corrupted late padding byte is reflected in the updated pending record and fails A
+        //    while leaving newer KROOT B verified and active
+        val corruptEngine = feedScenario(corruptLatePadding = true)
+        assertEquals(1, corruptEngine.statistics.krootVerified)
+        assertEquals(1, corruptEngine.statistics.krootFailed)
+        assertEquals(2, corruptEngine.status().chainInForce)
+        assertEquals(NmaHeader(header2.toInt() and 0xFF), corruptEngine.status().nmaHeader)
+    }
+
+    @Test
     fun engine_baselineConfig_preservesOriginalHeaderPendingAndRetryWindowBehavior() {
         val real = captureRealKroot()
         val krootBytes = real.dsmKroot

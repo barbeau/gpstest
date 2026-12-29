@@ -629,7 +629,7 @@ class OsnmaEngine internal constructor(
                 val sameSnapshot = !config.isBaseline &&
                     existing != null &&
                     existing.generation == generation &&
-                    existing.dsm.data.contentEquals(dsm.data)
+                    sameKrootSignedPrefix(existing.dsm, dsm)
                 pendingKroots[dsmId] = if (sameSnapshot) {
                     PendingKroot(
                         dsm,
@@ -770,6 +770,16 @@ class OsnmaEngine internal constructor(
             val current = currentKey() ?: return
             tryTeslaKey(subframe, current.chain.keyFirstPage)
         }
+    }
+
+    private fun sameKrootSignedPrefix(a: DsmKroot, b: DsmKroot): Boolean {
+        val sigEndA = a.signatureEndByte ?: a.data.size
+        val sigEndB = b.signatureEndByte ?: b.data.size
+        if (sigEndA != sigEndB || a.data.size != b.data.size) return false
+        for (i in 0 until sigEndA) {
+            if (a.data[i] != b.data[i]) return false
+        }
+        return true
     }
 
     private fun retryPendingKroot() {
