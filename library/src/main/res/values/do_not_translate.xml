@@ -190,6 +190,8 @@
     <string name="capability_title_gnss_cf">GNSS CFs: %1$s\n</string>
     <string name="capability_title_supported_sbas">Supported SBAS: %1$s\n</string>
     <string name="capability_title_sbas_cf">SBAS CFs: %1$s\n</string>
+    <string name="capability_title_duplicate_carrier_statuses">Duplicate CFs: %1$s\n</string>
+    <string name="capability_title_unknown_carrier_statuses">Unknown CFs: %1$s\n</string>
     <string name="capability_title_got_fix">Got fix: %1$b\n</string>
     <string name="capability_title_num_antennas">Number GNSS antennas: %1$d\n</string>
     <string name="capability_title_antenna_cfs">GNSS antenna CFs: %1$s\n</string>

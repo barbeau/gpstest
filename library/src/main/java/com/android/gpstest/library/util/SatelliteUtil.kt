@@ -32,6 +32,7 @@ import com.android.gpstest.library.util.CarrierFreqUtils.CF_UNSUPPORTED
 import com.android.gpstest.library.util.CarrierFreqUtils.getCarrierFrequencyLabel
 import com.android.gpstest.library.util.CarrierFreqUtils.isPrimaryCarrier
 import com.android.gpstest.library.util.SatelliteUtils.createGnssSatelliteKey
+import java.util.Locale
 
 internal interface GnssStatusReader {
     val satelliteCount: Int
@@ -95,7 +96,60 @@ object SatelliteUtil {
             }
             satStatuses.add(satStatus)
         }
+        if (SatelliteUtils.isCodeTypeSupported(sdkInt)) {
+            disambiguateIrnssSiblingCodeTypes(satStatuses)
+        }
         return satStatuses
+    }
+
+    /**
+     * On Android 17+ (API 37+), some GNSS HALs (e.g., MediaTek MT6686, #889) hardcode the legacy
+     * 1176.45 MHz (L5) frequency for all NavIC (IRNSS) entries even when tracking both L5 and L1
+     * from second-generation NVS satellites (such as NVS-01 / ID 10). While RINEX 4.00 code types
+     * "D" and "P" are exclusive to NavIC L1 and handled directly in [CarrierFreqUtils.getIrnssCf],
+     * "X" is used for NavIC L1 Data+Pilot (civilian SPS) as well as L5/S Restricted Service (B+C).
+     * When the same NavIC SVID reports an L5 signal ("A", "B", or "C") at ~1176.45 MHz alongside a
+     * sibling signal at ~1176.45 MHz with codeType "X", mark the "X" signal as NavIC L1 without
+     * mutating its raw [SatelliteStatus.carrierFrequencyHz] or [SatelliteStatus.codeType].
+     */
+    private fun disambiguateIrnssSiblingCodeTypes(statuses: List<SatelliteStatus>) {
+        val irnssSvidsWithL5Code = HashSet<Int>()
+        for (s in statuses) {
+            if (s.gnssType == GnssType.IRNSS &&
+                s.hasCarrierFrequency &&
+                s.hasCodeType &&
+                MathUtils.fuzzyEquals(
+                    MathUtils.toMhz(s.carrierFrequencyHz),
+                    1176.45,
+                    CarrierFreqUtils.CF_TOLERANCE_MHZ
+                ) &&
+                isIrnssL5CodeType(s.codeType)
+            ) {
+                irnssSvidsWithL5Code.add(s.svid)
+            }
+        }
+        if (irnssSvidsWithL5Code.isEmpty()) {
+            return
+        }
+        for (s in statuses) {
+            if (s.gnssType == GnssType.IRNSS &&
+                irnssSvidsWithL5Code.contains(s.svid) &&
+                s.hasCarrierFrequency &&
+                s.hasCodeType &&
+                "X" == s.codeType &&
+                MathUtils.fuzzyEquals(
+                    MathUtils.toMhz(s.carrierFrequencyHz),
+                    1176.45,
+                    CarrierFreqUtils.CF_TOLERANCE_MHZ
+                )
+            ) {
+                s.isDisambiguatedIrnssL1 = true
+            }
+        }
+    }
+
+    private fun isIrnssL5CodeType(codeType: String?): Boolean {
+        return "A" == codeType || "B" == codeType || "C" == codeType
     }
 
     /**
@@ -112,8 +166,8 @@ object SatelliteUtil {
         val satellites: MutableMap<String, Satellite> = HashMap()
         var numSignalsUsed = 0
         var numSignalsInView = 0
-        var numSatsUsed = 0
-        var numSatsInView = 0
+        val satsUsed: MutableSet<String> = HashSet()
+        val satsInView: MutableSet<String> = HashSet()
         val supportedGnss: MutableSet<GnssType> = HashSet()
         val supportedGnssCfs: MutableSet<String> = HashSet()
         val supportedSbas: MutableSet<SbasType> = HashSet()
@@ -129,15 +183,17 @@ object SatelliteUtil {
             return SatelliteGroup(satellites, SatelliteMetadata())
         }
         for (s in this) {
+            val key = createGnssSatelliteKey(s)
             if (s.usedInFix) {
                 numSignalsUsed++
+                satsUsed.add(key)
             }
             if (s.cn0DbHz != SatelliteStatus.NO_DATA) {
                 numSignalsInView++
+                satsInView.add(key)
             }
 
             // Save the supported GNSS or SBAS type
-            val key = createGnssSatelliteKey(s)
             if (s.gnssType != GnssType.UNKNOWN) {
                 if (s.gnssType != GnssType.SBAS) {
                     supportedGnss.add(s.gnssType)
@@ -179,12 +235,6 @@ object SatelliteUtil {
                 satStatuses[carrierLabel] = s
                 val sat = Satellite(key, satStatuses)
                 satellites[key] = sat
-                if (s.usedInFix) {
-                    numSatsUsed++
-                }
-                if (s.cn0DbHz != SatelliteStatus.NO_DATA) {
-                    numSatsInView++
-                }
             } else {
                 // Add signal to existing satellite
                 val sat = satellites[key]
@@ -205,16 +255,8 @@ object SatelliteUtil {
                     if (frequenciesInUse > 1) {
                         isDualFrequencyPerSatInUse = true
                     }
-                    if (frequenciesInUse == 1 && s.usedInFix) {
-                        // The new frequency we just added was the first in use for this satellite
-                        numSatsUsed++
-                    }
                     if (frequenciesInView > 1) {
                         isDualFrequencyPerSatInView = true
-                    }
-                    if (frequenciesInView == 1 && s.cn0DbHz != SatelliteStatus.NO_DATA) {
-                        // The new frequency we just added was the first in view for this satellite
-                        numSatsInView++
                     }
                 } else {
                     // This shouldn't happen - we found a satellite signal with the same constellation, sat ID, and carrier frequency (including multiple "unknown" or "unsupported" frequencies) as an existing one
@@ -228,8 +270,8 @@ object SatelliteUtil {
                 numSignalsInView,
                 numSignalsUsed,
                 this.size,
-                numSatsInView,
-                numSatsUsed,
+                satsInView.size,
+                satsUsed.size,
                 satellites.size,
                 supportedGnss,
                 supportedGnssCfs,
@@ -243,6 +285,47 @@ object SatelliteUtil {
                 isNonPrimaryCarrierFreqInUse
             )
         )
+    }
+
+    /**
+     * Formats [statuses] (such as [SatelliteMetadata.duplicateCarrierStatuses] or
+     * [SatelliteMetadata.unknownCarrierStatuses]) into a sorted, locale-independent diagnostic
+     * summary for Send Feedback reports (#889).
+     */
+    @JvmStatic
+    fun formatCarrierFrequencyDiagnostics(
+        statuses: Map<String, SatelliteStatus>,
+        sdkInt: Int = Build.VERSION.SDK_INT
+    ): String {
+        if (statuses.isEmpty()) {
+            return ""
+        }
+        return statuses.entries
+            .sortedBy { it.key }
+            .joinToString(", ") { (key, status) ->
+                val displayKey = IOUtils.replaceNavstar(key)
+                val details = ArrayList<String>(2)
+                if (status.hasCarrierFrequency) {
+                    details.add(
+                        String.format(
+                            Locale.US,
+                            "%.3f MHz",
+                            MathUtils.toMhz(status.carrierFrequencyHz)
+                        )
+                    )
+                }
+                if (SatelliteUtils.isCodeTypeSupported(sdkInt) &&
+                    status.hasCodeType &&
+                    !status.codeType.isNullOrEmpty()
+                ) {
+                    details.add("code=${status.codeType}")
+                }
+                if (details.isEmpty()) {
+                    displayKey
+                } else {
+                    "$displayKey (${details.joinToString(", ")})"
+                }
+            }
     }
 
     /**

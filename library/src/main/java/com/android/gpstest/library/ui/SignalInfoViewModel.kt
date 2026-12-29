@@ -37,6 +37,7 @@ import com.android.gpstest.library.model.SatelliteStatus
 import com.android.gpstest.library.model.SbasType
 import com.android.gpstest.library.util.CarrierFreqUtils.getCarrierFrequencyLabel
 import com.android.gpstest.library.util.FormatUtils.formatTtff
+import com.android.gpstest.library.util.MathUtils
 import com.android.gpstest.library.util.NmeaUtils
 import com.android.gpstest.library.util.PreferenceUtil
 import com.android.gpstest.library.util.PreferenceUtils
@@ -249,10 +250,10 @@ class SignalInfoViewModel @Inject constructor(
                 }
             }
             1 -> {
-                // Sort by Carrier Frequency (raw CF, then label to group L5s, E5a, etc.)
+                // Sort by Carrier Frequency (nominal/effective CF, then label to group L5s, E5a, etc.)
                 status.sortedWith(
                     compareBy<SatelliteStatus> {
-                        it.carrierFrequencyHz
+                        effectiveSortCarrierFrequencyHz(it)
                     }.thenBy {
                         getCarrierFrequencyLabel(it)
                     }.thenBy {
@@ -279,7 +280,7 @@ class SignalInfoViewModel @Inject constructor(
                         compareBy<SatelliteStatus> {
                             it.gnssType
                         }.thenBy {
-                            it.carrierFrequencyHz
+                            effectiveSortCarrierFrequencyHz(it)
                         }.thenBy {
                             getCarrierFrequencyLabel(it)
                         }.thenBy {
@@ -291,7 +292,7 @@ class SignalInfoViewModel @Inject constructor(
                         compareBy<SatelliteStatus> {
                             it.sbasType
                         }.thenBy {
-                            it.carrierFrequencyHz
+                            effectiveSortCarrierFrequencyHz(it)
                         }.thenBy {
                             getCarrierFrequencyLabel(it)
                         }.thenBy {
@@ -387,14 +388,25 @@ class SignalInfoViewModel @Inject constructor(
         _fixState.value = FixState.NotAcquired
     }
 
+    private fun effectiveSortCarrierFrequencyHz(status: SatelliteStatus): Double {
+        if (status.gnssType == GnssType.IRNSS &&
+            status.hasCarrierFrequency &&
+            "L1" == getCarrierFrequencyLabel(status) &&
+            !MathUtils.fuzzyEquals(MathUtils.toMhz(status.carrierFrequencyHz), 1575.42, 1.0)
+        ) {
+            return 1575420000.0
+        }
+        return status.carrierFrequencyHz
+    }
+
     private fun onNmeaMessage(message: String, timestamp: Long) {
-        if (message.startsWith("\$GPGGA") || message.startsWith("\$GNGNS") || message.startsWith("\$GNGGA")) {
+        if (NmeaUtils.isGgaOrGnsSentence(message)) {
             val altitudeMsl = NmeaUtils.getAltitudeMeanSeaLevel(message)
             if (altitudeMsl != null && started) {
                 _altitudeMsl.value = altitudeMsl
             }
         }
-        if (message.startsWith("\$GNGSA") || message.startsWith("\$GPGSA")) {
+        if (NmeaUtils.isGsaSentence(message)) {
             val dop = NmeaUtils.getDop(message)
             if (dop != null && started) {
                 _dop.value = dop

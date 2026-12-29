@@ -32,6 +32,7 @@ import com.android.gpstest.library.data.SharedNavMessageManager
 import com.android.gpstest.library.data.SharedNmeaManager
 import com.android.gpstest.library.data.SharedSensorManager
 import com.android.gpstest.library.model.GnssType
+import com.android.gpstest.library.model.SatelliteStatus
 import com.android.gpstest.library.model.SbasType
 import com.android.gpstest.library.ui.SignalInfoViewModel
 import com.android.gpstest.library.util.CarrierFreqUtils
@@ -542,6 +543,68 @@ class SignalInfoViewModelTest {
                     assertEquals("L1", CarrierFreqUtils.getCarrierFrequencyLabel(sorted[0]))
                     assertEquals("L1C", CarrierFreqUtils.getCarrierFrequencyLabel(sorted[1]))
                 }
+            }
+        } finally {
+            if (originalSort == null) {
+                prefs.edit().remove(sortKey).commit()
+            } else {
+                prefs.edit().putString(sortKey, originalSort).commit()
+            }
+        }
+    }
+
+    /**
+     * Test NavIC ID 10 (NVS-01) L5 + misreported-1176.45-MHz L1 ("D") disambiguation and sorting
+     * on API 37+, plus duplicate-CF satellite used/in-view counting on pre-API-37 (#889)
+     */
+    @Test
+    fun testNavicId10DisambiguationSortingAndDuplicateCfCounts() {
+        val context = getTargetContext()
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        val sortKey = context.getString(com.android.gpstest.library.R.string.pref_key_default_sat_sort)
+        val sortOptions = context.resources.getStringArray(com.android.gpstest.library.R.array.sort_sats)
+        val originalSort = prefs.getString(sortKey, null)
+        val model = SignalInfoViewModel(
+            context,
+            context.applicationContext as Application,
+            repository,
+            prefs
+        )
+        try {
+            val navic10L5 = SatelliteStatus(
+                10, GnssType.IRNSS, SatelliteStatus.NO_DATA, true, false, false, 60f, 140f
+            ).apply {
+                hasCarrierFrequency = true
+                carrierFrequencyHz = 1176450000.0
+                hasCodeType = true
+                codeType = "A"
+            }
+            val navic10L1Misreported = SatelliteStatus(
+                10, GnssType.IRNSS, 34f, true, true, true, 60f, 140f
+            ).apply {
+                hasCarrierFrequency = true
+                carrierFrequencyHz = 1176450000.0
+                hasCodeType = true
+                codeType = "D"
+            }
+
+            prefs.edit().putString(sortKey, sortOptions[4]).commit()
+            model.updateStatus(context, listOf(navic10L5, navic10L1Misreported), prefs)
+
+            // On all API levels, satellite 10 must be counted as 1 sat in view and 1 sat used
+            assertEquals(1, model.filteredSatelliteMetadata.value?.numSatsTotal)
+            assertEquals(1, model.filteredSatelliteMetadata.value?.numSatsInView)
+            assertEquals(1, model.filteredSatelliteMetadata.value?.numSatsUsed)
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+                assertEquals(0, model.duplicateCarrierStatuses.size)
+                assertEquals(setOf("L1", "L5"), model.getSupportedGnssCfs())
+                val sorted = model.filteredGnssStatuses.value.orEmpty()
+                // In Constellation + Carrier Frequency sort (1176.45 MHz L5 before 1575.42 MHz L1)
+                assertEquals("L5", CarrierFreqUtils.getCarrierFrequencyLabel(sorted[0]))
+                assertEquals("L1", CarrierFreqUtils.getCarrierFrequencyLabel(sorted[1]))
+            } else {
+                assertEquals(1, model.duplicateCarrierStatuses.size)
             }
         } finally {
             if (originalSort == null) {

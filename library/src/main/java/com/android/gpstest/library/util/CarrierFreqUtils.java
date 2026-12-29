@@ -86,7 +86,11 @@ public class CarrierFreqUtils {
             case GALILEO:
                 return getGalileoCf(cfMhz);
             case IRNSS:
-                return getIrnssCf(cfMhz);
+                if (SatelliteUtils.isCodeTypeSupported(sdkInt)
+                        && status.isDisambiguatedIrnssL1()) {
+                    return "L1";
+                }
+                return getIrnssCf(cfMhz, codeType);
             case SBAS:
                 return getSbasCf(svid, cfMhz);
             case UNKNOWN:
@@ -241,20 +245,43 @@ public class CarrierFreqUtils {
     }
 
     /**
-     * Returns carrier frequency labels for the Indian IRNSS carrier frequencies
+     * Returns carrier frequency labels for the Indian IRNSS/NavIC carrier frequencies
      * @param carrierFrequencyMhz carrier frequency in MHz
      * @return carrier frequency label
      */
     public static String getIrnssCf(double carrierFrequencyMhz) {
+        return getIrnssCf(carrierFrequencyMhz, null);
+    }
+
+    /**
+     * Returns carrier frequency labels for the Indian IRNSS/NavIC carrier frequencies, using the
+     * optional RINEX 4.00 / {@code GnssStatus.getCodeType(int)} {@code codeType} to identify
+     * NavIC L1 signals ("D" for NavIC L1 Data, "P" for NavIC L1 Pilot) when a device GNSS HAL
+     * hardcodes the legacy 1176.45 MHz (L5) frequency for all IRNSS entries (#889)
+     *
+     * @param carrierFrequencyMhz carrier frequency in MHz
+     * @param codeType optional RINEX 4.00 signal code type
+     * @return carrier frequency label
+     */
+    public static String getIrnssCf(double carrierFrequencyMhz, @Nullable String codeType) {
         if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1575.42, CF_TOLERANCE_MHZ)) {
             return "L1";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1176.45, CF_TOLERANCE_MHZ)) {
-            return "L5";
+            return isIrnssL1OnlyCodeType(codeType) ? "L1" : "L5";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 2492.028, CF_TOLERANCE_MHZ)) {
             return "S";
         } else {
             return CF_UNKNOWN;
         }
+    }
+
+    /**
+     * Returns true if the provided RINEX 4.00 / {@code GnssStatus.getCodeType(int)} code type
+     * exists exclusively on NavIC L1 ("D" for NavIC L1 Data or "P" for NavIC L1 Pilot, neither of
+     * which exists on NavIC L5 or S-band), false otherwise
+     */
+    private static boolean isIrnssL1OnlyCodeType(@Nullable String codeType) {
+        return "D".equals(codeType) || "P".equals(codeType);
     }
 
     /**
