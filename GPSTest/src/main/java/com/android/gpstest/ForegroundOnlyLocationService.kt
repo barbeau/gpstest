@@ -120,6 +120,42 @@ class ForegroundOnlyLocationService : LifecycleService() {
     private var currentLocation: Location? = null
     private var currentSatellites: SatelliteGroup = SatelliteGroup(emptyMap(), SatelliteMetadata())
 
+    /**
+     * Opens the app from the notifications, like the launcher icon does. MainActivity is
+     * singleInstance, so an existing instance is reused via onNewIntent() and keeps its state
+     * (screen, view model and C/N0 history). ACTION_MAIN + CATEGORY_LAUNCHER keeps the back
+     * behavior of an app started from the launcher (Android 12 and later: back moves the task to
+     * the background instead of finishing the activity) if the activity has to be created again.
+     *
+     * Created once and reused, as buildNotification() runs about twice per second and every new
+     * request code would register another PendingIntent with the system.
+     */
+    private val openActivityPendingIntent: PendingIntent? by lazy {
+        PendingIntentCompat.getActivity(
+            applicationContext,
+            OPEN_ACTIVITY_REQUEST_CODE,
+            Intent(this, MainActivity::class.java).apply {
+                action = Intent.ACTION_MAIN
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                flags = FLAG_ACTIVITY_NEW_TASK
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT,
+            false
+        )
+    }
+
+    /** The notification's stop button; created once, like [openActivityPendingIntent] */
+    private val stopServicePendingIntent: PendingIntent? by lazy {
+        PendingIntentCompat.getService(
+            applicationContext,
+            STOP_SERVICE_REQUEST_CODE,
+            Intent(this, ForegroundOnlyLocationService::class.java)
+                .putExtra(EXTRA_CANCEL_LOCATION_TRACKING_FROM_NOTIFICATION, true),
+            PendingIntent.FLAG_UPDATE_CURRENT,
+            false
+        )
+    }
+
     // Repository of location data that the service will observe, injected via Hilt
     @Inject
     lateinit var repository: LocationRepository
@@ -496,13 +532,6 @@ class ForegroundOnlyLocationService : LifecycleService() {
         }
         val satellites = svns.joinToString(", ") { "E%02d".format(it) }
         val text = getString(R.string.osnma_failure_notification_text, satellites)
-        val openIntent = PendingIntentCompat.getActivity(
-            applicationContext,
-            OSNMA_NOTIFICATION_ID,
-            Intent(this, MainActivity::class.java).apply { flags = FLAG_ACTIVITY_NEW_TASK },
-            0,
-            false
-        )
         val notification =
             NotificationCompat.Builder(applicationContext, OSNMA_NOTIFICATION_CHANNEL)
                 .setContentTitle(getString(R.string.osnma_failure_notification_title))
@@ -513,7 +542,7 @@ class ForegroundOnlyLocationService : LifecycleService() {
                 .setPriority(NotificationCompat.PRIORITY_HIGH) // For < API 26
                 .setCategory(NotificationCompat.CATEGORY_ERROR)
                 .setAutoCancel(true)
-                .setContentIntent(openIntent)
+                .setContentIntent(openActivityPendingIntent)
                 .build()
         try {
             notificationManager.notify(OSNMA_NOTIFICATION_ID, notification)
@@ -626,34 +655,8 @@ class ForegroundOnlyLocationService : LifecycleService() {
             .bigText(summaryText)
             .setBigContentTitle(titleText)
 
-        // 3. Set up main Intent/Pending Intents for notification
-        val launchActivityIntent = Intent(this, MainActivity::class.java).apply {
-            // Bring the running app back like the launcher icon does. MainActivity is singleInstance,
-            // so an existing instance is reused (onNewIntent with a normal pause/resume) and keeps its
-            // state - screen, view model and C/N0 history. FLAG_ACTIVITY_CLEAR_TASK used to be set
-            // here, which recreated the activity and view model from scratch on every tap.
-            flags = FLAG_ACTIVITY_NEW_TASK
-        }
-        val openActivityPendingIntent = PendingIntentCompat.getActivity(
-            applicationContext,
-            System.currentTimeMillis().toInt(),
-            launchActivityIntent,
-            0,
-            false
-        )
-
-        val cancelIntent = Intent(this, ForegroundOnlyLocationService::class.java).apply {
-            putExtra(EXTRA_CANCEL_LOCATION_TRACKING_FROM_NOTIFICATION, true)
-        }
-        val stopServicePendingIntent = PendingIntentCompat.getService(
-            applicationContext,
-            System.currentTimeMillis().toInt(),
-            cancelIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT,
-            false
-        )
-
-        // 4. Build and issue the notification.
+        // 3. Build and issue the notification (openActivityPendingIntent and
+        // stopServicePendingIntent are created once per service, not per update).
         // Notification Channel Id is ignored for Android pre O (26).
         val notificationCompatBuilder =
             NotificationCompat.Builder(applicationContext, NOTIFICATION_CHANNEL)
@@ -776,5 +779,9 @@ class ForegroundOnlyLocationService : LifecycleService() {
         private const val OSNMA_NOTIFICATION_CHANNEL = "gpstest_osnma_warnings"
 
         private const val UNBIND_DELAY_MILLIS = 3_000L
+
+        // Fixed request codes, so the PendingIntents are reused
+        private const val OPEN_ACTIVITY_REQUEST_CODE = 0
+        private const val STOP_SERVICE_REQUEST_CODE = 1
     }
 }
