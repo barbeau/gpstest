@@ -74,6 +74,7 @@ import com.android.gpstest.ui.sky.SkyFragment
 import com.android.gpstest.ui.status.StatusFragment
 import com.android.gpstest.util.BuildUtils
 import com.android.gpstest.util.UIUtils
+import com.android.gpstest.util.WindowInsetsUtils
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.google.zxing.integration.android.IntentIntegrator
 import dagger.hilt.android.AndroidEntryPoint
@@ -179,7 +180,10 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
         val view = binding.root
         setContentView(view)
 
-        benchmarkController = BenchmarkControllerImpl(this, findViewById(R.id.mainlayout))
+        val mainLayout = findViewById<View>(R.id.mainlayout)
+        WindowInsetsUtils.applyToolbarAndContentInsets(binding.toolbar, mainLayout)
+
+        benchmarkController = BenchmarkControllerImpl(this, mainLayout)
 
         // Set initial Benchmark view visibility here - we can't do it before setContentView() b/c views aren't inflated yet
         if (accuracyFragment != null && currentNavDrawerPosition == NavigationDrawerFragment.NAVDRAWER_ITEM_ACCURACY) {

@@ -25,6 +25,7 @@ import android.util.Log
 import com.android.gpstest.library.R
 import com.android.gpstest.library.osnma.BuiltInKroot
 import com.android.gpstest.library.osnma.GalileoKeys
+import com.android.gpstest.library.osnma.InavLayout
 import com.android.gpstest.library.osnma.InavLayoutDetector
 import com.android.gpstest.library.osnma.InavPage
 import com.android.gpstest.library.osnma.InavPageAssembler
@@ -93,8 +94,8 @@ data class OsnmaUiState(
     val pagesRepaired: Long = 0,
     /** Pages dropped because the platform delivered them twice */
     val pagesRepeated: Long = 0,
-    /** Bit offset of the page in the platform's data (0 as documented, 4 on some devices) */
-    val layoutOffsetBits: Int? = null,
+    /** Detected I/NAV data layout in the platform's 29-byte messages, or null while undecided */
+    val dataLayout: InavLayout? = null,
     /** Page times are estimated with the receiver's GNSS clock (GnssClock) */
     val timingUsesReceiverClock: Boolean = false,
     /** Why the receiver clock is or isn't used for page timing */
@@ -211,6 +212,7 @@ class OsnmaRepository @Inject constructor(
     private var lastPublishMillis = 0L
     private var inavPages = 0L
     private var crcFailures = 0
+    private var crcZeroFailures = 0
     private var crcChecked = 0
     private var trustPlatformParity = false
     private var clockOffsetSeconds: Long? = null
@@ -333,9 +335,12 @@ class OsnmaRepository @Inject constructor(
         val svid = message.svid
         val data = message.data ?: return
         val parityPassed = (message.status and GnssNavigationMessage.STATUS_PARITY_PASSED) != 0
-        // For Galileo I/NAV: subframe number in the frame (1-24)
+        // For Galileo I/NAV: subframe number in the frame (1-24) and word type (0-63)
         val subframeNumber = message.messageId
-        executor.execute { process(svid, data, parityPassed, arrival, wallClock, subframeNumber) }
+        val submessageId = message.submessageId
+        executor.execute {
+            process(svid, data, parityPassed, arrival, wallClock, subframeNumber, submessageId)
+        }
     }
 
     private fun process(
@@ -344,10 +349,18 @@ class OsnmaRepository @Inject constructor(
         parityPassed: Boolean,
         arrival: Long,
         wallClock: Long,
-        subframeNumber: Int
+        subframeNumber: Int,
+        submessageId: Int
     ) {
         if (!isEnabled()) return
-        val received = layout.read(data)
+        // After a long gap (tracking stopped), start over before reading the first page of the new
+        // session: TESLA keys can only be followed for about a day and the time anchors are stale
+        if (data.size >= InavPage.SIZE_BYTES &&
+            lastArrivalMillis != 0L && arrival - lastArrivalMillis > RESET_GAP_MILLIS
+        ) {
+            resetEngine()
+        }
+        val received = layout.read(data, submessageId)
         if (received == null) {
             pagesWrongSize++
             Log.w(
@@ -356,12 +369,6 @@ class OsnmaRepository @Inject constructor(
             )
             publish(force = false)
             return
-        }
-
-        // After a long gap (tracking stopped), start over: TESLA keys can only be followed for
-        // about a day and the time anchors are stale
-        if (lastArrivalMillis != 0L && arrival - lastArrivalMillis > RESET_GAP_MILLIS) {
-            resetEngine()
         }
         lastArrivalMillis = arrival
         inavPages++
@@ -384,25 +391,28 @@ class OsnmaRepository @Inject constructor(
         val pageArrival = assembled.arrivalMillis
         val pageWallClock = wallClock - (arrival - pageArrival)
 
-        // Some platforms might not fill in the CRC. If it fails on practically every page while
-        // the platform says the parity passed, rely on the platform instead. Pages that pass the
-        // CRC prove that it's filled in, so then the platform's flag isn't used.
+        // Some platforms might not fill in the CRC (leaving all 24 CRC bits zero). If the CRC
+        // fails on practically every page with a zero CRC field while the platform says parity
+        // passed, rely on the platform instead. Non-zero failing CRCs indicate bit errors or an
+        // unrecognized HAL byte layout that must not be fed raw into the time tracker and engine.
         if (!trustPlatformParity && page.isNominal) {
             crcChecked++
             if (!page.crcOk) {
                 crcFailures++
                 if (parityPassed) crcFailedButParityPassed++
+                if (page.receivedCrc == 0) crcZeroFailures++
             }
-            // Only if the platform says those pages are fine: otherwise they're just bit errors
             if (crcChecked >= 100 && crcFailures >= crcChecked * 99 / 100 &&
-                crcFailedButParityPassed > crcFailures * 9 / 10
+                crcFailedButParityPassed > crcFailures * 9 / 10 &&
+                crcZeroFailures > crcFailures * 9 / 10
             ) {
                 trustPlatformParity = true
-                Log.w(TAG, "I/NAV CRC failing on most pages; trusting platform parity status")
+                Log.w(TAG, "I/NAV CRC bits appear omitted (zero); trusting platform parity status")
             }
         }
-        // Corrupted pages must not reach the time tracker (wrong time stamps) or the engine
-        val valid = if (trustPlatformParity) parityPassed else page.crcOk
+        // Corrupted pages (and pages whose layout recovery failed) must not reach the time tracker
+        // or the engine
+        val valid = page.layoutValid && (if (trustPlatformParity) parityPassed else page.crcOk)
         if (!valid) {
             pagesCorrupted++
             // Shown in the page grid as arrived but unusable, placed by its arrival time
@@ -564,9 +574,11 @@ class OsnmaRepository @Inject constructor(
         estimator.reset()
         timeTracker.reset()
         assembler.reset()
+        if (layout.layout == null) layout.reset()
         inavPages = 0
         crcChecked = 0
         crcFailures = 0
+        crcZeroFailures = 0
         trustPlatformParity = false
         clockOffsetSeconds = null
         pagesWithoutTime = 0
@@ -600,7 +612,7 @@ class OsnmaRepository @Inject constructor(
             inavSeenBefore = inavSeen,
             pagesRepaired = assembler.repaired,
             pagesRepeated = assembler.repeated,
-            layoutOffsetBits = layout.offsetBits,
+            dataLayout = layout.layout,
             timingUsesReceiverClock = timeTracker.usingReceiverClock,
             receiverClockStatus = receiverClockStatus,
             lastVerifiedKroot = lastVerifiedKroot,
