@@ -52,10 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -87,6 +84,9 @@ import com.android.gpstest.library.osnma.OsnmaStatistics
 import com.android.gpstest.library.osnma.OsnmaStatus
 import com.android.gpstest.library.osnma.OsnmaStatus.Phase
 import com.android.gpstest.library.util.SatelliteUtils
+import com.android.gpstest.ui.components.ChipColors
+import com.android.gpstest.ui.components.ChipFlow
+import com.android.gpstest.ui.components.StatusChip
 import com.android.gpstest.library.osnma.OsnmaWarning
 import com.android.gpstest.library.osnma.SatelliteAuthStatus
 import com.android.gpstest.library.osnma.SubframePageView
@@ -94,18 +94,13 @@ import com.android.gpstest.library.osnma.TimeSync
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-// Chip backgrounds (white text on top)
-private val Green = Color(0xFF2E7D32)
-private val Amber = Color(0xFFB26A00)
-
 /** Green for text, readable on light and dark cards */
 private val greenText: Color
-    @Composable get() = if (MaterialTheme.colors.isLight) Green else Color(0xFF81C784)
+    @Composable get() = if (MaterialTheme.colors.isLight) ChipColors.Green else Color(0xFF81C784)
 
 /** Amber for text, readable on light and dark cards */
 private val amberText: Color
-    @Composable get() = if (MaterialTheme.colors.isLight) Amber else Color(0xFFFFB74D)
-private val Gray = Color(0xFF757575)
+    @Composable get() = if (MaterialTheme.colors.isLight) ChipColors.Amber else Color(0xFFFFB74D)
 
 /**
  * Shows the state of Galileo OSNMA (Open Service Navigation Message Authentication): whether
@@ -312,85 +307,26 @@ private fun SatelliteCount(mark: OsnmaMark, count: Int) {
 @Composable
 private fun MainStateChip(main: OsnmaMainState) {
     val (color, textId) = when (main) {
-        OsnmaMainState.NO_DATA -> Pair(Gray, R.string.osnma_chip_no_data)
-        OsnmaMainState.IN_PROGRESS -> Pair(Amber, R.string.osnma_chip_waiting)
-        OsnmaMainState.AUTHENTICATED -> Pair(Green, R.string.osnma_chip_authenticated)
-        OsnmaMainState.DONT_USE -> Pair(MaterialTheme.colors.error, R.string.osnma_chip_dont_use)
-        OsnmaMainState.ALERT -> Pair(MaterialTheme.colors.error, R.string.osnma_chip_alert)
+        OsnmaMainState.NO_DATA -> Pair(ChipColors.Gray, R.string.osnma_chip_no_data)
+        OsnmaMainState.IN_PROGRESS -> Pair(ChipColors.Amber, R.string.osnma_chip_waiting)
+        OsnmaMainState.AUTHENTICATED -> Pair(ChipColors.Green, R.string.osnma_chip_authenticated)
+        OsnmaMainState.DONT_USE -> Pair(ChipColors.Red, R.string.osnma_chip_dont_use)
+        OsnmaMainState.ALERT -> Pair(ChipColors.Red, R.string.osnma_chip_alert)
         OsnmaMainState.TIME_NOT_VERIFIED ->
-            Pair(MaterialTheme.colors.error, R.string.osnma_chip_time)
+            Pair(ChipColors.Red, R.string.osnma_chip_time)
     }
-    Chip(stringResource(textId), color)
+    StatusChip(stringResource(textId), color)
 }
 
 /** The chip of a warning (see [OsnmaWarning]), shown next to the main state chip */
 @Composable
 private fun WarningChip(warning: OsnmaWarning) {
     val (color, textId) = when (warning) {
-        OsnmaWarning.FAILED_TAGS -> Pair(MaterialTheme.colors.error, R.string.osnma_chip_failures)
-        OsnmaWarning.POOR_RECEPTION -> Pair(Amber, R.string.osnma_chip_poor_reception)
-        OsnmaWarning.SLOW_MAC_ONLY -> Pair(Amber, R.string.osnma_chip_slow_mac)
+        OsnmaWarning.FAILED_TAGS -> Pair(ChipColors.Red, R.string.osnma_chip_failures)
+        OsnmaWarning.POOR_RECEPTION -> Pair(ChipColors.Amber, R.string.osnma_chip_poor_reception)
+        OsnmaWarning.SLOW_MAC_ONLY -> Pair(ChipColors.Amber, R.string.osnma_chip_slow_mac)
     }
-    Chip(stringResource(textId), color)
-}
-
-/**
- * Places its children side by side, vertically centered, and continues on the next line when
- * the width runs out (like FlowRow, which this Compose version doesn't have)
- */
-@Composable
-private fun ChipFlow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val gapPx = with(LocalDensity.current) { 6.dp.roundToPx() }
-    Layout(content = content, modifier = modifier) { measurables, constraints ->
-        val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0)) }
-        // Split into lines that fit the available width
-        val lines = mutableListOf<MutableList<Placeable>>()
-        var lineWidth = 0
-        placeables.forEach { p ->
-            val line = lines.lastOrNull()
-            if (line == null || lineWidth + gapPx + p.width > constraints.maxWidth) {
-                lines.add(mutableListOf(p))
-                lineWidth = p.width
-            } else {
-                line.add(p)
-                lineWidth += gapPx + p.width
-            }
-        }
-        val lineHeights = lines.map { line -> line.maxOf { it.height } }
-        val height = lineHeights.sum() + gapPx / 2 * (lines.size - 1).coerceAtLeast(0)
-        val contentWidth = lines.maxOfOrNull { line ->
-            line.sumOf { it.width } + gapPx * (line.size - 1)
-        } ?: 0
-        layout(
-            contentWidth.coerceIn(constraints.minWidth, constraints.maxWidth),
-            height.coerceIn(constraints.minHeight, constraints.maxHeight)
-        ) {
-            var y = 0
-            lines.forEachIndexed { i, line ->
-                var x = 0
-                line.forEach { p ->
-                    p.placeRelative(x, y + (lineHeights[i] - p.height) / 2)
-                    x += p.width + gapPx
-                }
-                y += lineHeights[i] + gapPx / 2
-            }
-        }
-    }
-}
-
-/** A small rounded label with white bold text on [color] */
-@Composable
-private fun Chip(text: String, color: Color) {
-    Text(
-        text = text,
-        color = Color.White,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(color)
-            .padding(start = 6.dp, end = 6.dp, top = 1.dp, bottom = 1.dp)
-    )
+    StatusChip(stringResource(textId), color)
 }
 
 /** One sentence explaining the current state, shown at the top of the expanded card */
@@ -900,7 +836,7 @@ private fun PageCell(state: PageState, size: Dp = PAGE_CELL) {
                 Modifier
                     .size(3.dp)
                     .clip(CircleShape)
-                    .background(Gray)
+                    .background(ChipColors.Gray)
             )
         }
     }

@@ -33,6 +33,7 @@ import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.Satellite
 import com.android.gpstest.library.model.SatelliteGroup
 import com.android.gpstest.library.model.SatelliteMetadata
+import com.android.gpstest.library.model.Cn0History
 import com.android.gpstest.library.model.SatelliteStatus
 import com.android.gpstest.library.model.SbasType
 import com.android.gpstest.library.util.CarrierFreqUtils.getCarrierFrequencyLabel
@@ -72,6 +73,17 @@ class SignalInfoViewModel @Inject constructor(
     //
     // LiveData observed by Composables
     //
+
+    /**
+     * C/N0 of each signal over the last hour ([Cn0History.DEFAULT_WINDOW_MILLIS]), for the Status
+     * screen's signal details. Kept when GNSS is stopped and started again
+     */
+    val cn0History = Cn0History()
+
+    // Changes of cn0History, so the Status screen redraws its charts on every update, also when
+    // the readings (and so allStatuses) stay the same
+    private val _cn0HistoryVersion = MutableLiveData(0L)
+    val cn0HistoryVersion: LiveData<Long> = _cn0HistoryVersion
 
     // All statuses BEFORE filtering
     private val _allStatuses = MutableLiveData<List<SatelliteStatus>>()
@@ -214,6 +226,8 @@ class SignalInfoViewModel @Inject constructor(
     @ExperimentalCoroutinesApi
     @VisibleForTesting
     fun updateStatus(context: Context, status: List<SatelliteStatus>, prefs: SharedPreferences) {
+        cn0History.add(status)
+        _cn0HistoryVersion.value = cn0History.version
         _allStatuses.value = status
         _allSatellitesGroup.value = status.toSatelliteGroup()
 
@@ -549,10 +563,20 @@ class SignalInfoViewModel @Inject constructor(
     }
 
     /**
+     * Forgets the C/N0 history, e.g. for a cold start after the assistance data was deleted. Not
+     * part of [reset], which also runs when GNSS is only stopped.
+     */
+    fun clearCn0History() {
+        cn0History.clear()
+        _cn0HistoryVersion.value = cn0History.version
+    }
+
+    /**
      * Called when the lifecycle of the observer is ended
      */
     override fun onCleared() {
         super.onCleared()
         reset()
+        clearCn0History()
     }
 }

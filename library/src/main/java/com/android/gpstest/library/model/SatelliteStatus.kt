@@ -17,7 +17,9 @@ package com.android.gpstest.library.model
 
 /**
  * Mirrors the GnssStatus class (https://developer.android.com/reference/android/location/GnssStatus),
- * but uses internal GnssType and SbasType values for GNSS and SBAS constellations
+ * but uses internal GnssType and SbasType values for GNSS and SBAS constellations. All values are
+ * in the constructor, so two are only equal if all of them are, and the screens also update when
+ * e.g. only the baseband C/N0 changed.
  */
 data class SatelliteStatus @JvmOverloads constructor(
     val svid: Int,

@@ -30,7 +30,12 @@ import com.android.gpstest.library.osnma.InavLayoutDetector
 import com.android.gpstest.library.osnma.InavPage
 import com.android.gpstest.library.osnma.InavPageAssembler
 import com.android.gpstest.library.osnma.InavTimeTracker
+import com.android.gpstest.library.osnma.IssueResult
 import com.android.gpstest.library.osnma.KeySource
+import com.android.gpstest.library.osnma.KnownIssue
+import com.android.gpstest.library.osnma.KnownIssueChecks
+import com.android.gpstest.library.osnma.KnownIssues
+import com.android.gpstest.library.osnma.KnownIssuesHistory
 import com.android.gpstest.library.osnma.OsnmaCardState
 import com.android.gpstest.library.osnma.OsnmaEngine
 import com.android.gpstest.library.osnma.OsnmaEstimate
@@ -103,7 +108,11 @@ data class OsnmaUiState(
     /** The last DSM-KROOT verified from the signal (hex, see BuiltInKroot), for logging */
     val lastVerifiedKroot: String? = null,
     /** What authentication is waiting for and how long it may take, or null if it isn't waiting */
-    val estimate: OsnmaEstimate? = null
+    val estimate: OsnmaEstimate? = null,
+    /** What this session found out about the [KnownIssue]s */
+    val knownIssueResults: Map<KnownIssue, IssueResult> = emptyMap(),
+    /** What all sessions on this Android build (and earlier ones) found out about them */
+    val knownIssuesHistory: KnownIssuesHistory = KnownIssuesHistory()
 ) {
     /**
      * Pages arrive, but too many are missing to complete the OSNMA subframes, or they stopped.
@@ -199,8 +208,9 @@ class OsnmaRepository @Inject constructor(
     private var inavSeen =
         prefs.getBoolean(context.getString(R.string.pref_key_osnma_inav_seen), false)
 
-    private val _state =
-        MutableStateFlow(OsnmaUiState(enabled = isEnabled(), inavSeenBefore = inavSeen))
+    private val _state = MutableStateFlow(
+        OsnmaUiState(enabled = isEnabled(), inavSeenBefore = inavSeen)
+    )
     val state: StateFlow<OsnmaUiState> = _state
 
     // Only accessed from the executor thread
@@ -240,6 +250,13 @@ class OsnmaRepository @Inject constructor(
     private var pagesParityPassed = 0L
     private var pagesCorrupted = 0L
     private var crcFailedButParityPassed = 0L
+
+    // Results of the "Known Android issues" checks of earlier sessions, per Android build. In
+    // their own preferences file, which isn't backed up or moved to another phone. Loaded in init,
+    // so they aren't read from disk on the main thread, which creates this repository
+    private val observationPrefs by lazy { KnownIssuesStore.preferences(context) }
+    private var knownIssuesHistory = KnownIssuesHistory()
+    private var knownIssueResults: Map<KnownIssue, IssueResult> = emptyMap()
 
     private val listener = object : OsnmaEngine.Listener {
         override fun onPublicKeyAuthenticated(key: OsnmaPublicKey) {
@@ -293,6 +310,11 @@ class OsnmaRepository @Inject constructor(
     }
 
     init {
+        // First task on the executor: nothing else there uses the history before it's loaded
+        executor.execute {
+            knownIssuesHistory = KnownIssuesStore.load(observationPrefs)
+            _state.value = _state.value.copy(knownIssuesHistory = knownIssuesHistory)
+        }
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
         // Republish regularly so that the UI notices when pages stop arriving
         executor.scheduleWithFixedDelay(
@@ -593,6 +615,7 @@ class OsnmaRepository @Inject constructor(
         if (!force && now - lastPublishMillis < PUBLISH_INTERVAL_MILLIS) return
         lastPublishMillis = now
         val status = engine?.status()
+        checkKnownIssues(status)
         _state.value = OsnmaUiState(
             enabled = isEnabled(),
             status = status,
@@ -616,8 +639,38 @@ class OsnmaRepository @Inject constructor(
             timingUsesReceiverClock = timeTracker.usingReceiverClock,
             receiverClockStatus = receiverClockStatus,
             lastVerifiedKroot = lastVerifiedKroot,
-            estimate = estimator.update(status, status?.statistics?.subframeCompleteness)
+            estimate = estimator.update(status, status?.statistics?.subframeCompleteness),
+            knownIssueResults = knownIssueResults,
+            knownIssuesHistory = knownIssuesHistory
         )
+    }
+
+    /**
+     * Checks this session's data for the [KnownIssue]s, and adds the results to the history kept
+     * per Android build (saved only when something changed)
+     */
+    private fun checkKnownIssues(status: OsnmaStatus?) {
+        val stats = status?.statistics
+        knownIssueResults = KnownIssues.evaluate(
+            KnownIssueChecks(
+                pages = inavPages,
+                layout = layout.layout,
+                pagesRepeated = assembler.repeated,
+                subframeNumbersChecked = timeTracker.subframeNumbersChecked,
+                subframeNumbersWrong = timeTracker.subframeNumbersWrong,
+                lastPagesChecked = timeTracker.lastPagesChecked,
+                subframeNumbersNext = timeTracker.subframeNumbersNext,
+                // Only subframes that ended: one still being received isn't missing pages
+                subframesStarted = stats?.subframesEnded ?: 0,
+                subframesComplete = stats?.subframesCompletedCounted ?: 0
+            ),
+            previous = knownIssueResults
+        )
+        val updated = knownIssuesHistory.record(knownIssueResults)
+        if (updated != knownIssuesHistory) {
+            knownIssuesHistory = updated
+            KnownIssuesStore.save(observationPrefs, updated)
+        }
     }
 
     companion object {
