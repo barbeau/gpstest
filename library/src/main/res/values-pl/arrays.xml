@@ -35,6 +35,7 @@
         <item>Identyfikator satelity</item>
         <item>Siła sygnału</item>
         <item>Elewacja</item>
+        <item>Używane w określeniu pozycji</item>
     </string-array>
 
     <!-- Let the user choose between map views -->
