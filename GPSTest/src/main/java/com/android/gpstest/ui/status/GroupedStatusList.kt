@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Card
 import androidx.compose.material.Divider
+import androidx.compose.material.LocalElevationOverlay
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Surface
 import androidx.compose.material.Text
@@ -49,12 +50,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -68,6 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.android.gpstest.R
 import com.android.gpstest.library.model.Cn0History
 import com.android.gpstest.library.model.GnssType
@@ -119,13 +124,8 @@ fun LazyListScope.groupedStatusItems(
     groups.forEach { group ->
         val expanded = group.key !in state.collapsedGroups
         stickyHeader(key = "header_" + group.key) {
-            GroupSurface(
-                shape = if (expanded) {
-                    RoundedCornerShape(topStart = cardCorner, topEnd = cardCorner)
-                } else {
-                    RoundedCornerShape(cardCorner)
-                }
-            ) {
+            // Above the satellites that scroll under it while it sticks to the top
+            GroupSurface(first = true, last = !expanded, modifier = Modifier.zIndex(1f)) {
                 GroupHeader(group, groupName(group), expanded) {
                     if (expanded) {
                         state.collapsedGroups.add(group.key)
@@ -138,13 +138,7 @@ fun LazyListScope.groupedStatusItems(
         if (expanded) {
             val last = group.satellites.lastOrNull()
             items(group.satellites, key = { "satellite_" + it.key }) { satellite ->
-                GroupSurface(
-                    shape = if (satellite === last) {
-                        RoundedCornerShape(bottomStart = cardCorner, bottomEnd = cardCorner)
-                    } else {
-                        RectangleShape
-                    }
-                ) {
+                GroupSurface(first = false, last = satellite === last) {
                     Column {
                         Divider()
                         val mark = if (satellite.gnssType == GnssType.GALILEO) {
@@ -177,17 +171,59 @@ private val cardCorner = 4.dp
 /**
  * Background of one part of a group (header or satellite row), so that the parts together look
  * like one card. Each part is a separate item of the list so that the header can stick to the top.
+ * Flat with an outline instead of a card's shadow: a shadow per part would show as lines between
+ * them.
+ *
+ * @param first the top of the group, with round corners there
+ * @param last the bottom of the group, with round corners there
  */
 @Composable
-private fun GroupSurface(shape: Shape, content: @Composable () -> Unit) {
+private fun GroupSurface(
+    first: Boolean,
+    last: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val surface = MaterialTheme.colors.surface
+    val outline = MaterialTheme.colors.onSurface.copy(alpha = 0.12f)
+    val top = if (first) cardCorner else 0.dp
+    val bottom = if (last) cardCorner else 0.dp
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 5.dp),
-        shape = shape,
-        elevation = 2.dp,
+            .padding(horizontal = 5.dp)
+            .drawWithContent {
+                drawContent()
+                drawGroupOutline(outline, first, last)
+            },
+        shape = RoundedCornerShape(top, top, bottom, bottom),
+        // As light as a card in the dark theme, where the elevation lightens the background
+        color = LocalElevationOverlay.current?.apply(surface, 2.dp) ?: surface,
+        contentColor = MaterialTheme.colors.onSurface,
+        elevation = 0.dp,
         content = content
     )
+}
+
+/**
+ * The outline of a group's part: left and right, and at the top or bottom of the group with its
+ * round corners. Between the parts it stays open, so the outline goes past the part there and is
+ * cut off.
+ */
+private fun DrawScope.drawGroupOutline(color: Color, first: Boolean, last: Boolean) {
+    val stroke = 1.dp.toPx()
+    val radius = cardCorner.toPx()
+    val top = if (first) stroke / 2 else -2 * radius
+    val bottom = if (last) size.height - stroke / 2 else size.height + 2 * radius
+    clipRect {
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(stroke / 2, top),
+            size = Size(size.width - stroke, bottom - top),
+            cornerRadius = CornerRadius(radius),
+            style = Stroke(stroke)
+        )
+    }
 }
 
 /**
