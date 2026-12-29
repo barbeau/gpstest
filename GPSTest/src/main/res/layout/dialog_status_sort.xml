@@ -15,7 +15,7 @@
   limitations under the License.
 -->
 <!--
-  Content of the Status screen's sort dialog (UIUtils.showStatusSortDialog): the layout of the
+  Content of the Status screen's sort dialog (StatusSortDialog): the layout of the
   satellite list at the top, then the sort options of that layout. The options are added in code,
   as they change with the layout.
 -->

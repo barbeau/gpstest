@@ -21,7 +21,7 @@ package com.android.gpstest.library.model
  * in the constructor, so two are only equal if all of them are, and the screens also update when
  * e.g. only the baseband C/N0 changed.
  */
-data class SatelliteStatus (
+data class SatelliteStatus @JvmOverloads constructor(
     val svid: Int,
     val gnssType: GnssType,
     var cn0DbHz: Float,
