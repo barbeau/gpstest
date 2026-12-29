@@ -25,6 +25,6 @@
         android:height="8dp"
         android:gravity="top|end"
         android:top="2dp"
-        android:right="1dp"
+        android:end="1dp"
         android:drawable="@drawable/ic_badge_dot" />
 </layer-list>
