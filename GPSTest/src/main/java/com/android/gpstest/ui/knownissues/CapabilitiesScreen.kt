@@ -25,7 +25,6 @@ import android.location.LocationManager
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -526,9 +525,10 @@ private fun NavByBandCard(
 @Composable
 private fun NavRow(band: String, message: String, arrived: Boolean) {
     Row(modifier = Modifier.padding(vertical = 4.dp)) {
-        Text(band, fontSize = 13.sp, modifier = Modifier.weight(0.30f).padding(end = 8.dp))
-        Text(message, fontSize = 13.sp, modifier = Modifier.weight(0.42f).padding(end = 8.dp))
-        Box(modifier = Modifier.weight(0.28f)) { SeenChip(arrived, Declared.NONE) }
+        Text(band, fontSize = 13.sp, modifier = Modifier.weight(0.42f).padding(end = 8.dp))
+        Text(message, fontSize = 13.sp, modifier = Modifier.weight(0.58f).padding(end = 8.dp))
+        // Takes the width it needs, so the text in it stays on one line with a large font too
+        SeenChip(arrived, Declared.NONE)
     }
 }
 
