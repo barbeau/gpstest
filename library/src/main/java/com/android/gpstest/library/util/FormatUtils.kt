@@ -142,22 +142,18 @@ object FormatUtils {
     }
 
     /**
-     * Returns a human-readable description of the time-to-first-fix, such as "38 sec"
+     * Returns a human-readable description of the time-to-first-fix, such as "38s"
      *
-     * @param ttff time-to-first fix, in milliseconds
-     * @return a human-readable description of the time-to-first-fix, such as "38 sec"
+     * @param ttff time-to-first fix, in milliseconds. 0 is a valid hot start, shown as "0s"
+     * @return a human-readable description of the time-to-first-fix, such as "38s"
      */
     fun formatTtff(ttff: Int): String {
-        return if (ttff == 0) {
-            ""
-        } else {
-            TimeUnit.MILLISECONDS.toSeconds(ttff.toLong()).toString() + " sec"
-        }
+        return TimeUnit.MILLISECONDS.toSeconds(ttff.toLong()).toString() + "s"
     }
 
     /**
-     * Formats a duration in the style of the TTFF, e.g. "45 sec", "13 min 45 sec" or
-     * "1 h 2 min 3 sec". Negative durations are shown as "0 sec".
+     * Formats a duration in the style of the TTFF, e.g. "45s", "13m 45s" or "1h 2m 3s": short
+     * enough for the TTFF/TSFF row on a phone in portrait. Negative durations are shown as "0s".
      */
     fun formatDuration(millis: Long): String {
         val totalSeconds = TimeUnit.MILLISECONDS.toSeconds(millis.coerceAtLeast(0))
@@ -165,9 +161,9 @@ object FormatUtils {
         val minutes = (totalSeconds % 3600) / 60
         val seconds = totalSeconds % 60
         return when {
-            hours > 0 -> "$hours h $minutes min $seconds sec"
-            minutes > 0 -> "$minutes min $seconds sec"
-            else -> "$seconds sec"
+            hours > 0 -> "${hours}h ${minutes}m ${seconds}s"
+            minutes > 0 -> "${minutes}m ${seconds}s"
+            else -> "${seconds}s"
         }
     }
 

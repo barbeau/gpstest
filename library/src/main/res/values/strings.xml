@@ -81,8 +81,7 @@
     <string name="latitude_label">Lat:</string>
     <string name="longitude_label">Long:</string>
     <string name="fix_time_label">Time:</string>
-    <string name="ttff_label">TTFF:</string>
-    <string name="ttff_tsff_label">TTFF / TSFF:</string>
+    <string name="ttff_tsff_label">TTFF/TSFF:</string>
     <string name="altitude_label">Alt:</string>
     <string name="altitude_msl_label">Alt (MSL):</string>
     <string name="accuracy_label">E H Acc:</string>
@@ -468,6 +467,8 @@
         - Horizontal / vertical dilution of precision. Parsed from internal NMEA stream, so only available if your device supports this API.\n&#8226;\u0020
         <b>TTFF</b>
         - Time to first fix\n&#8226;\u0020
+        <b>TSFF</b>
+        - Time since first fix\n&#8226;\u0020
         <b>ID or PRN</b>
         - identifier of this satellite (pseudorandom noise for GPS)\n&#8226;\u0020
         <b>CF</b>

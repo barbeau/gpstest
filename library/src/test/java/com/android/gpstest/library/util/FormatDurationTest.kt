@@ -22,28 +22,36 @@ class FormatDurationTest {
 
     @Test
     fun seconds() {
-        assertEquals("0 sec", FormatUtils.formatDuration(0))
-        assertEquals("0 sec", FormatUtils.formatDuration(999))
-        assertEquals("45 sec", FormatUtils.formatDuration(45_000))
-        assertEquals("59 sec", FormatUtils.formatDuration(59_999))
+        assertEquals("0s", FormatUtils.formatDuration(0))
+        assertEquals("0s", FormatUtils.formatDuration(999))
+        assertEquals("45s", FormatUtils.formatDuration(45_000))
+        assertEquals("59s", FormatUtils.formatDuration(59_999))
     }
 
     @Test
     fun minutes() {
-        assertEquals("1 min 0 sec", FormatUtils.formatDuration(60_000))
-        assertEquals("13 min 45 sec", FormatUtils.formatDuration(825_000))
-        assertEquals("59 min 59 sec", FormatUtils.formatDuration(3_599_000))
+        assertEquals("1m 0s", FormatUtils.formatDuration(60_000))
+        assertEquals("13m 45s", FormatUtils.formatDuration(825_000))
+        assertEquals("59m 59s", FormatUtils.formatDuration(3_599_000))
     }
 
     @Test
     fun hours() {
-        assertEquals("1 h 0 min 0 sec", FormatUtils.formatDuration(3_600_000))
-        assertEquals("1 h 2 min 3 sec", FormatUtils.formatDuration(3_723_000))
-        assertEquals("26 h 0 min 5 sec", FormatUtils.formatDuration(93_605_000))
+        assertEquals("1h 0m 0s", FormatUtils.formatDuration(3_600_000))
+        assertEquals("1h 2m 3s", FormatUtils.formatDuration(3_723_000))
+        assertEquals("26h 0m 5s", FormatUtils.formatDuration(93_605_000))
     }
 
     @Test
     fun negativeIsZero() {
-        assertEquals("0 sec", FormatUtils.formatDuration(-5_000))
+        assertEquals("0s", FormatUtils.formatDuration(-5_000))
+    }
+
+    /** A hot start can take less than a second; it has a fix, so it isn't empty */
+    @Test
+    fun ttff() {
+        assertEquals("0s", FormatUtils.formatTtff(0))
+        assertEquals("0s", FormatUtils.formatTtff(999))
+        assertEquals("38s", FormatUtils.formatTtff(38_400))
     }
 }
