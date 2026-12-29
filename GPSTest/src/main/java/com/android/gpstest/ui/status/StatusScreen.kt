@@ -84,12 +84,16 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 
-/** @param closeDetails closes the open signal details of the grouped list with every value */
+/**
+ * @param closeDetails closes the open signal details of the grouped list with every value
+ * @param visible false while another screen covers this one, so nothing needs to count up
+ */
 @Composable
 fun StatusScreen(
     viewModel: SignalInfoViewModel,
     osnmaState: StateFlow<OsnmaUiState>,
-    closeDetails: Flow<Unit> = emptyFlow()
+    closeDetails: Flow<Unit> = emptyFlow(),
+    visible: Boolean = true
 ) {
     //
     // Observe LiveData from ViewModel
@@ -143,7 +147,8 @@ fun StatusScreen(
                     dop,
                     satelliteMetadata,
                     fixState,
-                    firstFixElapsedMillis)
+                    firstFixElapsedMillis,
+                    visible)
             }
             item(key = "osnma") {
                 OsnmaCard(osnma)

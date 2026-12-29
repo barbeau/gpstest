@@ -23,6 +23,7 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.view.MenuItemCompat
@@ -50,11 +51,18 @@ class StatusFragment : Fragment() {
     /** Closes the open signal details of the grouped list */
     private val closeDetails = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
+    /**
+     * False while Map, Sky or Accuracy is shown: MainActivity only hides this fragment then, so
+     * it stays resumed
+     */
+    private val visible = mutableStateOf(true)
+
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
         val viewModel: SignalInfoViewModel by activityViewModels()
+        visible.value = !isHidden
         return ComposeView(requireContext()).apply {
             // Dispose the Composition when the view's LifecycleOwner is destroyed
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -63,7 +71,7 @@ class StatusFragment : Fragment() {
                     // TODO - add "system dark setting" as an option in preferences - Issue #277
                     darkTheme = darkTheme(app, prefs)
                 ) {
-                    StatusScreen(viewModel, osnmaRepository.state, closeDetails)
+                    StatusScreen(viewModel, osnmaRepository.state, closeDetails, visible.value)
                 }
             }
         }
@@ -71,6 +79,7 @@ class StatusFragment : Fragment() {
 
     override fun onHiddenChanged(hidden: Boolean) {
         super.onHiddenChanged(hidden)
+        visible.value = !hidden
         if (hidden) {
             // The user switched to another screen - close the signal details
             closeDetails.tryEmit(Unit)
