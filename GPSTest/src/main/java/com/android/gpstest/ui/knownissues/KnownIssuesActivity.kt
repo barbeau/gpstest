@@ -15,26 +15,27 @@
  */
 package com.android.gpstest.ui.knownissues
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.content.edit
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.android.gpstest.Application
-import androidx.core.content.edit
 import com.android.gpstest.Application.Companion.prefs
 import com.android.gpstest.ForegroundOnlyLocationService
 import com.android.gpstest.R
-import com.android.gpstest.ui.MainActivity
+import com.android.gpstest.library.data.KnownIssuesStore
 import com.android.gpstest.library.data.OsnmaRepository
 import com.android.gpstest.library.util.LibUIUtils
-import com.android.gpstest.library.data.KnownIssuesStore
 import com.android.gpstest.library.util.PreferenceUtil.darkTheme
 import com.android.gpstest.library.util.PreferenceUtil.runInBackground
 import com.android.gpstest.library.util.PreferenceUtils.isTrackingStarted
+import com.android.gpstest.ui.MainActivity
 import com.android.gpstest.ui.theme.AppTheme
 import dagger.hilt.android.AndroidEntryPoint
 import java.lang.ref.WeakReference
@@ -42,8 +43,8 @@ import javax.inject.Inject
 
 /**
  * "Known Android issues": which of the bugs in how Android delivers Galileo navigation messages
- * (found while adding OSNMA and reported to Google) this phone and its software version have.
- * Opened from the navigation drawer. The checks themselves run in [OsnmaRepository] whenever
+ * (found while adding OSNMA) this phone and its software version have.
+ * Opened from the Help list. The checks themselves run in [OsnmaRepository] whenever
  * Galileo pages arrive; this screen only shows their results.
  *
  * GNSS keeps running while this screen is open, so the checks continue and the results update
@@ -106,7 +107,7 @@ class KnownIssuesActivity : AppCompatActivity() {
         // Not finishing and not rotating: the user left the app from this screen (Home, recent
         // apps, another app on top)
         if (!isFinishing && !isChangingConfigurations) {
-            val host = gnssHost?.get()
+            val host = liveGnssHost()
             if (host != null) {
                 host.onKnownIssuesLeftApp()
             } else if (!mainActivityResumed && isTrackingStarted(prefs) &&
@@ -136,7 +137,8 @@ class KnownIssuesActivity : AppCompatActivity() {
         // screen's hold on GNSS). Hand over to MainActivity: it starts GNSS as on every start
         // (or not, if the user had turned it off; it does if onStop() stopped it, see
         // KEY_GNSS_STOPPED_ON_LEAVE) and opens this screen again on top (reopenRequested)
-        if (gnssHost?.get() == null) {
+        val host = liveGnssHost()
+        if (host == null) {
             reopenRequested = true
             startActivity(Intent(this, MainActivity::class.java))
             finish()
@@ -145,7 +147,16 @@ class KnownIssuesActivity : AppCompatActivity() {
         // Back in the app after onStop() above. onStart, not onRestart: if the phone was rotated
         // while the app was in the background, Android creates a new instance of this screen,
         // which gets no onRestart. MainActivity only acts if it stopped GNSS before
-        gnssHost?.get()?.onKnownIssuesReturned()
+        host.onKnownIssuesReturned()
+    }
+
+    /**
+     * The MainActivity that runs GNSS for this screen, or null if there's none or it's destroyed.
+     * MainActivity clears [gnssHost] when it's destroyed; checked here too, as calling a destroyed
+     * activity would neither start nor stop GNSS.
+     */
+    private fun liveGnssHost(): GnssHost? = gnssHost?.get()?.takeUnless { host ->
+        host is Activity && (host.isDestroyed || host.isFinishing)
     }
 
     override fun onSupportNavigateUp(): Boolean {
@@ -164,8 +175,9 @@ class KnownIssuesActivity : AppCompatActivity() {
 
     companion object {
         /**
-         * Set by MainActivity just before it opens this screen, cleared when it resumes. A weak
-         * reference, so this static field can never keep a destroyed MainActivity in memory.
+         * Set by MainActivity just before it opens this screen, cleared when it resumes or is
+         * destroyed. A weak reference, so this static field can never keep a destroyed
+         * MainActivity in memory.
          */
         var gnssHost: WeakReference<GnssHost>? = null
 

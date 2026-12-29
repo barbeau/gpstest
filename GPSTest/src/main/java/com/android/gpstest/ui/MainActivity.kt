@@ -289,8 +289,12 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
         maybeRecreateApp()
         benchmarkController!!.onResume()
         // After GNSS was started above as on every resume (or not, if the user had turned it
-        // off), so the flags reset at the top of this function don't undo the opening
-        if (reopenKnownIssues && !userDeniedPermission) {
+        // off), so the flags reset at the top of this function don't undo the opening. Not while
+        // the location permission is missing: its prompt was just opened above and would be
+        // covered. Once it's granted, this activity resumes again and gets here
+        if (reopenKnownIssues &&
+            PermissionUtils.hasGrantedPermissions(this, PermissionUtils.REQUIRED_PERMISSIONS)
+        ) {
             reopenKnownIssues = false
             openKnownIssues()
         }
@@ -456,6 +460,13 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
             stopGnssUnlessRunInBackground()
         }
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        // The Known issues screen must not call this instance any more: without a host it stops
+        // GNSS itself, or hands over to a new MainActivity (see KnownIssuesActivity)
+        if (KnownIssuesActivity.gnssHost?.get() === this) KnownIssuesActivity.gnssHost = null
+        super.onDestroy()
     }
 
     /**
