@@ -443,10 +443,11 @@ class CarrierFreqCodeTypeTest {
         assertTrue(CarrierFreqUtils.isPrimaryCarrier("L1"))
         assertTrue(CarrierFreqUtils.isPrimaryCarrier("L1C"))
         assertTrue(CarrierFreqUtils.isPrimaryCarrier("E1"))
-        assertTrue(CarrierFreqUtils.isPrimaryCarrier("L1-C"))
+        assertTrue(CarrierFreqUtils.isPrimaryCarrier("G1a"))
         assertTrue(CarrierFreqUtils.isPrimaryCarrier("B1I"))
         assertTrue(CarrierFreqUtils.isPrimaryCarrier("B1C"))
 
+        assertFalse(CarrierFreqUtils.isPrimaryCarrier("L1-C"))
         assertFalse(CarrierFreqUtils.isPrimaryCarrier("L2"))
         assertFalse(CarrierFreqUtils.isPrimaryCarrier("L3"))
         assertFalse(CarrierFreqUtils.isPrimaryCarrier("L4"))

@@ -320,7 +320,7 @@ esté sujetando el dispositivo</string>
 <b>ID o PRN</b>
 - identificador de este satélite (ruido pseudoaleatorio para GPS)\n&#8226;\u0020
 <b>CF</b>
-- Etiqueta (por ejemplo, \"L1\") para la frecuencia portadora de la señal que se está rastreando. Si se trata de una frecuencia desconocida, muestra la frecuencia bruta en MHz (disponible en Android 8.0+, pero no está soportada en todos los dispositivos). La nueva señal GLONASS CDMA para L1 se muestra como \"L1-C\".\n&#8226;\u0020
+- Etiqueta (por ejemplo, \"L1\") para la frecuencia portadora de la señal que se está rastreando. Si se trata de una frecuencia desconocida, muestra la frecuencia bruta en MHz (disponible en Android 8.0+, pero no está soportada en todos los dispositivos). La nueva señal GLONASS CDMA para L1 se muestra como \"G1a\".\n&#8226;\u0020
 <b>SNR</b>
 - Relación señal-ruido (Android M e inferior) (https://bit.ly/SNR-CN0)\n&#8226;\u0020
 <b>C/N0</b>

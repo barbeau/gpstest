@@ -365,7 +365,7 @@
         <b>ID or PRN</b>
         - Identifikator for denne satellit (pseudorandom-støj til GPS )\n&#8226;\u0020
         <b>CF</b>
-        - Etiket (f.eks. \"L1\") til bærefrekvens for signal, der spores. Hvis frekvensen er ukendt vises den rå frekvens i MHz (tilgængelig på Android 8.0+, men understøttes ikke på alle enheder). Det nye GLONASS CDMA-signal til L1 vises som \"L1-C\".\n&#8226;\u0020
+        - Etiket (f.eks. \"L1\") til bærefrekvens for signal, der spores. Hvis frekvensen er ukendt vises den rå frekvens i MHz (tilgængelig på Android 8.0+, men understøttes ikke på alle enheder). Det nye GLONASS CDMA-signal til L1 vises som \"G1a\".\n&#8226;\u0020
         <b>S/N</b>
         - Signal / støj-forhold (Android M og lavere) (https://bit.ly/SNR-CN0)\n&#8226;\u0020
         <b>C/N0</b>
