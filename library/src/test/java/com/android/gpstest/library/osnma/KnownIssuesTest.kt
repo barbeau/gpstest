@@ -22,7 +22,7 @@ import org.junit.Test
 
 /**
  * The "Known Android issues" checks: the thresholds, the history per Android build, and the
- * three recorded phone logs, which must each show the issues they were reported for.
+ * recorded phone logs, which must each show the issues they were reported for.
  */
 class KnownIssuesTest {
 
@@ -30,12 +30,13 @@ class KnownIssuesTest {
         KnownIssues.evaluate(issue, checks).state
 
     /** The checks of a recorded log, as the app would collect them */
-    private fun checksOf(resource: String, offsetBits: Int): KnownIssueChecks {
+    private fun checksOf(resource: String): KnownIssueChecks {
         val r = NavLogReplay.replay(resource)
         val stats = r.engine.status().statistics
         return KnownIssueChecks(
-            pages = r.used.toLong(),
-            layoutOffsetBits = r.layout.offsetBits,
+            // All pages received, including the repeats, as the app counts them
+            pages = r.messages.toLong(),
+            layout = r.layout.layout,
             pagesRepeated = r.assembler.repeated,
             subframeNumbersChecked = r.tracker.subframeNumbersChecked,
             subframeNumbersWrong = r.tracker.subframeNumbersWrong,
@@ -54,12 +55,31 @@ class KnownIssuesTest {
     }
 
     @Test
-    fun layout_fromOffset() {
-        assertEquals(IssueState.NOT_SEEN, state(KnownIssue.SHIFTED_LAYOUT, KnownIssueChecks(pages = 50, layoutOffsetBits = 0)))
-        assertEquals(IssueState.DETECTED, state(KnownIssue.SHIFTED_LAYOUT, KnownIssueChecks(pages = 50, layoutOffsetBits = 4)))
+    fun layout_issues() {
+        assertEquals(IssueState.NOT_SEEN, state(KnownIssue.SHIFTED_LAYOUT, KnownIssueChecks(pages = 50, layout = InavLayout.STANDARD)))
+        assertEquals(IssueState.DETECTED, state(KnownIssue.SHIFTED_LAYOUT, KnownIssueChecks(pages = 50, layout = InavLayout.SHIFTED_4)))
         // Layout kept from before tracking stopped, but no pages in this session: no result of
         // this session (the screen shows the earlier sessions' result instead)
-        assertEquals(IssueState.NOT_CHECKED, state(KnownIssue.SHIFTED_LAYOUT, KnownIssueChecks(pages = 0, layoutOffsetBits = 4)))
+        assertEquals(IssueState.NOT_CHECKED, state(KnownIssue.SHIFTED_LAYOUT, KnownIssueChecks(pages = 0, layout = InavLayout.SHIFTED_4)))
+    }
+
+    /** A phone has one layout: detecting one rules the other layout issue out */
+    @Test
+    fun layout_oneIssueRulesOutTheOther() {
+        val pages = KnownIssueChecks(pages = 50)
+        assertEquals(IssueState.NOT_CHECKED, state(KnownIssue.REPACKED_LAYOUT, pages))
+        assertEquals(IssueState.NOT_SEEN, state(KnownIssue.REPACKED_LAYOUT, pages.copy(layout = InavLayout.STANDARD)))
+        assertEquals(IssueState.NOT_SEEN, state(KnownIssue.REPACKED_LAYOUT, pages.copy(layout = InavLayout.SHIFTED_4)))
+        val repacked = pages.copy(layout = InavLayout.REPACKED_CRC_RECOVERED)
+        assertEquals(IssueState.DETECTED, state(KnownIssue.REPACKED_LAYOUT, repacked))
+        assertEquals(IssueState.NOT_SEEN, state(KnownIssue.SHIFTED_LAYOUT, repacked))
+        assertEquals(IssueState.NOT_CHECKED, state(KnownIssue.REPACKED_LAYOUT, repacked.copy(pages = 0)))
+    }
+
+    @Test
+    fun links_toTheRightTracker() {
+        assertEquals("https://issuetracker.google.com/issues/580675649", KnownIssue.SHIFTED_LAYOUT.url)
+        assertEquals("https://github.com/barbeau/gpstest/issues/910", KnownIssue.REPACKED_LAYOUT.url)
     }
 
     @Test
@@ -136,14 +156,14 @@ class KnownIssuesTest {
 
     @Test
     fun pixel8ProLog_shiftedLayout() {
-        val r = KnownIssues.evaluate(checksOf("/osnma/pixel8pro_gal_inav.txt", 4))
+        val r = KnownIssues.evaluate(checksOf("/osnma/pixel8pro_gal_inav.txt"))
         assertEquals(IssueState.DETECTED, r.getValue(KnownIssue.SHIFTED_LAYOUT).state)
         assertEquals(IssueState.NOT_SEEN, r.getValue(KnownIssue.REPEATED_PAGES).state)
     }
 
     @Test
     fun pixel10ProXlLog_idsNotSubframes() {
-        val r = KnownIssues.evaluate(checksOf("/osnma/pixel10proxl_gal_inav.txt", 0))
+        val r = KnownIssues.evaluate(checksOf("/osnma/pixel10proxl_gal_inav.txt"))
         assertEquals(IssueState.NOT_SEEN, r.getValue(KnownIssue.SHIFTED_LAYOUT).state)
         assertEquals(IssueState.DETECTED, r.getValue(KnownIssue.MESSAGE_IDS_NOT_SUBFRAMES).state)
         assertEquals(IssueState.NOT_CHECKED, r.getValue(KnownIssue.LAST_PAGE_NEXT_SUBFRAME).state)
@@ -152,11 +172,26 @@ class KnownIssuesTest {
 
     @Test
     fun pixel11ProLog_repeatsAndNextNumber() {
-        val r = KnownIssues.evaluate(checksOf("/osnma/pixel11pro_gal_inav.txt", 0))
+        val r = KnownIssues.evaluate(checksOf("/osnma/pixel11pro_gal_inav.txt"))
         assertEquals(IssueState.NOT_SEEN, r.getValue(KnownIssue.SHIFTED_LAYOUT).state)
-        assertEquals(IssueState.DETECTED, r.getValue(KnownIssue.REPEATED_PAGES).state)
+        val repeated = r.getValue(KnownIssue.REPEATED_PAGES)
+        assertEquals(IssueState.DETECTED, repeated.state)
+        // More than half of the messages are repeats, but never more than there are messages
+        assertTrue("${repeated.found} of ${repeated.checked}", repeated.found <= repeated.checked)
         assertEquals(IssueState.DETECTED, r.getValue(KnownIssue.LAST_PAGE_NEXT_SUBFRAME).state)
         assertEquals(IssueState.NOT_SEEN, r.getValue(KnownIssue.MESSAGE_IDS_NOT_SUBFRAMES).state)
+    }
+
+    @Test
+    fun pocoM4Pro5gLog_repackedLayout() {
+        val r = KnownIssues.evaluate(checksOf("/osnma/pocom4pro5g_gal_inav.txt"))
+        assertEquals(IssueState.DETECTED, r.getValue(KnownIssue.REPACKED_LAYOUT).state)
+        assertEquals(449L, r.getValue(KnownIssue.REPACKED_LAYOUT).checked)
+        assertEquals(IssueState.NOT_SEEN, r.getValue(KnownIssue.SHIFTED_LAYOUT).state)
+        assertEquals(IssueState.NOT_SEEN, r.getValue(KnownIssue.REPEATED_PAGES).state)
+        assertEquals(IssueState.NOT_SEEN, r.getValue(KnownIssue.MESSAGE_IDS_NOT_SUBFRAMES).state)
+        // It gives the next subframe's number to the last two pages of a subframe
+        assertEquals(IssueState.DETECTED, r.getValue(KnownIssue.LAST_PAGE_NEXT_SUBFRAME).state)
     }
 
     /**

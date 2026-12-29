@@ -51,8 +51,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import com.android.gpstest.R
 import com.android.gpstest.library.data.OsnmaUiState
+import com.android.gpstest.library.osnma.InavLayout
 import com.android.gpstest.library.osnma.IssueResult
 import com.android.gpstest.library.osnma.IssueState
+import com.android.gpstest.library.osnma.IssueTracker
 import com.android.gpstest.library.osnma.KnownIssue
 import com.android.gpstest.library.osnma.KnownIssues
 import com.android.gpstest.ui.components.ChipColors
@@ -187,13 +189,19 @@ private fun IssueCard(issue: KnownIssue, session: IssueResult?, state: OsnmaUiSt
                 modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)
             )
             Text(
-                text = evidence(issue, session, shown),
+                text = evidence(issue, session, shown, state.dataLayout),
                 fontSize = 13.sp,
                 fontStyle = FontStyle.Italic,
                 modifier = Modifier.alpha(0.7f)
             )
             Text(
-                text = stringResource(R.string.known_issues_google_issue, issue.googleIssue),
+                text = stringResource(
+                    when (issue.tracker) {
+                        IssueTracker.GOOGLE -> R.string.known_issues_google_issue
+                        IssueTracker.GPSTEST -> R.string.known_issues_gpstest_issue
+                    },
+                    issue.issueNumber
+                ),
                 fontSize = 13.sp,
                 color = accentText,
                 modifier = Modifier
@@ -230,7 +238,12 @@ private fun StateChip(state: IssueState) {
  * earlier session did
  */
 @Composable
-private fun evidence(issue: KnownIssue, session: IssueResult?, shown: IssueState): String {
+private fun evidence(
+    issue: KnownIssue,
+    session: IssueResult?,
+    shown: IssueState,
+    dataLayout: InavLayout?
+): String {
     val checked = session?.checked ?: 0
     val found = session?.found ?: 0
     // This session decided: show its counts
@@ -239,6 +252,8 @@ private fun evidence(issue: KnownIssue, session: IssueResult?, shown: IssueState
             IssueState.DETECTED -> when (issue) {
                 KnownIssue.SHIFTED_LAYOUT ->
                     stringResource(R.string.known_issues_evidence_shifted, checked)
+                KnownIssue.REPACKED_LAYOUT ->
+                    stringResource(R.string.known_issues_evidence_repacked, checked)
                 KnownIssue.MISSING_PAGES ->
                     stringResource(R.string.known_issues_evidence_subframes, found, checked)
                 KnownIssue.REPEATED_PAGES ->
@@ -249,8 +264,12 @@ private fun evidence(issue: KnownIssue, session: IssueResult?, shown: IssueState
                     stringResource(R.string.known_issues_evidence_ids_wrong, found, checked)
             }
             IssueState.NOT_SEEN -> when (issue) {
-                KnownIssue.SHIFTED_LAYOUT ->
-                    stringResource(R.string.known_issues_evidence_layout_ok, checked)
+                // Ruled out also by the other layout issue: that's not the documented layout
+                KnownIssue.SHIFTED_LAYOUT, KnownIssue.REPACKED_LAYOUT -> stringResource(
+                    if (dataLayout == InavLayout.STANDARD) R.string.known_issues_evidence_layout_ok
+                    else R.string.known_issues_evidence_pages,
+                    checked
+                )
                 KnownIssue.MISSING_PAGES ->
                     stringResource(R.string.known_issues_evidence_subframes, found, checked)
                 // Repeats below the threshold are counted, not claimed to be none
@@ -289,6 +308,7 @@ private fun evidence(issue: KnownIssue, session: IssueResult?, shown: IssueState
 @StringRes
 private fun titleOf(issue: KnownIssue): Int = when (issue) {
     KnownIssue.SHIFTED_LAYOUT -> R.string.known_issue_shifted_title
+    KnownIssue.REPACKED_LAYOUT -> R.string.known_issue_repacked_title
     KnownIssue.MISSING_PAGES -> R.string.known_issue_missing_title
     KnownIssue.REPEATED_PAGES -> R.string.known_issue_repeated_title
     KnownIssue.LAST_PAGE_NEXT_SUBFRAME -> R.string.known_issue_last_page_title
@@ -298,6 +318,7 @@ private fun titleOf(issue: KnownIssue): Int = when (issue) {
 @StringRes
 private fun descriptionOf(issue: KnownIssue): Int = when (issue) {
     KnownIssue.SHIFTED_LAYOUT -> R.string.known_issue_shifted_description
+    KnownIssue.REPACKED_LAYOUT -> R.string.known_issue_repacked_description
     KnownIssue.MISSING_PAGES -> R.string.known_issue_missing_description
     KnownIssue.REPEATED_PAGES -> R.string.known_issue_repeated_description
     KnownIssue.LAST_PAGE_NEXT_SUBFRAME -> R.string.known_issue_last_page_description

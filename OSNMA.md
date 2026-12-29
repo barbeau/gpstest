@@ -437,13 +437,14 @@ result is for this phone and this Android build, not from a list of devices:
 
 | Issue | Detected when | Ruled out after |
 | --- | --- | --- |
-| [580675649](https://issuetracker.google.com/issues/580675649) Pages shifted by 4 bits | the layout detection finds the shifted layout | the documented layout is detected |
+| [580675649](https://issuetracker.google.com/issues/580675649) Pages shifted by 4 bits | the layout detection finds the shifted layout | another layout is detected |
+| [GPSTest 910](https://github.com/barbeau/gpstest/issues/910) (not reported to Google yet) Pages with moved and lost bits | the layout detection finds the repacked layout (MediaTek Dimensity 810), whose 14 lost bits are recovered from the CRC | another layout is detected |
 | [580885286](https://issuetracker.google.com/issues/580885286) Many pages missing | fewer than half of at least 10 subframes are complete ("likely": poor reception looks the same). Only subframes that have ended count: a subframe ends 10 s after its last page is due, going by the newest page time at least two satellites have reached (so one misplaced page can't end it early), and last pages that arrive a little late still count | at least half are complete |
 | [583449761](https://issuetracker.google.com/issues/583449761) Pages delivered twice | 3 or more repeats were dropped | 300 pages with fewer than 3 repeats (fewer are shown with their count, as chance) |
 | [583431466](https://issuetracker.google.com/issues/583431466) Last page with the next subframe's number | 3 or more last pages of a subframe carried the next one: pages with their own time (word types 0 and 5 can be the last page) and pages placed with certainty by their number; an estimate of a page that has its own time doesn't count | 10 last pages without. Not possible on phones whose message IDs aren't subframe numbers (the issue below), which the screen says |
 | [583449762](https://issuetracker.google.com/issues/583449762) Message IDs aren't subframe numbers | of at least 10 IDs, more than 1 wrong per 10 that match the page's time (the same rule as for using them); IDs above 24 count as wrong | 10 IDs that match |
 
-Until there's enough data an issue shows "Not checked yet". The shifted layout needs pages in the
+Until there's enough data an issue shows "Not checked yet". The layout issues need pages in the
 current session: after tracking stopped, the layout is kept but isn't a new result, so the screen
 shows the earlier sessions' result then. The results are kept per Android
 build (`Build.FINGERPRINT`): an issue seen once stays "Detected" on that build. After a system
@@ -472,8 +473,8 @@ Coming back without the main screen, this screen hands over to it, which opens t
 on top. That request stays inside the app (not an intent extra), so other apps can't use the
 main screen to open it.
 
-The unit tests (`KnownIssuesTest`) replay the logs recorded on the Pixel 8 Pro, 10 Pro XL and 11
-Pro (in `library/src/test/resources/osnma`), and each shows the issues it was reported for.
+The unit tests (`KnownIssuesTest`) replay the logs recorded on the Pixel 8 Pro, 10 Pro XL, 11
+Pro and POCO M4 Pro 5G (in `library/src/test/resources/osnma`), and each shows the issues it was reported for.
 
 ## Logging
 

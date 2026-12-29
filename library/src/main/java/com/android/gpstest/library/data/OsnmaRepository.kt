@@ -653,7 +653,7 @@ class OsnmaRepository @Inject constructor(
         val results = KnownIssues.evaluate(
             KnownIssueChecks(
                 pages = inavPages,
-                layoutOffsetBits = layout.offsetBits,
+                layout = layout.layout,
                 pagesRepeated = assembler.repeated,
                 subframeNumbersChecked = timeTracker.subframeNumbersChecked,
                 subframeNumbersWrong = timeTracker.subframeNumbersWrong,
