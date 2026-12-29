@@ -16,6 +16,26 @@
 package com.android.gpstest.library.osnma
 
 /**
+ * How a platform packs the 228 Galileo E1-B I/NAV page bits into the 29-byte Android
+ * `TYPE_GAL_I` message. See [InavLayoutDetector].
+ */
+enum class InavLayout {
+    /** Documented Android layout: 228 page bits starting at bit 0, 4 unused bits at the end */
+    STANDARD,
+
+    /** 4 unused bits at the start, 228 page bits shifted by 4 bits (e.g. Pixel 8 Pro) */
+    SHIFTED_4,
+
+    /**
+     * Repacked HAL byte layout where bytes 3, 7 and 11 are shifted left by 2 bits, byte 13 holds
+     * original byte 15, byte 15 is 0x00 and byte 28 is shifted right by 4 bits (observed on
+     * MediaTek Dimensity 810 / MT6833 devices). The 14 lost bits are uniquely recovered via
+     * CRC-24Q over GF(2) (https://github.com/barbeau/gpstest/issues/910); see [InavCrcRecovery].
+     */
+    REPACKED_CRC_RECOVERED
+}
+
+/**
  * A Galileo E1-B I/NAV nominal page (even + odd page part), as delivered by Android's
  * GnssNavigationMessage for TYPE_GAL_I: 2 x 114 bits (sync and tail removed) packed MSB first
  * into 29 bytes.
@@ -27,7 +47,11 @@ package com.android.gpstest.library.osnma
  *
  * See the Galileo OS SIS ICD, section 4.3.2.
  */
-class InavPage private constructor(private val bits: ByteArray) {
+class InavPage private constructor(
+    private val bits: ByteArray,
+    /** False if layout-specific unpacking or CRC recovery could not produce a valid page */
+    val layoutValid: Boolean = true
+) {
 
     val isEvenFirst: Boolean get() = Bits.get(bits, 0) == 0 && Bits.get(bits, ODD_START) == 1
 
@@ -35,15 +59,24 @@ class InavPage private constructor(private val bits: ByteArray) {
     val pageType: Int get() = Bits.get(bits, 1)
 
     val isNominal: Boolean
-        get() = isEvenFirst && pageType == 0 && Bits.get(bits, ODD_START + 1) == 0
+        get() = layoutValid && isEvenFirst && pageType == 0 && Bits.get(bits, ODD_START + 1) == 0
 
-    /** The CRC-24Q covers the even part and the odd part up to (excluding) the CRC */
-    val crcOk: Boolean
-        get() {
-            val computed = Crc24q.compute(bits, 0, CRC_OFFSET)
-            val received = Bits.read(bits, CRC_OFFSET, 24).toInt()
-            return computed == received
-        }
+    /** The 24-bit CRC-24Q value transmitted in the odd page part */
+    val receivedCrc: Int get() = Bits.readInt(bits, CRC_OFFSET, 24)
+
+    /** The 8-bit Secondary Synchronization Pattern (SSP) at the end of the odd page part */
+    val ssp: Int get() = Bits.readInt(bits, SSP_OFFSET, 8)
+
+    /**
+     * Whether the CRC-24Q over the even part and the odd part up to (excluding) the CRC matches
+     * [receivedCrc]. Memoized so repeated checks across layout detection, repository filtering and
+     * engine ingestion compute the CRC only once.
+     */
+    val crcOk: Boolean = layoutValid && (Crc24q.compute(bits, 0, CRC_OFFSET) == receivedCrc)
+
+    /** Returns a copy of this page marked invalid (e.g. when external metadata disagrees) */
+    internal fun invalidated(): InavPage =
+        if (!layoutValid) this else InavPage(bits, layoutValid = false)
 
     /** The 128-bit I/NAV word (data k + data j) */
     val word: ByteArray
@@ -68,6 +101,7 @@ class InavPage private constructor(private val bits: ByteArray) {
      * time field '10', 5, and 6 when the week number is known). Returns null otherwise.
      */
     fun gstFromWord(knownWn: Int?): Gst? {
+        if (!layoutValid) return null
         val w = word
         return when (Bits.readInt(w, 0, 6)) {
             0 -> if (Bits.readInt(w, 6, 2) == 2) {
@@ -88,7 +122,8 @@ class InavPage private constructor(private val bits: ByteArray) {
         const val SIZE_BYTES = 29
         private const val ODD_START = 114
         private const val OSNMA_OFFSET = ODD_START + 18
-        private const val CRC_OFFSET = ODD_START + 82
+        internal const val CRC_OFFSET = ODD_START + 82
+        private const val SSP_OFFSET = ODD_START + 106
 
         /** Wraps the 29-byte Android TYPE_GAL_I data. Returns null if the size is wrong. */
         fun fromAndroid(data: ByteArray): InavPage? = fromAndroid(data, 0)
@@ -104,6 +139,24 @@ class InavPage private constructor(private val bits: ByteArray) {
             val out = ByteArray(SIZE_BYTES)
             Bits.copy(data, offsetBits, out, 0, PAGE_BITS)
             return InavPage(out)
+        }
+
+        /**
+         * Wraps Android TYPE_GAL_I data interpreted with [layout]. Returns null only if [data] is
+         * shorter than [SIZE_BYTES]; if a layout-specific recovery fails, returns an [InavPage]
+         * whose [layoutValid] and [crcOk] are false.
+         */
+        fun fromAndroid(data: ByteArray, layout: InavLayout): InavPage? = when (layout) {
+            InavLayout.STANDARD -> fromAndroid(data, 0)
+            InavLayout.SHIFTED_4 -> fromAndroid(data, 4)
+            InavLayout.REPACKED_CRC_RECOVERED -> {
+                if (data.size < SIZE_BYTES) {
+                    null
+                } else {
+                    InavCrcRecovery.recover(data)?.let { InavPage(it) }
+                        ?: InavPage(data.copyOf(SIZE_BYTES), layoutValid = false)
+                }
+            }
         }
 
         /** Number of page bits (2 x 114) */

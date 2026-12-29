@@ -52,6 +52,12 @@ class InavPageAssembler {
      * the message is a swapped one waiting for its partner, or a repeat of the previous one
      */
     fun assemble(svn: Int, page: InavPage, arrivalMillis: Long): Assembled? {
+        // A page that failed layout-specific unpacking or CRC recovery still holds raw HAL bytes:
+        // pass it straight through (so the caller records it as corrupted) without polluting
+        // duplicate or swapped-half buffers.
+        if (!page.layoutValid) {
+            return Assembled(page, arrivalMillis, false)
+        }
         val bits = page.toByteArray()
         // A new page arrives a page period (2 s) later and differs at least in its time, word
         // type or OSNMA bits, so the same bits sooner are the same page again

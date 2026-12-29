@@ -27,13 +27,20 @@ public class CarrierFreqUtils {
     /**
      * An unknown carrier frequency that doesn't match any known frequencies
      */
-    public static String CF_UNKNOWN = "unknown";
+    public static final String CF_UNKNOWN = "unknown";
     /**
      * Carrier frequencies aren't supported by the device for this signal
      */
-    public static String CF_UNSUPPORTED = "unsupported";
+    public static final String CF_UNSUPPORTED = "unsupported";
 
     static final double CF_TOLERANCE_MHZ = 1d;
+
+    /**
+     * Narrower tolerance (50 kHz) for GLONASS G1a CDMA (1600.995 MHz), which sits inside the
+     * GLONASS L1 FDMA band (1598.0625 to 1605.375 MHz), 0.12 MHz above FDMA channel k = -2
+     * (1600.875 MHz) and 0.4425 MHz below FDMA channel k = -1 (1601.4375 MHz).
+     */
+    static final double CF_TOLERANCE_GLONASS_G1A_MHZ = 0.05d;
 
     /**
      * Returns the label that should be displayed for a given GNSS constellation, svid, and carrier
@@ -101,7 +108,10 @@ public class CarrierFreqUtils {
      * @return carrier frequency label
      */
     public static String getGlonassCf(double carrierFrequencyMhz) {
-        if (carrierFrequencyMhz >= 1598.0 && carrierFrequencyMhz <= 1606.0) {
+        if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1600.995, CF_TOLERANCE_GLONASS_G1A_MHZ)) {
+            // Check G1a CDMA (1600.995 MHz per RINEX v4.01) before L1 FDMA range - #659
+            return "G1a";
+        } else if (carrierFrequencyMhz >= 1598.0 && carrierFrequencyMhz <= 1606.0) {
             // Actual range is 1598.0625 MHz to 1605.375, but allow padding for float comparisons - #103
             return "L1";
         } else if (carrierFrequencyMhz >= 1242.0 && carrierFrequencyMhz <= 1249.0) {
@@ -112,8 +122,6 @@ public class CarrierFreqUtils {
             return "L3";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1176.45, CF_TOLERANCE_MHZ)) {
             return "L5";
-        } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1575.42, CF_TOLERANCE_MHZ)) {
-            return "L1-C";
         } else {
             return CF_UNKNOWN;
         }
@@ -238,8 +246,12 @@ public class CarrierFreqUtils {
                 return "L5";
             }
         } else if (svid == 125 || svid == 140 || svid == 141) {
-            // SDCM (Russia)
-            return getGlonassCf(carrierFrequencyMhz);
+            // SDCM (Russia) - broadcasts SBAS on L1 (1575.42 MHz) and L5 (1176.45 MHz) - #585
+            if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1575.42, CF_TOLERANCE_MHZ)) {
+                return "L1";
+            } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1176.45, CF_TOLERANCE_MHZ)) {
+                return "L5";
+            }
         } else if (svid == 130 || svid == 143 || svid == 144) {
             // BDSBAS (China)
             return getBeidoucCf(carrierFrequencyMhz);
@@ -289,6 +301,10 @@ public class CarrierFreqUtils {
      * * frequency
      */
     public static boolean isPrimaryCarrier(String label) {
-        return label.equals("L1") || label.equals("E1") || label.equals("L1-C") || label.equals("B1I") || label.equals("B1C");
+        return "L1".equals(label)
+                || "E1".equals(label)
+                || "G1a".equals(label)
+                || "B1I".equals(label)
+                || "B1C".equals(label);
     }
 }

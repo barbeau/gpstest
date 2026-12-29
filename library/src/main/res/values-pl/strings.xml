@@ -351,7 +351,7 @@ Rejestruje szczegóły anteny GNSS w pliku JSON. Dostępne tylko na obsługiwany
         <b>ID lub PRN</b>
         -  identyfikator tego satelity (zakłócenia pseudolosowe dla GPS)\n&#8226;\u0020
         <b>CF</b>
-        - Etykieta (np. „L1”) dla częstotliwości nośnej śledzonego sygnału. Jeśli nieznana częstotliwość, pokazuje nieprzetworzoną częstotliwość w MHz (dostępna w systemie Android 8.0+, ale nie jest obsługiwana na wszystkich urządzeniach). Nowy sygnał GLONASS CDMA dla L1 jest wyświetlany jako „L1-C”.\n&#8226;\u0020
+        - Etykieta (np. „L1”) dla częstotliwości nośnej śledzonego sygnału. Jeśli nieznana częstotliwość, pokazuje nieprzetworzoną częstotliwość w MHz (dostępna w systemie Android 8.0+, ale nie jest obsługiwana na wszystkich urządzeniach). Nowy sygnał GLONASS CDMA dla L1 jest wyświetlany jako „G1a”.\n&#8226;\u0020
         <b>SNR</b>
         - Stosunek sygnału do zakłóceń (Android M i starsze) (https://bit.ly/SNR-CN0)\n&#8226;\u0020
         <b>C/N0</b>

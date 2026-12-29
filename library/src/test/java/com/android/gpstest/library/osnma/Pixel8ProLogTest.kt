@@ -38,7 +38,7 @@ class Pixel8ProLogTest {
 
     @Test
     fun replay_noFalseResults() {
-        val r = NavLogReplay.replay(log, offsetBits = 4)
+        val r = NavLogReplay.replay(log)
         val status = r.engine.status()
         val stats = r.engine.statistics
         assertTrue("used ${r.used} of ${r.messages}", r.used > r.messages * 9 / 10)
