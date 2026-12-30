@@ -113,7 +113,9 @@ class ForegroundOnlyLocationService : LifecycleService() {
 
     private val localBinder = LocalBinder()
     private var isBound = false
-    private var isStarted = false
+    /** True from the start of tracking until it stops */
+    var isStarted = false
+        private set
     private var isForeground = false
     private lateinit var notificationManager: NotificationManager
 

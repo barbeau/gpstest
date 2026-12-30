@@ -844,8 +844,12 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
     @Synchronized
     private fun gpsStart() {
         // Every onResume() gets here. If this activity already started GNSS and it's still running,
-        // there's nothing to start, and the progress bar and the Toast must not show up again
-        if (locationFlow?.isActive == true && isTrackingStarted(prefs)) return
+        // there's nothing to start, and the progress bar and the Toast must not show up again. If
+        // the service isn't running, Android refused to start it (e.g. from the background), so try
+        // again. If it isn't connected yet, onServiceConnected() starts it
+        if (locationFlow?.isActive == true && isTrackingStarted(prefs) &&
+            service?.isStarted != false
+        ) return
 
         PreferenceUtils.saveTrackingStarted(true, prefs)
         service?.subscribeToLocationUpdates()
