@@ -27,6 +27,15 @@ package com.android.gpstest.library.osnma
  */
 internal class PageStore(private val depthSubframes: Int = 13) {
 
+    companion object {
+        /**
+         * How long after its end a subframe still counts as in progress (see [inProgress]):
+         * pages of different satellites arrive a few seconds apart at most, so a last page
+         * delivered later than this is taken as missing
+         */
+        const val ENDED_ALLOWANCE_SECONDS = 10
+    }
+
     class SubframePages(val svn: Int, val gstSubframe: Gst) {
         val hkroot = ByteArray(SubframeLayout.HKROOT_BYTES)
         val mack = ByteArray(SubframeLayout.MACK_BYTES)
@@ -64,6 +73,29 @@ internal class PageStore(private val depthSubframes: Int = 13) {
     /** Pairs completed in the first subframe */
     var firstCompleted = 0L
         private set
+
+    /**
+     * Pairs counted in [started] that aren't complete yet and whose remaining pages may still
+     * arrive, so they aren't missing pages (yet): the ones of a subframe that hasn't ended at
+     * least [ENDED_ALLOWANCE_SECONDS] before [now].
+     *
+     * [now] is the newest page time reached by at least two satellites (OsnmaEngine.confirmedTime),
+     * from any page, also pages without OSNMA data, which are never stored here: going by the
+     * newest stored subframe instead, pairs could stay in progress forever while only such pages
+     * arrive. Two satellites, so that one misplaced page can't end subframes early. The allowance covers last pages that
+     * arrive after another satellite's first page of the next subframe. Pairs of the first,
+     * partial subframe aren't in [started], so they aren't counted here either.
+     */
+    fun inProgress(now: Gst?): Long {
+        val first = first ?: return 0
+        var count = 0L
+        for ((subframe, satellites) in bySubframe) {
+            if (subframe == first) continue
+            val ended = subframe.addSubframes(1).addSeconds(ENDED_ALLOWANCE_SECONDS)
+            if (now == null || now < ended) count += satellites.values.count { !it.complete }
+        }
+        return count
+    }
 
     class Stored(val pages: SubframePages, val page: Int, val newlyComplete: Boolean)
 

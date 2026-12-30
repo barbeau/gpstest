@@ -33,9 +33,11 @@ import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.Satellite
 import com.android.gpstest.library.model.SatelliteGroup
 import com.android.gpstest.library.model.SatelliteMetadata
+import com.android.gpstest.library.model.Cn0History
 import com.android.gpstest.library.model.SatelliteStatus
 import com.android.gpstest.library.model.SbasType
 import com.android.gpstest.library.util.CarrierFreqUtils.getCarrierFrequencyLabel
+import com.android.gpstest.library.util.FormatUtils.formatTtff
 import com.android.gpstest.library.util.NmeaUtils
 import com.android.gpstest.library.util.PreferenceUtil
 import com.android.gpstest.library.util.PreferenceUtils
@@ -72,6 +74,17 @@ class SignalInfoViewModel @Inject constructor(
     // LiveData observed by Composables
     //
 
+    /**
+     * C/N0 of each signal over the last hour ([Cn0History.DEFAULT_WINDOW_MILLIS]), for the Status
+     * screen's signal details. Kept when GNSS is stopped and started again
+     */
+    val cn0History = Cn0History()
+
+    // Changes of cn0History, so the Status screen redraws its charts on every update, also when
+    // the readings (and so allStatuses) stay the same
+    private val _cn0HistoryVersion = MutableLiveData(0L)
+    val cn0HistoryVersion: LiveData<Long> = _cn0HistoryVersion
+
     // All statuses BEFORE filtering
     private val _allStatuses = MutableLiveData<List<SatelliteStatus>>()
     val allStatuses: LiveData<List<SatelliteStatus>> = _allStatuses
@@ -107,8 +120,22 @@ class SignalInfoViewModel @Inject constructor(
     private val _location = MutableLiveData<Location>()
     val location: LiveData<Location> = _location
 
-    private val _firstFixState = MutableLiveData<FirstFixState>(FirstFixState.NotAcquired)
-    val firstFixState: LiveData<FirstFixState> = _firstFixState
+    private val _ttff = MutableLiveData("")
+    val ttff: LiveData<String> = _ttff
+
+    /**
+     * android.os.SystemClock.elapsedRealtime() when the first fix was acquired, or null before
+     * the first fix, used to show the time since the first fix (TSFF)
+     */
+    private val _firstFixElapsedMillis = MutableLiveData<Long?>(null)
+    val firstFixElapsedMillis: LiveData<Long?> = _firstFixElapsedMillis
+
+    /**
+     * android.os.SystemClock.elapsedRealtime() when the wait for the first fix began, or null when
+     * not waiting for it
+     */
+    private val _waitingSinceElapsedMillis = MutableLiveData<Long?>(null)
+    val waitingSinceElapsedMillis: LiveData<Long?> = _waitingSinceElapsedMillis
 
     private val _altitudeMsl = MutableLiveData<Double>()
     val altitudeMsl: LiveData<Double> = _altitudeMsl
@@ -177,11 +204,21 @@ class SignalInfoViewModel @Inject constructor(
     private fun observeGnssStates(prefs: SharedPreferences) {
         repository.firstFixState
             .onEach {
-                _firstFixState.value = it
+                _waitingSinceElapsedMillis.value =
+                    (it as? FirstFixState.Waiting)?.startElapsedMillis
                 when (it) {
-                    is FirstFixState.Acquired -> setGotFirstFix(true)
-                    is FirstFixState.Waiting -> Unit
-                    FirstFixState.NotAcquired -> {
+                    is FirstFixState.Waiting -> {
+                        // Without onGnssFixLost(), as there's no fix to lose yet
+                        _ttff.value = ""
+                        _firstFixElapsedMillis.value = null
+                    }
+                    is FirstFixState.Acquired -> {
+                        onGnssFirstFix(it.ttffMillis, it.elapsedRealtimeMillis)
+                    }
+                    is FirstFixState.NotAcquired -> {
+                        // Also while tracking stays on, e.g. when Location is turned off
+                        _ttff.value = ""
+                        _firstFixElapsedMillis.value = null
                         if (PreferenceUtils.isTrackingStarted(prefs)) onGnssFixLost()
                     }
                 }
@@ -215,6 +252,8 @@ class SignalInfoViewModel @Inject constructor(
     @ExperimentalCoroutinesApi
     @VisibleForTesting
     fun updateStatus(context: Context, status: List<SatelliteStatus>, prefs: SharedPreferences) {
+        cn0History.add(status)
+        _cn0HistoryVersion.value = cn0History.version
         _allStatuses.value = status
         _allSatellitesGroup.value = status.toSatelliteGroup()
 
@@ -277,19 +316,27 @@ class SignalInfoViewModel @Inject constructor(
                 // Sort by Constellation, Carrier Frequency
                 if (isGnss) {
                     status.sortedWith(
-                        compareBy(
-                            SatelliteStatus::gnssType,
-                            SatelliteStatus::carrierFrequencyHz,
-                            SatelliteStatus::svid
-                        )
+                        compareBy<SatelliteStatus> {
+                            it.gnssType
+                        }.thenBy {
+                            it.carrierFrequencyHz
+                        }.thenBy {
+                            getCarrierFrequencyLabel(it)
+                        }.thenBy {
+                            it.svid
+                        }
                     )
                 } else {
                     status.sortedWith(
-                        compareBy(
-                            SatelliteStatus::sbasType,
-                            SatelliteStatus::carrierFrequencyHz,
-                            SatelliteStatus::svid
-                        )
+                        compareBy<SatelliteStatus> {
+                            it.sbasType
+                        }.thenBy {
+                            it.carrierFrequencyHz
+                        }.thenBy {
+                            getCarrierFrequencyLabel(it)
+                        }.thenBy {
+                            it.svid
+                        }
                     )
                 }
             }
@@ -365,6 +412,16 @@ class SignalInfoViewModel @Inject constructor(
             gnssSatellites.satelliteMetadata.isNonPrimaryCarrierFreqInView or sbasSatellites.satelliteMetadata.isNonPrimaryCarrierFreqInView,
             gnssSatellites.satelliteMetadata.isNonPrimaryCarrierFreqInUse or sbasSatellites.satelliteMetadata.isNonPrimaryCarrierFreqInUse
         )
+    }
+
+    /**
+     * @param firstFixElapsedMillis when the first fix arrived (from the shared first fix state, so
+     * it's the same for every screen that observes it, however late it started)
+     */
+    private fun onGnssFirstFix(ttffMillis: Int, firstFixElapsedMillis: Long) {
+        _ttff.value = formatTtff(ttffMillis)
+        _firstFixElapsedMillis.value = firstFixElapsedMillis
+        setGotFirstFix(true)
     }
 
     private fun onGnssFixAcquired() {
@@ -527,7 +584,9 @@ class SignalInfoViewModel @Inject constructor(
         _filteredGnssSatellites.value = emptyMap()
         _filteredSbasSatellites.value = emptyMap()
         _location.value = Location("reset")
-        _firstFixState.value = FirstFixState.NotAcquired
+        _ttff.value = ""
+        _firstFixElapsedMillis.value = null
+        _waitingSinceElapsedMillis.value = null
         _altitudeMsl.value = Double.NaN
         _dop.value = DilutionOfPrecision(Double.NaN, Double.NaN, Double.NaN)
         _filteredSatelliteMetadata.value = SatelliteMetadata()
@@ -537,10 +596,27 @@ class SignalInfoViewModel @Inject constructor(
     }
 
     /**
+     * Forgets the C/N0 history, e.g. for a cold start after the assistance data was deleted. Not
+     * part of [reset], which also runs when GNSS is only stopped.
+     */
+    fun clearCn0History() {
+        cn0History.clear()
+        _cn0HistoryVersion.value = cn0History.version
+    }
+
+    /**
+     * Forgets the first fix for all observers, e.g. for a cold start after the assistance data was
+     * deleted. Not part of [reset], which also runs when the Activity is closed while tracking
+     * continues in the background.
+     */
+    fun clearFirstFix() = repository.clearFirstFix()
+
+    /**
      * Called when the lifecycle of the observer is ended
      */
     override fun onCleared() {
         super.onCleared()
         reset()
+        clearCn0History()
     }
 }

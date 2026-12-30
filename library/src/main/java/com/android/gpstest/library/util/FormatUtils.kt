@@ -9,7 +9,6 @@ import android.location.Location
 import android.os.Build
 import androidx.annotation.RequiresApi
 import com.android.gpstest.library.R
-import com.android.gpstest.library.data.FirstFixState
 import com.android.gpstest.library.model.CoordinateType
 import com.android.gpstest.library.model.DilutionOfPrecision
 import com.android.gpstest.library.model.Orientation
@@ -143,14 +142,39 @@ object FormatUtils {
         }
     }
 
-    /** Uses elapsed realtime while waiting, then the duration reported by Android. */
-    fun formatTtff(state: FirstFixState, nowElapsedMillis: Long): String {
-        val millis = when (state) {
-            FirstFixState.NotAcquired -> return ""
-            is FirstFixState.Waiting -> (nowElapsedMillis - state.startElapsedMillis).coerceAtLeast(0L)
-            is FirstFixState.Acquired -> state.ttffMillis.toLong()
+    /**
+     * Returns a human-readable description of the time-to-first-fix, such as "38s"
+     *
+     * @param ttff time-to-first fix, in milliseconds. 0 is a valid hot start, shown as "0s"
+     * @return a human-readable description of the time-to-first-fix, such as "38s"
+     */
+    fun formatTtff(ttff: Int): String {
+        return TimeUnit.MILLISECONDS.toSeconds(ttff.toLong()).toString() + "s"
+    }
+
+    /**
+     * Formats the time waited for the first fix so far in tenths of a second, e.g. "7.9s", with the
+     * decimal separator of the locale like the other values next to it. Negative is shown as "0.0s".
+     */
+    fun formatWaitingTime(millis: Long, locale: Locale = Locale.getDefault()): String {
+        // Cut off like the TTFF, so that the time never jumps ahead
+        return String.format(locale, "%.1fs", millis.coerceAtLeast(0L) / 100 / 10.0)
+    }
+
+    /**
+     * Formats a duration in the style of the TTFF, e.g. "45s", "13m 45s" or "1h 2m 3s": short
+     * enough for the TTFF/TSFF row on a phone in portrait. Negative durations are shown as "0s".
+     */
+    fun formatDuration(millis: Long): String {
+        val totalSeconds = TimeUnit.MILLISECONDS.toSeconds(millis.coerceAtLeast(0))
+        val hours = totalSeconds / 3600
+        val minutes = (totalSeconds % 3600) / 60
+        val seconds = totalSeconds % 60
+        return when {
+            hours > 0 -> "${hours}h ${minutes}m ${seconds}s"
+            minutes > 0 -> "${minutes}m ${seconds}s"
+            else -> "${seconds}s"
         }
-        return String.format(Locale.US, "%.1f sec", millis / 1000.0)
     }
 
     fun formatAccuracy(context: Context, location: Location, prefs: SharedPreferences): String {

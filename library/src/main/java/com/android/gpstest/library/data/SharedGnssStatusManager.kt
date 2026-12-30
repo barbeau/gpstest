@@ -17,7 +17,10 @@ package com.android.gpstest.library.data
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.location.GnssStatus
 import android.location.Location
@@ -72,17 +75,21 @@ class SharedGnssStatusManager constructor(
         val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         val callback: GnssStatus.Callback = object : GnssStatus.Callback() {
             override fun onStarted() {
-                _firstFixState.value = FirstFixState.Waiting(SystemClock.elapsedRealtime())
+                _firstFixState.value =
+                    _firstFixState.value.afterStart(SystemClock.elapsedRealtime())
                 _statusState.value = GnssStatusState.Started
             }
 
             override fun onStopped() {
-                _firstFixState.value = FirstFixState.NotAcquired
+                _firstFixState.value = _firstFixState.value.afterStop()
                 _statusState.value = GnssStatusState.Stopped
+                // Doesn't end the session: with an update interval of 10 s or more, Android stops
+                // GNSS after each fix. See the receiver below for Location being turned off
             }
 
             override fun onFirstFix(ttffMillis: Int) {
-                _firstFixState.value = FirstFixState.Acquired(ttffMillis)
+                _firstFixState.value =
+                    _firstFixState.value.afterFix(ttffMillis, SystemClock.elapsedRealtime())
                 _fixState.value = FixState.Acquired
             }
 
@@ -98,6 +105,20 @@ class SharedGnssStatusManager constructor(
                 trySend(status)
             }
         }
+
+        // Forgets the first fix when Location is turned off. onStopped() isn't enough for that, as
+        // GNSS may be stopped already then, between two periodic fixes
+        val providerReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                    _firstFixState.value = FirstFixState.NotAcquired
+                }
+            }
+        }
+        context.registerReceiver(
+            providerReceiver,
+            IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION)
+        )
 
         if (!context.hasPermission(Manifest.permission.ACCESS_FINE_LOCATION) ||
             !context.hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -133,6 +154,7 @@ class SharedGnssStatusManager constructor(
         awaitClose {
             Log.d(TAG, "Stopping GnssStatus updates")
             locationManager.unregisterGnssStatusCallback(callback) // clean up when Flow collection ends
+            context.unregisterReceiver(providerReceiver)
             _fixState.value = FixState.NotAcquired
             _firstFixState.value = FirstFixState.NotAcquired
         }
@@ -150,6 +172,14 @@ class SharedGnssStatusManager constructor(
     @ExperimentalCoroutinesApi
     fun statusFlow(): Flow<GnssStatus> {
         return _gnssStatusUpdates
+    }
+
+    /**
+     * Forgets the first fix, e.g. for a cold start after the assistance data was deleted: the
+     * status flow may stay active then, and a recreated Activity would show the old one again
+     */
+    fun clearFirstFix() {
+        _firstFixState.value = FirstFixState.NotAcquired
     }
 }
 
@@ -188,8 +218,31 @@ sealed class FirstFixState {
     data class Waiting(val startElapsedMillis: Long) : FirstFixState()
 
     /**
-     * [ttffMillis] the time from start of GNSS to first fix in milliseconds.
+     * @param ttffMillis time to first fix reported by the platform
+     * @param elapsedRealtimeMillis [android.os.SystemClock.elapsedRealtime] when the first fix
+     * arrived, kept with the state so that a screen created later (e.g. a reopened Activity while
+     * tracking continues in the background) counts the time since first fix from the real moment
      */
-    data class Acquired(val ttffMillis: Int) : FirstFixState()
+    data class Acquired(val ttffMillis: Int, val elapsedRealtimeMillis: Long) : FirstFixState()
     object NotAcquired : FirstFixState()
+
+    /**
+     * The state after GNSS started. Keeps an earlier first fix, as with an update interval of 10 s
+     * or more GNSS starts again for every fix.
+     */
+    fun afterStart(elapsedRealtimeMillis: Long): FirstFixState =
+        this as? Acquired ?: Waiting(elapsedRealtimeMillis)
+
+    /** The state after GNSS stopped, which ends a wait but doesn't forget an earlier first fix. */
+    fun afterStop(): FirstFixState = if (this is Waiting) NotAcquired else this
+
+    /**
+     * The state after the platform reported a "first" fix. With an update interval of 10 s or
+     * more it does so for every fix, as it stops GNSS in between: then the TTFF is the latest one,
+     * but the time since first fix keeps counting from the first.
+     */
+    fun afterFix(ttffMillis: Int, elapsedRealtimeMillis: Long) = Acquired(
+        ttffMillis,
+        (this as? Acquired)?.elapsedRealtimeMillis ?: elapsedRealtimeMillis
+    )
 }

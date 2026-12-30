@@ -15,6 +15,7 @@
  */
 package com.android.gpstest.ui.status
 
+import android.content.SharedPreferences
 import android.location.Location
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -25,6 +26,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,15 +36,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.Card
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -61,7 +67,6 @@ import androidx.compose.ui.unit.sp
 import com.android.gpstest.Application.Companion.app
 import com.android.gpstest.Application.Companion.prefs
 import com.android.gpstest.R
-import com.android.gpstest.library.data.FirstFixState
 import com.android.gpstest.library.data.FixState
 import com.android.gpstest.library.data.OsnmaUiState
 import com.android.gpstest.library.model.DilutionOfPrecision
@@ -75,15 +80,32 @@ import com.android.gpstest.library.util.CarrierFreqUtils
 import com.android.gpstest.library.util.MathUtils
 import com.android.gpstest.library.util.PreferenceUtils
 import com.android.gpstest.library.util.PreferenceUtils.gnssFilter
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 
+/**
+ * @param closeDetails closes the open signal details of the grouped list with every value
+ * @param visible false while another screen covers this one, so nothing needs to count up
+ */
 @Composable
-fun StatusScreen(viewModel: SignalInfoViewModel, osnmaState: StateFlow<OsnmaUiState>) {
+fun StatusScreen(
+    viewModel: SignalInfoViewModel,
+    osnmaState: StateFlow<OsnmaUiState>,
+    closeDetails: Flow<Unit> = emptyFlow(),
+    visible: Boolean = true
+) {
     //
     // Observe LiveData from ViewModel
     //
     val location: Location by viewModel.location.observeAsState(Location("default"))
-    val firstFixState by viewModel.firstFixState.observeAsState(FirstFixState.NotAcquired)
+    val ttff: String by viewModel.ttff.observeAsState("")
+    val firstFixElapsedMillis: Long? by viewModel.firstFixElapsedMillis.observeAsState(null)
+    val waitingSinceElapsedMillis: Long? by viewModel.waitingSinceElapsedMillis.observeAsState(null)
+    // Changes of the C/N0 history, so open charts in the grouped list redraw on every update. Not
+    // read here (no "by"), only by the open signal details: it changes every second, which would
+    // recompose the whole screen
+    val cn0HistoryVersion: State<Long> = viewModel.cn0HistoryVersion.observeAsState(0L)
     val altitudeMsl: Double by viewModel.altitudeMsl.observeAsState(Double.NaN)
     val dop: DilutionOfPrecision by viewModel.dop.observeAsState(DilutionOfPrecision(Double.NaN,Double.NaN,Double.NaN))
     val satelliteMetadata: SatelliteMetadata by viewModel.filteredSatelliteMetadata.observeAsState(
@@ -94,31 +116,87 @@ fun StatusScreen(viewModel: SignalInfoViewModel, osnmaState: StateFlow<OsnmaUiSt
     val sbasStatuses: List<SatelliteStatus> by viewModel.filteredSbasStatuses.observeAsState(emptyList())
     val allStatuses: List<SatelliteStatus> by viewModel.allStatuses.observeAsState(emptyList())
     val osnma: OsnmaUiState by osnmaState.collectAsState()
+    // Layout chosen in the sort dialog: the classic table (one row per signal) or the grouped list
+    val classicList: Boolean by preferenceState(R.string.pref_key_classic_status_list) { p, key ->
+        p.getBoolean(key, app.resources.getBoolean(R.bool.classic_status_list_default))
+    }
+    val groupedSortIndex: Int by preferenceState(R.string.pref_key_grouped_sat_sort) { p, key ->
+        p.getInt(key, 0)
+    }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-    ) {
-        Column {
-            LocationCard(
-                location,
-                firstFixState,
-                altitudeMsl,
-                dop,
-                satelliteMetadata,
-                fixState)
-            OsnmaCard(osnma)
-            if (gnssFilter(app, prefs).isNotEmpty()) {
-                Filter(allStatuses.size, satelliteMetadata) { PreferenceUtils.clearGnssFilter(app, prefs) }
+    // Only for the grouped list; the classic table doesn't need them
+    val sortOrder = GroupedSortOrder.fromIndex(groupedSortIndex)
+    val gnssGroups = if (classicList) emptyList() else remember(gnssStatuses, sortOrder) {
+        groupSatellites(gnssStatuses, true, sortOrder)
+    }
+    val sbasGroups = if (classicList) emptyList() else remember(sbasStatuses, sortOrder) {
+        groupSatellites(sbasStatuses, false, sortOrder)
+    }
+    val osnmaMarks = osnma.status?.takeIf { osnma.enabled }?.marks() ?: emptyMap()
+    val groupedListState = rememberGroupedListState(closeDetails)
+
+    // A lazy column, so that the group headers of the grouped list can stay at the top while
+    // scrolling
+    BoxWithConstraints {
+        val listWidth = maxWidth
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+            item(key = "location") {
+                LocationCard(
+                    location,
+                    ttff,
+                    altitudeMsl,
+                    dop,
+                    satelliteMetadata,
+                    fixState,
+                    firstFixElapsedMillis,
+                    visible,
+                    waitingSinceElapsedMillis)
             }
-            GnssStatusCard(
-                gnssStatuses,
-                osnma.status?.takeIf { osnma.enabled }?.marks() ?: emptyMap()
-            )
-            SbasStatusCard(sbasStatuses)
+            item(key = "osnma") {
+                OsnmaCard(osnma)
+            }
+            if (gnssFilter(app, prefs).isNotEmpty()) {
+                item(key = "filter") {
+                    Filter(allStatuses.size, satelliteMetadata) { PreferenceUtils.clearGnssFilter(app, prefs) }
+                }
+            }
+            if (classicList) {
+                item(key = "classic") {
+                    Column {
+                        GnssStatusCard(gnssStatuses, osnmaMarks)
+                        SbasStatusCard(sbasStatuses)
+                    }
+                }
+            } else {
+                groupedStatusItems(
+                    gnssGroups, true, osnmaMarks, viewModel.cn0History, groupedListState,
+                    cn0HistoryVersion, listWidth
+                )
+                groupedStatusItems(
+                    sbasGroups, false, emptyMap(), viewModel.cn0History, groupedListState,
+                    cn0HistoryVersion, listWidth
+                )
+            }
         }
     }
+}
+
+/** The value of a preference, updated when it changes (e.g. in Settings or the sort dialog) */
+@Composable
+private fun <T> preferenceState(
+    @StringRes keyId: Int,
+    read: (SharedPreferences, String) -> T
+): State<T> {
+    val key = stringResource(keyId)
+    val state = remember { mutableStateOf(read(prefs, key)) }
+    DisposableEffect(key) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { p, changedKey ->
+            if (changedKey == key) state.value = read(p, key)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    return state
 }
 
 @Composable

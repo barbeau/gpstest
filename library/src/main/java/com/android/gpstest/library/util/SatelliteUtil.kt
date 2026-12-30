@@ -19,6 +19,8 @@ import android.annotation.SuppressLint
 import android.location.GnssStatus
 import android.location.Location
 import android.os.Build
+import androidx.annotation.DoNotInline
+import androidx.annotation.RequiresApi
 import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.Satellite
 import com.android.gpstest.library.model.SatelliteGroup
@@ -31,6 +33,24 @@ import com.android.gpstest.library.util.CarrierFreqUtils.getCarrierFrequencyLabe
 import com.android.gpstest.library.util.CarrierFreqUtils.isPrimaryCarrier
 import com.android.gpstest.library.util.SatelliteUtils.createGnssSatelliteKey
 
+internal interface GnssStatusReader {
+    val satelliteCount: Int
+    fun getSvid(index: Int): Int
+    fun getConstellationType(index: Int): Int
+    fun getCn0DbHz(index: Int): Float
+    fun hasAlmanacData(index: Int): Boolean
+    fun hasEphemerisData(index: Int): Boolean
+    fun usedInFix(index: Int): Boolean
+    fun getElevationDegrees(index: Int): Float
+    fun getAzimuthDegrees(index: Int): Float
+    fun hasCarrierFrequencyHz(index: Int): Boolean
+    fun getCarrierFrequencyHz(index: Int): Float
+    fun hasBasebandCn0DbHz(index: Int): Boolean
+    fun getBasebandCn0DbHz(index: Int): Float
+    fun hasCodeType(index: Int): Boolean
+    fun getCodeType(index: Int): String
+}
+
 object SatelliteUtil {
 
     /**
@@ -38,26 +58,37 @@ object SatelliteUtil {
      */
     @JvmStatic
     fun GnssStatus.toSatelliteStatus() : List<SatelliteStatus> {
+        return toSatelliteStatus(PlatformGnssStatusReader(this), Build.VERSION.SDK_INT)
+    }
+
+    internal fun toSatelliteStatus(
+        reader: GnssStatusReader,
+        sdkInt: Int = Build.VERSION.SDK_INT
+    ): List<SatelliteStatus> {
         val satStatuses: MutableList<SatelliteStatus> = ArrayList()
 
-        for (i in 0 until this.satelliteCount) {
+        for (i in 0 until reader.satelliteCount) {
             val satStatus = SatelliteStatus(
-                this.getSvid(i),
-                this.getConstellationType(i).toGnssType(),
-                this.getCn0DbHz(i),
-                this.hasAlmanacData(i),
-                this.hasEphemerisData(i),
-                this.usedInFix(i),
-                this.getElevationDegrees(i),
-                this.getAzimuthDegrees(i)
+                reader.getSvid(i),
+                reader.getConstellationType(i).toGnssType(),
+                reader.getCn0DbHz(i),
+                reader.hasAlmanacData(i),
+                reader.hasEphemerisData(i),
+                reader.usedInFix(i),
+                reader.getElevationDegrees(i),
+                reader.getAzimuthDegrees(i)
             )
-            if (SatelliteUtils.isCfSupported() && this.hasCarrierFrequencyHz(i)) {
+            if (SatelliteUtils.isCfSupported(sdkInt) && reader.hasCarrierFrequencyHz(i)) {
                 satStatus.hasCarrierFrequency = true
-                satStatus.carrierFrequencyHz = this.getCarrierFrequencyHz(i).toDouble()
+                satStatus.carrierFrequencyHz = reader.getCarrierFrequencyHz(i).toDouble()
             }
-            if (isBasebandCn0DbHzSupported(i)) {
+            if (isBasebandCn0DbHzSupported(reader, i, sdkInt)) {
                 satStatus.hasBasebandCn0DbHz = true
-                satStatus.basebandCn0DbHz = this.getBasebandCn0DbHz(i)
+                satStatus.basebandCn0DbHz = reader.getBasebandCn0DbHz(i)
+            }
+            if (isCodeTypeSupported(reader, i, sdkInt)) {
+                satStatus.hasCodeType = true
+                satStatus.codeType = reader.getCodeType(i)
             }
             if (satStatus.gnssType == GnssType.SBAS) {
                 satStatus.sbasType = satStatus.svid.toSbasType()
@@ -74,6 +105,10 @@ object SatelliteUtil {
      * [SatelliteUtils.createGnssSatelliteKey()]. Various other metadata is also included.
      */
     fun List<SatelliteStatus>.toSatelliteGroup(): SatelliteGroup {
+        return toSatelliteGroup(Build.VERSION.SDK_INT)
+    }
+
+    internal fun List<SatelliteStatus>.toSatelliteGroup(sdkInt: Int): SatelliteGroup {
         val satellites: MutableMap<String, Satellite> = HashMap()
         var numSignalsUsed = 0
         var numSignalsInView = 0
@@ -114,9 +149,9 @@ object SatelliteUtil {
             }
 
             // Get carrier label
-            val carrierLabel = getCarrierFrequencyLabel(s)
+            val carrierLabel = getCarrierFrequencyLabel(s, sdkInt)
             if (carrierLabel == CF_UNKNOWN) {
-                unknownCarrierStatuses[SatelliteUtils.createGnssStatusKey(s)] = s
+                unknownCarrierStatuses[SatelliteUtils.createGnssStatusKey(s, sdkInt)] = s
             }
             if (carrierLabel != CF_UNKNOWN && carrierLabel != CF_UNSUPPORTED) {
                 // Save the supported GNSS or SBAS CF
@@ -183,7 +218,7 @@ object SatelliteUtil {
                     }
                 } else {
                     // This shouldn't happen - we found a satellite signal with the same constellation, sat ID, and carrier frequency (including multiple "unknown" or "unsupported" frequencies) as an existing one
-                    duplicateCarrierStatuses[SatelliteUtils.createGnssStatusKey(s)] = s
+                    duplicateCarrierStatuses[SatelliteUtils.createGnssStatusKey(s, sdkInt)] = s
                 }
             }
         }
@@ -247,7 +282,109 @@ object SatelliteUtil {
      * provided [index] has basebandCn0DbHz information, false if it does not
      */
     fun GnssStatus.isBasebandCn0DbHzSupported(index: Int): Boolean {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && hasBasebandCn0DbHz(index)
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            Api30Impl.hasBasebandCn0DbHz(this, index)
+    }
+
+    /**
+     * Returns true if the platform supports providing code type values (Android 17 / API 37+) and
+     * the status at the provided [index] has code type information, false if it does not
+     */
+    fun GnssStatus.isCodeTypeSupported(index: Int): Boolean {
+        return SatelliteUtils.isCodeTypeSupported() && Api37Impl.hasCodeType(this, index)
+    }
+
+    private fun isBasebandCn0DbHzSupported(
+        reader: GnssStatusReader,
+        index: Int,
+        sdkInt: Int
+    ): Boolean {
+        return sdkInt >= Build.VERSION_CODES.R && reader.hasBasebandCn0DbHz(index)
+    }
+
+    private fun isCodeTypeSupported(
+        reader: GnssStatusReader,
+        index: Int,
+        sdkInt: Int
+    ): Boolean {
+        return SatelliteUtils.isCodeTypeSupported(sdkInt) && reader.hasCodeType(index)
+    }
+
+    private class PlatformGnssStatusReader(private val status: GnssStatus) : GnssStatusReader {
+        override val satelliteCount: Int
+            get() = status.satelliteCount
+
+        override fun getSvid(index: Int): Int = status.getSvid(index)
+        override fun getConstellationType(index: Int): Int = status.getConstellationType(index)
+        override fun getCn0DbHz(index: Int): Float = status.getCn0DbHz(index)
+        override fun hasAlmanacData(index: Int): Boolean = status.hasAlmanacData(index)
+        override fun hasEphemerisData(index: Int): Boolean = status.hasEphemerisData(index)
+        override fun usedInFix(index: Int): Boolean = status.usedInFix(index)
+        override fun getElevationDegrees(index: Int): Float = status.getElevationDegrees(index)
+        override fun getAzimuthDegrees(index: Int): Float = status.getAzimuthDegrees(index)
+
+        @RequiresApi(Build.VERSION_CODES.O)
+        override fun hasCarrierFrequencyHz(index: Int): Boolean =
+            Api26Impl.hasCarrierFrequencyHz(status, index)
+
+        @RequiresApi(Build.VERSION_CODES.O)
+        override fun getCarrierFrequencyHz(index: Int): Float =
+            Api26Impl.getCarrierFrequencyHz(status, index)
+
+        @RequiresApi(Build.VERSION_CODES.R)
+        override fun hasBasebandCn0DbHz(index: Int): Boolean =
+            Api30Impl.hasBasebandCn0DbHz(status, index)
+
+        @RequiresApi(Build.VERSION_CODES.R)
+        override fun getBasebandCn0DbHz(index: Int): Float =
+            Api30Impl.getBasebandCn0DbHz(status, index)
+
+        @RequiresApi(Build.VERSION_CODES.CINNAMON_BUN)
+        override fun hasCodeType(index: Int): Boolean =
+            Api37Impl.hasCodeType(status, index)
+
+        @RequiresApi(Build.VERSION_CODES.CINNAMON_BUN)
+        override fun getCodeType(index: Int): String =
+            Api37Impl.getCodeType(status, index)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private object Api26Impl {
+        @JvmStatic
+        @DoNotInline
+        fun hasCarrierFrequencyHz(status: GnssStatus, index: Int): Boolean =
+            status.hasCarrierFrequencyHz(index)
+
+        @JvmStatic
+        @DoNotInline
+        fun getCarrierFrequencyHz(status: GnssStatus, index: Int): Float =
+            status.getCarrierFrequencyHz(index)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private object Api30Impl {
+        @JvmStatic
+        @DoNotInline
+        fun hasBasebandCn0DbHz(status: GnssStatus, index: Int): Boolean =
+            status.hasBasebandCn0DbHz(index)
+
+        @JvmStatic
+        @DoNotInline
+        fun getBasebandCn0DbHz(status: GnssStatus, index: Int): Float =
+            status.getBasebandCn0DbHz(index)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.CINNAMON_BUN)
+    private object Api37Impl {
+        @JvmStatic
+        @DoNotInline
+        fun hasCodeType(status: GnssStatus, index: Int): Boolean =
+            status.hasCodeType(index)
+
+        @JvmStatic
+        @DoNotInline
+        fun getCodeType(status: GnssStatus, index: Int): String =
+            status.getCodeType(index)
     }
 
     /**

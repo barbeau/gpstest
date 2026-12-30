@@ -63,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
@@ -74,11 +75,12 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.android.gpstest.Application
 import com.android.gpstest.Application.Companion.app
 import com.android.gpstest.Application.Companion.prefs
 import com.android.gpstest.R
-import com.android.gpstest.library.data.FirstFixState
 import com.android.gpstest.library.data.FixState
 import com.android.gpstest.library.model.CoordinateType
 import com.android.gpstest.library.model.DilutionOfPrecision
@@ -90,12 +92,13 @@ import com.android.gpstest.library.util.FormatUtils.formatAltitudeMsl
 import com.android.gpstest.library.util.FormatUtils.formatBearing
 import com.android.gpstest.library.util.FormatUtils.formatBearingAccuracy
 import com.android.gpstest.library.util.FormatUtils.formatDoP
+import com.android.gpstest.library.util.FormatUtils.formatDuration
+import com.android.gpstest.library.util.FormatUtils.formatWaitingTime
 import com.android.gpstest.library.util.FormatUtils.formatHvDOP
 import com.android.gpstest.library.util.FormatUtils.formatLatOrLon
 import com.android.gpstest.library.util.FormatUtils.formatNumSats
 import com.android.gpstest.library.util.FormatUtils.formatSpeed
 import com.android.gpstest.library.util.FormatUtils.formatSpeedAccuracy
-import com.android.gpstest.library.util.FormatUtils.formatTtff
 import com.android.gpstest.library.util.IOUtils
 import com.android.gpstest.library.util.LibUIUtils
 import com.android.gpstest.library.util.PreferenceUtil.coordinateFormat
@@ -104,8 +107,8 @@ import com.android.gpstest.library.util.PreferenceUtils
 import com.android.gpstest.library.util.PreferenceUtils.gnssFilter
 import com.android.gpstest.library.util.SatelliteUtil.isVerticalAccuracySupported
 import com.android.gpstest.ui.components.LinkifyText
-import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
+import kotlinx.coroutines.delay
 
 @Preview
 @Composable
@@ -114,7 +117,7 @@ fun LocationCardPreview(
 ) {
     LocationCard(
         location,
-        FirstFixState.Acquired(5000),
+        "5s",
         1.4,
         DilutionOfPrecision(1.0, 2.0, 3.0),
         SatelliteMetadata(),
@@ -147,11 +150,14 @@ fun previewLocation(): Location {
 @Composable
 fun LocationCard(
     location: Location,
-    firstFixState: FirstFixState,
+    ttff: String,
     altitudeMsl: Double,
     dop: DilutionOfPrecision,
     satelliteMetadata: SatelliteMetadata,
     fixState: FixState,
+    firstFixElapsedMillis: Long? = null,
+    visible: Boolean = true,
+    waitingSinceElapsedMillis: Long? = null,
 ) {
     val context = LocalContext.current
     Card(
@@ -171,7 +177,10 @@ fun LocationCard(
                 LabelColumn1()
                 ValueColumn1(context, location, altitudeMsl, dop)
                 LabelColumn2(location)
-                ValueColumn2(location, firstFixState, dop, satelliteMetadata)
+                ValueColumn2(
+                    location, ttff, dop, satelliteMetadata, firstFixElapsedMillis, visible,
+                    waitingSinceElapsedMillis
+                )
             }
             LockIcon(fixState)
         }
@@ -241,9 +250,12 @@ fun Pdop(dop: DilutionOfPrecision) {
 @Composable
 fun ValueColumn2(
     location: Location,
-    firstFixState: FirstFixState,
+    ttff: String,
     dop: DilutionOfPrecision,
     satelliteMetadata: SatelliteMetadata,
+    firstFixElapsedMillis: Long? = null,
+    visible: Boolean = true,
+    waitingSinceElapsedMillis: Long? = null,
 ) {
     Column(
         modifier = Modifier
@@ -254,7 +266,7 @@ fun ValueColumn2(
         horizontalAlignment = Alignment.Start
     ) {
         Time(location)
-        TTFF(firstFixState)
+        TTFF(ttff, firstFixElapsedMillis, visible, waitingSinceElapsedMillis)
         Accuracy(location)
         NumSats(satelliteMetadata)
         Bearing(location)
@@ -314,23 +326,65 @@ private fun String.trimZeros(): String {
         .replace(",000", "")
 }
 
+/**
+ * Time to first fix and time since first fix (TSFF), e.g. "12s / 13m 45s". The TSFF counts up every
+ * second, but only while it can be seen. While waiting for the first fix, the row shows the time
+ * waited so far, e.g. "7.9s".
+ *
+ * @param visible false while another screen (e.g. Map) covers the Status screen
+ */
 @Composable
-fun TTFF(firstFixState: FirstFixState) {
-    if (firstFixState is FirstFixState.Waiting) {
-        var now by remember(firstFixState.startElapsedMillis) {
-            mutableStateOf(SystemClock.elapsedRealtime())
-        }
-        LaunchedEffect(firstFixState.startElapsedMillis) {
+fun TTFF(
+    ttff: String,
+    firstFixElapsedMillis: Long? = null,
+    visible: Boolean = true,
+    waitingSinceElapsedMillis: Long? = null,
+) {
+    if (waitingSinceElapsedMillis != null) {
+        WaitingForFirstFix(waitingSinceElapsedMillis, visible)
+        return
+    }
+    if (firstFixElapsedMillis == null) {
+        LocationValue(ttff)
+        return
+    }
+    var now by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(firstFixElapsedMillis, lifecycleOwner, visible) {
+        if (!visible) return@LaunchedEffect
+        // Not in the background or with the screen off, where the composition is kept
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                delay(100L)
-                now = SystemClock.elapsedRealtime()
+                val current = SystemClock.elapsedRealtime()
+                now = current
+                // Up to the next full second, so none is skipped or shown for too long
+                val elapsed = (current - firstFixElapsedMillis).coerceAtLeast(0L)
+                delay(1_000L - elapsed % 1_000L)
             }
         }
-        CompositionLocalProvider(LocalContentAlpha provides ContentAlpha.medium) {
-            LocationValue(formatTtff(firstFixState, now))
+    }
+    LocationValue(ttff + " / " + formatDuration(now - firstFixElapsedMillis))
+}
+
+/**
+ * Time waited for the first fix so far, dimmed as it isn't the TTFF yet. Counts in tenths of a second,
+ * but like the TSFF only while it can be seen.
+ */
+@Composable
+private fun WaitingForFirstFix(startElapsedMillis: Long, visible: Boolean) {
+    var now by remember(startElapsedMillis) { mutableStateOf(SystemClock.elapsedRealtime()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(startElapsedMillis, lifecycleOwner, visible) {
+        if (!visible) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                now = SystemClock.elapsedRealtime()
+                delay(100L)
+            }
         }
-    } else {
-        LocationValue(formatTtff(firstFixState, SystemClock.elapsedRealtime()))
+    }
+    CompositionLocalProvider(LocalContentAlpha provides ContentAlpha.medium) {
+        LocationValue(formatWaitingTime(now - startElapsedMillis))
     }
 }
 
@@ -403,7 +457,7 @@ fun LabelColumn2(location: Location) {
         horizontalAlignment = Alignment.End
     ) {
         LocationLabel(R.string.fix_time_label)
-        LocationLabel(R.string.ttff_label)
+        LocationLabel(R.string.ttff_tsff_label)
         LocationLabel(if (location.isVerticalAccuracySupported()) R.string.hor_and_vert_accuracy_label else R.string.accuracy_label)
         LocationLabel(R.string.num_sats_label)
         LocationLabel(R.string.bearing_label)

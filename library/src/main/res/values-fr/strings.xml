@@ -319,7 +319,7 @@ Le GPSStatus.Listener par défaut sera utilisé</string>
         <b>Num ou PRN</b>
         - identifiant du satellite ou Bruit Pseudo-aléatoire du GPS\\n&#8226;\u0020
         <b>CF</b>
-        - Label (e.g., \"L1\") pour la fréquence de la porteuse du signal utilisé. Si la fréquence est inconnue il montre la fréquence en MHz (disponible sur Android 8.0+, mais tous les matériels ne le supporte pas). Le nouveau signal GLONASS CDMA pour L1 est indiqué comme \"L1-C\".\n&#8226;\u0020
+        - Label (e.g., \"L1\") pour la fréquence de la porteuse du signal utilisé. Si la fréquence est inconnue il montre la fréquence en MHz (disponible sur Android 8.0+, mais tous les matériels ne le supporte pas). Le nouveau signal GLONASS CDMA pour L1 est indiqué comme \"G1a\".\n&#8226;\u0020
         <b>S/B</b>
         - Signal sur bruit (Android M et inf.) (https://bit.ly/SNR-CN0)\n&#8226;\u0020
         <b>C/N0</b>
