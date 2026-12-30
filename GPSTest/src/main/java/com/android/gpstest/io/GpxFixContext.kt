@@ -129,7 +129,10 @@ data class GpxFixContext(
  * Collects the inputs for [GpxFixContext] from the service's flows. NMEA-derived values older than
  * [MAX_NMEA_AGE_MS] are ignored so a stale GSA/GGA isn't attached to a later fix.
  */
-class GpxFixContextCollector {
+class GpxFixContextCollector(
+    /** Milliseconds since the start of the phone; replaced by the tests */
+    private val clock: () -> Long = SystemClock::elapsedRealtime
+) {
     @Volatile
     private var satellites: List<SatelliteStatus> = emptyList()
     @Volatile
@@ -169,16 +172,16 @@ class GpxFixContextCollector {
             // With several constellations there is one GSA per system, all carrying the combined DOP
             val d = NmeaUtils.getDop(message) ?: return
             dop = d
-            dopTime = SystemClock.elapsedRealtime()
+            dopTime = clock()
         } else if (message.length > 6 && message.startsWith("GGA", 3) && message[0] == '$') {
             gga = parseGga(message) ?: return
-            ggaTime = SystemClock.elapsedRealtime()
+            ggaTime = clock()
         }
     }
 
     fun onHeading(degrees: Double) {
         heading = degrees
-        headingTime = SystemClock.elapsedRealtime()
+        headingTime = clock()
     }
 
     /** Latest OSNMA state; null when OSNMA is turned off */
@@ -207,15 +210,21 @@ class GpxFixContextCollector {
 
     /** A barometer reading in hPa; the readings between two fixes are averaged */
     fun onPressure(hPa: Float) {
+        val now = clock()
+        if (now - pressureTime > MAX_NMEA_AGE_MS) {
+            // After a break, e.g. between two recordings: don't mix with the readings before it
+            pressureSum = 0.0
+            pressureCount = 0
+        }
         pressureSum += hPa
         pressureCount++
+        pressureTime = now
     }
 
-    /** The average pressure since the last fix, or the last one if it's recent */
+    /** The average pressure since the last fix, or the last one, if the latest reading is recent */
     private fun takePressure(now: Long): Float? {
         if (pressureCount > 0) {
             pressure = (pressureSum / pressureCount).toFloat()
-            pressureTime = now
             pressureSum = 0.0
             pressureCount = 0
         }
@@ -223,7 +232,7 @@ class GpxFixContextCollector {
     }
 
     fun snapshot(): GpxFixContext {
-        val now = SystemClock.elapsedRealtime()
+        val now = clock()
         val g = if (now - ggaTime <= MAX_NMEA_AGE_MS) gga else null
         return GpxFixContext(
             satellites = satellites,

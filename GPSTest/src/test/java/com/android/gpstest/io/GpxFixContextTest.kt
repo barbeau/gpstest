@@ -17,7 +17,9 @@ package com.android.gpstest.io
 
 import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.SatelliteStatus
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -72,5 +74,26 @@ class GpxFixContextTest {
                 used(GnssType.NAVSTAR, 3, 1176.45e6, usedInFix = false)
             )
         )
+    }
+
+    @Test
+    fun pressureIsAveragedAndGetsOld() {
+        var now = 100_000L
+        val collector = GpxFixContextCollector { now }
+        collector.onPressure(1000f)
+        now += 200
+        collector.onPressure(1002f)
+        assertEquals(1001f, collector.snapshot().pressureHpa!!, 0.001f)
+
+        // The last reading waited for a fix, and is too old by then
+        collector.onPressure(990f)
+        now += 30_000
+        assertNull(collector.snapshot().pressureHpa)
+
+        // Not averaged with the readings before the break
+        collector.onPressure(950f)
+        now += 30_000
+        collector.onPressure(1010f)
+        assertEquals(1010f, collector.snapshot().pressureHpa!!, 0.001f)
     }
 }

@@ -15,9 +15,11 @@
  */
 package com.android.gpstest.ui.track
 
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
+import kotlin.math.roundToLong
 
 /**
  * How the moving time of a track is spread over speed ranges, to see its dominant speed. Each
@@ -36,6 +38,8 @@ object TrackSpeedDistribution {
 
         fun share(bin: Bin): Double = if (totalSeconds > 0) bin.seconds / totalSeconds else 0.0
     }
+
+    private const val MAX_DECIMALS = 4
 
     /** Intervals longer than this are gaps without a fix, not travel at one speed */
     const val MAX_GAP_SECONDS = 300.0
@@ -95,6 +99,16 @@ object TrackSpeedDistribution {
         val first = time.indexOfFirst { it > 0 }
         val bins = (first until count).map { Bin(it - first, it * width, (it + 1) * width, time[it]) }
         return Distribution(width, bins, time.sum())
+    }
+
+    /** Decimals needed to show the ends of ranges with this width, e.g. 2 for 0.25 and 3 for 0.015 */
+    fun decimals(width: Double): Int {
+        var scaled = width
+        for (decimals in 0 until MAX_DECIMALS) {
+            if (abs(scaled - scaled.roundToLong()) < 1e-6) return decimals
+            scaled *= 10
+        }
+        return MAX_DECIMALS
     }
 
     /** The smallest of [STEPS] × 10ⁿ at least [raw] */

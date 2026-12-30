@@ -83,4 +83,12 @@ class TrackSpeedDistributionTest {
         assertNull(TrackSpeedDistribution.compute(listOf(0.0, 10.0), listOf(0.0, 0.1), 1.8))
         assertNull(TrackSpeedDistribution.compute(listOf(0.0, 10.0), listOf(null, null), 1.8))
     }
+
+    @Test
+    fun decimalsFitTheWidth() {
+        val expected = mapOf(10.0 to 0, 2.0 to 0, 2.5 to 1, 1.5 to 1, 0.5 to 1, 0.25 to 2, 0.015 to 3)
+        for ((width, decimals) in expected) {
+            assertEquals("$width", decimals, TrackSpeedDistribution.decimals(width))
+        }
+    }
 }
