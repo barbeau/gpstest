@@ -29,6 +29,14 @@
         <item>Constellation, Utilisés</item>
     </string-array>
 
+    <!-- Order of the satellites within each constellation in the Status screen's grouped list.
+         Must match GroupedSortOrder. -->
+    <string-array name="sort_sats_grouped">
+        <item>ID satellite</item>
+        <item>Force du signal</item>
+        <item>Altitude</item>
+    </string-array>
+
     <!-- Let the user choose between map views -->
     <string-array name="map_type_entries">
         <item>Vue carte</item>
