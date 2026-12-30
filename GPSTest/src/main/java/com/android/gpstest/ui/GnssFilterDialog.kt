@@ -25,6 +25,7 @@ import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.ImageView
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.edit
 import androidx.core.view.ViewCompat
 import androidx.fragment.app.DialogFragment
 import androidx.recyclerview.widget.ItemTouchHelper
@@ -62,7 +63,7 @@ class GnssFilterDialog : DialogFragment() {
             checked = PreferenceUtils.gnssFilter(app, prefs).toMutableSet()
         }
 
-        val view = LayoutInflater.from(requireContext()).inflate(R.layout.gnss_filter_dialog, null)
+        val view = requireActivity().layoutInflater.inflate(R.layout.gnss_filter_dialog, null)
         val list = view.findViewById<RecyclerView>(R.id.gnss_list)
         val adapter = GnssAdapter()
         val touchHelper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
@@ -116,7 +117,7 @@ class GnssFilterDialog : DialogFragment() {
     private fun save() {
         // Like before, nothing checked means all constellations are shown
         PreferenceUtils.saveGnssFilter(app, order.filter { it in checked }.toCollection(LinkedHashSet()), prefs)
-        prefs.edit().putString(app.getString(R.string.pref_key_gnss_order), formatGnssOrder(order)).apply()
+        prefs.edit { putString(app.getString(R.string.pref_key_gnss_order), formatGnssOrder(order)) }
     }
 
     private inner class GnssAdapter : RecyclerView.Adapter<GnssAdapter.Holder>() {
