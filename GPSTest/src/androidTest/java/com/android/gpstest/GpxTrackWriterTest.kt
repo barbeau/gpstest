@@ -24,13 +24,18 @@ import com.android.gpstest.io.GpxFixContext
 import com.android.gpstest.io.GpxTrackWriter
 import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.SatelliteStatus
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.xmlpull.v1.XmlPullParser
 import java.util.Date
+import org.xmlpull.v1.XmlPullParserException
 
 /** Writes a real file: MediaStore from Android 10 on, the app's own folder before */
 @RunWith(AndroidJUnit4ClassRunner::class)
@@ -94,6 +99,49 @@ class GpxTrackWriterTest {
         val all = elements()
         assertEquals(4, all["trkpt"])
         assertEquals(2, all["trkseg"])
-        assertEquals(4, all.keys.count { it in setOf("ele", "time", "battery", "s") })
+        for (field in listOf("ele", "battery", "s")) assertEquals(field, 4, all[field])
+        // One more in the metadata
+        assertEquals(5, all["time"])
     }
+
+    private fun writeHalf(channel: FileChannel, buffer: ByteBuffer) {
+        buffer.limit(buffer.limit() / 2)
+        channel.write(buffer)
+    }
+
+    @Test
+    fun aFailedWriteLeavesTheFileAsItWas() {
+        writer.create(Date())
+        writer.append(listOf(point(0, newSegment = true)))
+        val write = writer.write
+        writer.write = { channel, buffer ->
+            writeHalf(channel, buffer)
+            throw IOException("No space left")
+        }
+        assertThrows(IOException::class.java) { writer.append(listOf(point(1), point(2))) }
+        assertEquals(1, elements()["trkpt"])
+
+        // The next attempt continues from there
+        writer.write = write
+        writer.append(listOf(point(1), point(2)))
+        assertEquals(3, elements()["trkpt"])
+    }
+
+    @Test
+    fun anInterruptedWriteIsRepairedLater() {
+        writer.create(Date())
+        writer.append(listOf(point(0, newSegment = true)))
+        writer.write = { channel, buffer ->
+            writeHalf(channel, buffer)
+            // Not an Exception, so the writer can't clean up, as if Android had ended the app
+            throw InterruptedWrite()
+        }
+        assertThrows(InterruptedWrite::class.java) { writer.append(listOf(point(1), point(2))) }
+        assertThrows(XmlPullParserException::class.java) { elements() }
+
+        GpxTrackWriter.recover(context)
+        assertEquals(1, elements()["trkpt"])
+    }
+
+    private class InterruptedWrite : Error()
 }

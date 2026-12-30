@@ -262,7 +262,7 @@ Under "Settings" > "Logging and Output" > "GPX track recording":
 * **New segment after gap (seconds)** - Default `30`. A gap between fixes longer than this starts a new track segment.
 * **Include every satellite signal** - Off by default. Adds every received signal to each track point (see `<gpstest:sats>` below). Files get about 10 times larger. Applies from the next recording.
 
-After every write the file is a complete, valid GPX file, so you can copy it off the device while a recording is running.
+After every write the file is a complete, valid GPX file, so you can copy it off the device while a recording is running. If Android ends the app in the middle of a write, the file is repaired at the next start of the app. If a write fails (e.g., no space left), the points are kept and written the next time; the Track screen tells you if the end of a finished track couldn't be saved. Sharing the track writes the newest points first.
 
 #### Track point contents
 

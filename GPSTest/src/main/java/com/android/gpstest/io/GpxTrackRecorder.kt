@@ -25,8 +25,10 @@ import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
 import java.io.File
 import java.util.Date
-import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * Records GPS fixes into a GPX track between an explicit [start] and [stop].
@@ -36,6 +38,8 @@ import java.util.concurrent.Executors
  * - Fixes are buffered in memory and written in one batch every N minutes (user setting, 0 = every
  *   fix) to limit flash writes. The buffer is also written on [stop] and on [flush] (low memory,
  *   service shutdown).
+ * - Points whose write failed (e.g. no space left) are kept and written before later ones. If that
+ *   was the last write of a track, it's tried again a few times, then the Track screen shows it.
  * - A gap between fixes longer than the configured segment gap starts a new track segment.
  */
 class GpxTrackRecorder(
@@ -52,19 +56,25 @@ class GpxTrackRecorder(
         /** Wall clock time of the last write to the file, 0 if none yet */
         val lastWriteTime: Long = 0L,
         /** Points kept in memory, not yet written to the file */
-        val pendingPoints: Int = 0
+        val pendingPoints: Int = 0,
+        /** Points of ended tracks that couldn't be written, see [retrySaving] */
+        val unsavedPoints: Int = 0
     )
 
-    private val lock = Any()
-    private val io: ExecutorService = Executors.newSingleThreadExecutor()
-
     private var writer: GpxTrackWriter? = null
+    private var queue: GpxWriteQueue<GpxTrackWriter.Point>? = null
     private val buffer = ArrayList<GpxTrackWriter.Point>()
     private var lastFixTime = Long.MIN_VALUE
     private var lastFlushElapsed = 0L
     private var pointCount = 0
     private var stats: GpxTrackStatsAccumulator? = null
     private var lastStatsSaveElapsed = 0L
+
+    init {
+        instance = this
+        // If the app was ended in the middle of a write, repair that file
+        io.execute { GpxTrackWriter.recover(context) }
+    }
 
     val isRecording: Boolean
         get() = state.value.isRecording
@@ -82,6 +92,7 @@ class GpxTrackRecorder(
                 return false
             }
             writer = w
+            queue = GpxWriteQueue(w::append)
             buffer.clear()
             lastFixTime = Long.MIN_VALUE
             lastFlushElapsed = SystemClock.elapsedRealtime()
@@ -90,7 +101,9 @@ class GpxTrackRecorder(
             stats = acc
             _stats.value = acc.snapshot()
             lastStatsSaveElapsed = 0L
-            _state.value = State(true, now.time, 0, w.displayLocation())
+            _state.value = State(
+                true, now.time, 0, w.displayLocation(), unsavedPoints = _state.value.unsavedPoints
+            )
             Log.d(TAG, "Recording GPX track to ${w.displayLocation()}")
             return true
         }
@@ -108,8 +121,9 @@ class GpxTrackRecorder(
             stats = null
             val w = writer
             writer = null
+            queue = null
             Log.d(TAG, "Stopped GPX track ${w?.displayLocation()}")
-            _state.value = State()
+            _state.value = State(unsavedPoints = _state.value.unsavedPoints)
         }
     }
 
@@ -131,7 +145,9 @@ class GpxTrackRecorder(
                 _stats.value = it.snapshot()
             }
             maybeFlushLocked()
-            _state.value = _state.value.copy(pointCount = pointCount, pendingPoints = buffer.size)
+            _state.value = _state.value.copy(
+                pointCount = pointCount, pendingPoints = buffer.size + (queue?.size ?: 0)
+            )
         }
     }
 
@@ -160,33 +176,44 @@ class GpxTrackRecorder(
 
     private fun flushLocked() {
         lastFlushElapsed = SystemClock.elapsedRealtime()
-        val w = writer ?: return
-        if (buffer.isEmpty()) return
-        val batch = ArrayList(buffer)
+        val q = queue ?: return
+        q.add(ArrayList(buffer))
         buffer.clear()
-        _state.value = _state.value.copy(pendingPoints = 0)
-        io.execute {
-            try {
-                w.append(batch)
-                synchronized(lock) {
-                    if (writer === w) {
-                        _state.value = _state.value.copy(lastWriteTime = System.currentTimeMillis())
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Unable to write GPX points, keeping them for the next write", e)
-                synchronized(lock) {
-                    if (writer === w) {
-                        buffer.addAll(0, batch)
-                        _state.value = _state.value.copy(pendingPoints = buffer.size)
-                    }
-                }
-            }
-        }
+        if (q.size == 0) return
+        write(q)
         // Keep the "last track" summary reasonably fresh, but don't write it more than once a minute
         val acc = stats
         if (acc != null && SystemClock.elapsedRealtime() - lastStatsSaveElapsed >= STATS_SAVE_INTERVAL_MS) {
             saveStatsLocked(acc.snapshot())
+        }
+    }
+
+    /**
+     * Writes what's waiting in the queue on the IO thread. If that fails while the track is being
+     * recorded, the next write tries again; if the track has ended, this does, after a while.
+     */
+    private fun write(q: GpxWriteQueue<GpxTrackWriter.Point>, attempt: Int = 0) {
+        io.execute {
+            val error = q.drain()
+            if (error != null) Log.e(TAG, "Unable to write GPX points, keeping them", error)
+            synchronized(lock) {
+                if (q === queue) {
+                    val state = _state.value
+                    _state.value = state.copy(
+                        lastWriteTime = if (error == null) System.currentTimeMillis() else state.lastWriteTime,
+                        pendingPoints = buffer.size + q.size
+                    )
+                    return@execute
+                }
+                unsaved.remove(q)
+                if (error != null) {
+                    unsaved.add(q)
+                    RETRY_SECONDS.getOrNull(attempt)?.let {
+                        io.schedule({ write(q, attempt + 1) }, it, TimeUnit.SECONDS)
+                    }
+                }
+                _state.value = _state.value.copy(unsavedPoints = unsaved.sumOf { it.size })
+            }
         }
     }
 
@@ -210,6 +237,20 @@ class GpxTrackRecorder(
     companion object {
         private const val TAG = "GpxTrackRecorder"
 
+        // Shared by all recorders: the service, and with it the recorder, can end before the last
+        // points are written, and start again while they still are
+        private val lock = Any()
+        private val io: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor()
+
+        /** Queues of ended tracks with points that couldn't be written */
+        private val unsaved = ArrayList<GpxWriteQueue<GpxTrackWriter.Point>>()
+
+        /** Waits before trying again to write the last points of an ended track */
+        private val RETRY_SECONDS = listOf(2L, 10L, 30L)
+
+        @Volatile
+        private var instance: GpxTrackRecorder? = null
+
         private val _state = MutableStateFlow(State())
 
         /** Recording state, observed by the UI and the notification */
@@ -222,6 +263,45 @@ class GpxTrackRecorder(
 
         /** Statistics of the track being recorded, or of the last recorded track; null if none */
         val stats: StateFlow<GpxTrackStats?> = _stats
+
+        /** Tries again to write the points of ended tracks that couldn't be written */
+        fun retrySaving() {
+            val recorder = instance ?: return
+            // Not automatically again if this fails too: the user sees it
+            synchronized(lock) { ArrayList(unsaved) }.forEach {
+                recorder.write(it, RETRY_SECONDS.size)
+            }
+        }
+
+        /**
+         * Writes the buffered points and waits until they are in the file, e.g. before it's shared.
+         * Blocks, so not on the main thread.
+         * @return false if that took longer than [timeoutMillis]
+         */
+        fun flushAndWait(timeoutMillis: Long): Boolean {
+            instance?.flush()
+            return waitForWrites(timeoutMillis)
+        }
+
+        /**
+         * Ends the recording, if there is one, and waits until it's in the file. For the moment
+         * before the app ends its own process, so this may block the main thread for a short time.
+         */
+        fun stopAndWait(timeoutMillis: Long): Boolean {
+            val recorder = instance ?: return true
+            if (!recorder.isRecording) return true
+            recorder.stop()
+            return waitForWrites(timeoutMillis)
+        }
+
+        private fun waitForWrites(timeoutMillis: Long): Boolean = try {
+            // The writes before this one are done when it runs
+            io.submit(Runnable {}).get(timeoutMillis, TimeUnit.MILLISECONDS)
+            true
+        } catch (e: TimeoutException) {
+            Log.w(TAG, "Writing the GPX track takes longer than $timeoutMillis ms")
+            false
+        }
 
         private fun lastTrackFile(context: Context) = File(context.filesDir, LAST_TRACK_FILE)
 

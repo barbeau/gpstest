@@ -425,6 +425,8 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
             }
         }
         startActivity(i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK))
+        // Points of a GPX track that aren't written yet would be lost with the process
+        GpxTrackRecorder.stopAndWait(3_000)
         // Restart process to destroy and recreate everything
         exitProcess(0)
     }

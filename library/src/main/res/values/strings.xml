@@ -926,6 +926,9 @@
     <string name="track_on">On</string>
     <string name="track_off">Off</string>
     <string name="track_last_write">Last written to file</string>
+    <string name="track_unsaved_title">Not saved</string>
+    <string name="track_unsaved">%1$d points of the last track couldn\'t be written to the file. Is there enough space left?</string>
+    <string name="track_unsaved_retry">Try again</string>
     <string name="track_not_yet">not yet</string>
     <string name="track_pending">Points waiting in memory</string>
     <string name="track_file">Saved to</string>

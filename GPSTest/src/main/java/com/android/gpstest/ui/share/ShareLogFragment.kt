@@ -8,14 +8,19 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import com.android.gpstest.Application.Companion.app
 import com.android.gpstest.BuildConfig
 import com.android.gpstest.R
+import com.android.gpstest.io.GpxTrackRecorder
 import com.android.gpstest.library.util.IOUtils
 import com.android.gpstest.library.util.LibUIUtils
 import com.google.android.material.button.MaterialButton
 import java.io.File
 import java.util.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ShareLogFragment : Fragment() {
 
@@ -121,8 +126,17 @@ class ShareLogFragment : Fragment() {
             if (trackUri != null) {
                 uris.add(trackUri)
             }
-            IOUtils.sendLogFile(app, activity, uris)
-            listener.onLogFileSent()
+            // Tapped twice, it would be shared twice
+            logShare.isEnabled = false
+            viewLifecycleOwner.lifecycleScope.launch {
+                if (trackUri != null) {
+                    // The newest points of a track being recorded are only in memory yet
+                    withContext(Dispatchers.IO) { GpxTrackRecorder.flushAndWait(5_000) }
+                }
+                logShare.isEnabled = true
+                IOUtils.sendLogFile(app, activity, uris)
+                listener.onLogFileSent()
+            }
         }
     }
 
