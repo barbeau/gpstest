@@ -846,12 +846,23 @@ class OsnmaEngine(
             return
         }
         val nav = if (isTiming) navData.timing(prnd, gstNav) else navData.cedAndStatus(prnd, gstNav)
-        // The cut-off point (COP) limits how old the authenticated data can be
-        if (nav == null || nav.maxAge + 1 > cop) return
+        nav ?: return
+        // The cut-off point (COP) says since how many subframes the satellite has been sending
+        // this data. Data received before that may be older than what the tag is for, so a
+        // mismatch then isn't a failure. But if it matches, it's the data the tag is for: the
+        // data was received before the TESLA key that verifies the tag was published, so it
+        // can't have been made to match. Satellites send the same orbit data for up to some
+        // hours, so this verifies satellites whose newest pages were lost.
+        val olderThanCop = nav.maxAge + 1 > cop
         val ok = key.verifyTag(
             mack.data, tagOffset, tagLength, gstTag, tagPrnd, prna, ctr, nmaStatus, nav.bits,
             navBits
         )
+        if (olderThanCop && !ok) {
+            stats.tagsOlderDataNotMatching++
+            return
+        }
+        if (olderThanCop) stats.tagsOkOlderData++
         val sat = satellites.getOrPut(prnd) { SatTracking() }
         if (ok) {
             stats.tagsOk++
@@ -1024,6 +1035,13 @@ data class OsnmaStatistics(
     var tagsOkAdkd0: Int = 0,
     var tagsOkAdkd4: Int = 0,
     var tagsOkAdkd12: Int = 0,
+    /** Of [tagsOk], tags that matched data older than their cut-off point (COP) */
+    var tagsOkOlderData: Int = 0,
+    /**
+     * Tags that didn't match data older than their cut-off point: the satellite sends newer data
+     * by now, so these aren't failures
+     */
+    var tagsOlderDataNotMatching: Int = 0,
     var dummyTagsOk: Int = 0,
     var dummyTagsFailed: Int = 0
 ) {
