@@ -853,7 +853,9 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
 
         PreferenceUtils.saveTrackingStarted(true, prefs)
         service?.subscribeToLocationUpdates()
-        showProgressBar()
+        // Not after a rotation with a fix: the observer of the fix state hid the bar already, and
+        // wouldn't be called again before the next change
+        if (signalInfoViewModel.fixState.value !is FixState.Acquired) showProgressBar()
 
         // Observe flows
         observeLocationFlow()
