@@ -33,6 +33,7 @@
          Must match GroupedSortOrder. -->
     <string-array name="sort_sats_grouped">
         <item>ID спутника</item>
+        <item>Сила сигнала</item>
         <item>Высота</item>
         <item>Используется в определении</item>
     </string-array>
