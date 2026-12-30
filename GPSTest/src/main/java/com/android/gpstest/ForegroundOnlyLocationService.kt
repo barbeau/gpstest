@@ -225,9 +225,6 @@ class ForegroundOnlyLocationService : LifecycleService() {
     }
     private var gpxTickJob: Job? = null
 
-    // True while the app's screen is in the foreground
-    @Volatile
-    private var uiVisible = false
 
     // Preference listener that will init the loggers if the user changes Settings while Service is running
     private val loggingSettingListener: SharedPreferences.OnSharedPreferenceChangeListener =
@@ -981,6 +978,13 @@ class ForegroundOnlyLocationService : LifecycleService() {
             "$PACKAGE_NAME.extra.STOP_GPX_RECORDING_FROM_NOTIFICATION"
 
         private const val REQUEST_CODE_STOP_GPX_RECORDING = 4711
+
+        /**
+         * True while one of the app's screens is in the foreground. Here, so the Known issues screen
+         * can set it too, which isn't bound to the service
+         */
+        @Volatile
+        var uiVisible = false
 
         private const val GPX_TICK_MILLIS = 15_000L
 
