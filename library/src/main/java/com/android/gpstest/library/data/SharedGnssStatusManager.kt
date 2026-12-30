@@ -139,6 +139,10 @@ class SharedGnssStatusManager constructor(
                 FirstFixState.NotAcquired,
                 FirstFixState.Waiting(SystemClock.elapsedRealtime(), sinceRegistration = true)
             )
+            // Location may have been turned off, and the receiver above run, since the check
+            if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                _firstFixState.value = FirstFixState.NotAcquired
+            }
         }
 
         try {
