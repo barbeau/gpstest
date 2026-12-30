@@ -28,6 +28,7 @@
         android:layout_height="match_parent"
         android:layout_weight="1"
         android:paddingStart="8dp"
+        android:paddingEnd="8dp"
         android:textAppearance="?android:attr/textAppearanceMedium" />
 
     <ImageView

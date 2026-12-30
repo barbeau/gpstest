@@ -30,6 +30,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
 import com.android.gpstest.Application
 import com.android.gpstest.Application.Companion.app
@@ -175,7 +176,7 @@ internal object UIUtils {
             createBundleForShareDialog(location, loggingEnabled, files, alternateFileUri).apply {
                 // The GPX track being recorded, or the last recorded one
                 val track = GpxTrackRecorder.stats.value
-                val trackUri = track?.fileUri?.let { Uri.parse(it) }
+                val trackUri = track?.fileUri?.toUri()
                 if (trackUri != null && uriExists(activity, trackUri)) {
                     putParcelable(ShareDialogFragment.KEY_TRACK_URI, trackUri)
                     putString(ShareDialogFragment.KEY_TRACK_NAME, track.fileName)

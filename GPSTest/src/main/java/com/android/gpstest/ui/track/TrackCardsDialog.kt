@@ -26,6 +26,7 @@ import android.widget.CheckBox
 import android.widget.ImageView
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.edit
 import androidx.core.view.ViewCompat
 import androidx.fragment.app.DialogFragment
 import androidx.recyclerview.widget.ItemTouchHelper
@@ -50,7 +51,7 @@ class TrackCardsDialog : DialogFragment() {
             ?: prefs.getString(app.getString(R.string.pref_key_track_cards), null)
         settings = parseTrackSections(saved).toMutableList()
 
-        val view = LayoutInflater.from(requireContext()).inflate(R.layout.track_cards_dialog, null)
+        val view = requireActivity().layoutInflater.inflate(R.layout.track_cards_dialog, null)
         val list = view.findViewById<RecyclerView>(R.id.track_cards_list)
         val adapter = CardAdapter()
         val touchHelper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
@@ -87,13 +88,13 @@ class TrackCardsDialog : DialogFragment() {
             .setTitle(R.string.track_cards_dialog_title)
             .setView(view)
             .setPositiveButton(R.string.save) { dialog, _ ->
-                prefs.edit()
-                    .putString(app.getString(R.string.pref_key_track_cards), formatTrackSections(settings))
-                    .apply()
+                prefs.edit {
+                    putString(app.getString(R.string.pref_key_track_cards), formatTrackSections(settings))
+                }
                 dialog.dismiss()
             }
             .setNeutralButton(R.string.track_cards_dialog_reset) { dialog, _ ->
-                prefs.edit().remove(app.getString(R.string.pref_key_track_cards)).apply()
+                prefs.edit { remove(app.getString(R.string.pref_key_track_cards)) }
                 dialog.dismiss()
             }
             .setNegativeButton(R.string.cancel, null)

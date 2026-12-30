@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.edit
 import com.android.gpstest.Application.Companion.app
 import com.android.gpstest.Application.Companion.prefs
 import com.android.gpstest.R
@@ -818,7 +819,7 @@ private fun SpeedBarsSlider(
 
 /** Saves the wanted number of bars of the speed distribution; the chart follows via the preference */
 private fun saveSpeedBars(bars: Int) {
-    prefs.edit().putInt(app.getString(R.string.pref_key_track_speed_bars), bars).apply()
+    prefs.edit { putInt(app.getString(R.string.pref_key_track_speed_bars), bars) }
 }
 
 /** Colour of the dashed average lines, a contrast to the charts' primary colour in both themes */
