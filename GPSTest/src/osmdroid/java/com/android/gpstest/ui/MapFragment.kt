@@ -18,6 +18,7 @@ package com.android.gpstest.ui
 
 import android.content.SharedPreferences
 import android.graphics.Color
+import android.graphics.ColorMatrixColorFilter
 import android.location.Location
 import android.os.Bundle
 import android.preference.PreferenceManager
@@ -37,10 +38,12 @@ import com.android.gpstest.library.util.MathUtils
 import com.android.gpstest.library.util.PreferenceUtil
 import com.android.gpstest.library.util.PreferenceUtil.newStopTrackingListener
 import com.android.gpstest.map.MapConstants
+import com.android.gpstest.map.MapTint
 import com.android.gpstest.map.MapViewModelController
 import com.android.gpstest.map.MapViewModelController.MapInterface
 import com.android.gpstest.map.OnMapClickListener
 import com.android.gpstest.util.MapUtils
+import com.android.gpstest.util.ThemeUtils
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -110,7 +113,10 @@ class MapFragment : Fragment(), MapInterface {
         rotationGestureOverlay!!.isEnabled = true
         map.overlays.apply {
             add(rotationGestureOverlay)
-            add(CopyrightOverlay(inflater.context))
+            add(CopyrightOverlay(inflater.context).apply {
+                // Black by default, which nobody could read on a dark map
+                if (ThemeUtils.current().isDark) setTextColor(Color.LTGRAY)
+            })
         }
         lastLocation = null
         mapController = MapViewModelController(activity, this)
@@ -130,12 +136,20 @@ class MapFragment : Fragment(), MapInterface {
         if (map != null && mapController!!.mode == MapConstants.MODE_MAP) {
             try {
                 setMapBoxTileSource(MAP_TYPE_STREETS)
+                applyMapTint()
             } catch (e: UnsupportedEncodingException) {
                 Log.e(mapController!!.mode, "Error setting tile source: $e")
             }
         } else if (map != null && mapController!!.mode == MapConstants.MODE_ACCURACY) {
             try {
                 setMapBoxTileSource(MAP_TYPE_SATELLITE)
+                if (ThemeUtils.current().isDark) {
+                    // The pictures stay as they are, only the empty map is dark until they're loaded
+                    map?.overlayManager?.tilesOverlay?.apply {
+                        loadingBackgroundColor = Color.BLACK
+                        loadingLineColor = Color.DKGRAY
+                    }
+                }
             } catch (e: UnsupportedEncodingException) {
                 Log.e(mapController!!.mode, "Error setting tile source: $e")
             }
@@ -145,6 +159,17 @@ class MapFragment : Fragment(), MapInterface {
                 .getBoolean(getString(R.string.pref_key_rotate_map_with_compass), true)
         }
         map!!.onResume()
+    }
+
+    /** Makes the street map dark in the dark themes (see [MapTint]) */
+    private fun applyMapTint() {
+        val matrix = MapTint.matrix(ThemeUtils.current()) ?: return
+        map?.overlayManager?.tilesOverlay?.apply {
+            setColorFilter(ColorMatrixColorFilter(matrix))
+            // Shown until a tile is loaded. The filter applies to it too: dark, with gray lines
+            loadingBackgroundColor = Color.rgb(0xF2, 0xEF, 0xE9)
+            loadingLineColor = Color.LTGRAY
+        }
     }
 
     /**
