@@ -39,4 +39,41 @@ class OsnmaOlderDataTest {
         // E07 is only verified with older data
         assertTrue("verified $ever", 7 in ever)
     }
+
+    /** E07's orbit data is changed, so none of the tags for it can match */
+    @Test
+    fun mismatchWithOlderDataIsNoFailure() {
+        val log = "/osnma/pixel10proxl_gal_inav.txt"
+        val original = NavLogReplay.replay(log).engine.status()
+        val changed = NavLogReplay.replay(log, change = { svn, page ->
+            if (svn == 7 && page.wordType == 1) withChangedBit(page) else page
+        }).engine.status()
+        fun e07(status: OsnmaStatus) = status.satellites.single { it.svn == 7 }
+
+        val matched = e07(original).tagsOk
+        assertTrue(matched > 0)
+        assertEquals(0, e07(changed).tagsOk)
+        // Each tag that matched before is a mismatch with older data now, and nothing else
+        assertEquals(
+            original.statistics.tagsOlderDataNotMatching + matched,
+            changed.statistics.tagsOlderDataNotMatching
+        )
+        assertEquals(0, changed.statistics.tagsFailed)
+        assertEquals(0, e07(changed).tagsFailed)
+        // Nothing is verified for E07, and nothing changes for the others
+        assertEquals(0, e07(changed).cedAuthBits)
+        assertEquals(
+            original.satellites.filter { it.svn != 7 }, changed.satellites.filter { it.svn != 7 }
+        )
+    }
+
+    /** Changes a bit of the orbit data in the word, with a CRC that fits */
+    private fun withChangedBit(page: InavPage): InavPage {
+        val bits = page.toByteArray()
+        // The word starts at bit 2 of the page
+        Bits.set(bits, 2 + 50, 1 - Bits.get(bits, 2 + 50))
+        val crc = Crc24q.compute(bits, 0, InavPage.CRC_OFFSET)
+        Bits.write(bits, InavPage.CRC_OFFSET, 24, crc.toLong())
+        return InavPage.fromAndroid(bits)!!.also { check(it.crcOk) }
+    }
 }

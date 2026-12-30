@@ -94,6 +94,8 @@ object NavLogReplay {
     fun replay(
         resource: String,
         builtInKroots: List<BuiltInKroot> = emptyList(),
+        /** Changes a page before the engine gets it */
+        change: (svn: Int, page: InavPage) -> InavPage = { _, page -> page },
         onPage: (OsnmaEngine) -> Unit = {}
     ): Result {
         val messages = messages(resource)
@@ -112,7 +114,7 @@ object NavLogReplay {
             val gst = tracker.gstFor(m.svid, assembled.page, assembled.arrivalMillis, m.messageId)
                 ?: return@forEachIndexed
             if (tracker.lastWasExact) stamped++
-            engine.feedPage(m.svid, gst, assembled.page, timeCertain = tracker.lastTimeCertain)
+            engine.feedPage(m.svid, gst, change(m.svid, assembled.page), timeCertain = tracker.lastTimeCertain)
             used++
             onPage(engine)
         }
