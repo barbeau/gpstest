@@ -44,6 +44,8 @@ class GpxTrackWriterTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val writer = GpxTrackWriter(context, includeSatellites = true)
 
+    private val start = nextStart()
+
     private val fix = GpxFixContext.EMPTY.copy(
         satellites = listOf(
             SatelliteStatus(5, GnssType.NAVSTAR, 38.2f, true, true, true, 45f, 120f)
@@ -94,7 +96,7 @@ class GpxTrackWriterTest {
     /** The file is complete after every write, so a track isn't lost if Android ends the app */
     @Test
     fun fileIsCompleteAfterEveryWrite() {
-        assertTrue(writer.create(Date()))
+        assertTrue(writer.create(start))
         assertEquals(1, elements()["trk"])
 
         writer.append(listOf(point(0, newSegment = true), point(1)))
@@ -117,7 +119,7 @@ class GpxTrackWriterTest {
 
     @Test
     fun aFailedWriteLeavesTheFileAsItWas() {
-        writer.create(Date())
+        writer.create(start)
         writer.append(listOf(point(0, newSegment = true)))
         val write = writer.write
         writer.write = { channel, buffer ->
@@ -135,7 +137,7 @@ class GpxTrackWriterTest {
 
     @Test
     fun anInterruptedWriteIsRepairedLater() {
-        writer.create(Date())
+        writer.create(start)
         writer.append(listOf(point(0, newSegment = true)))
         writer.write = { channel, buffer ->
             writeHalf(channel, buffer)
@@ -151,4 +153,14 @@ class GpxTrackWriterTest {
     }
 
     private class InterruptedWrite : Error()
+
+    private companion object {
+        private var lastStart = 1_798_000_000_000
+
+        /** A minute later for every test: the file is named by the second, and the tests are faster */
+        fun nextStart(): Date {
+            lastStart += 60_000
+            return Date(lastStart)
+        }
+    }
 }
