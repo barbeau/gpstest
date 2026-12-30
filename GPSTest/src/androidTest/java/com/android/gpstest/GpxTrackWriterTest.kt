@@ -29,13 +29,13 @@ import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.xmlpull.v1.XmlPullParser
 import java.util.Date
-import org.xmlpull.v1.XmlPullParserException
 
 /** Writes a real file: MediaStore from Android 10 on, the app's own folder before */
 @RunWith(AndroidJUnit4ClassRunner::class)
@@ -78,6 +78,11 @@ class GpxTrackWriterTest {
             }
         }
         return counts
+    }
+
+    /** Android's XML parser doesn't complain about a file that ends too early */
+    private fun isClosed() = context.contentResolver.openInputStream(writer.contentUri!!)!!.use {
+        it.readBytes().toString(Charsets.UTF_8).trimEnd().endsWith("</gpx>")
     }
 
     @After
@@ -137,9 +142,10 @@ class GpxTrackWriterTest {
             throw InterruptedWrite()
         }
         assertThrows(InterruptedWrite::class.java) { writer.append(listOf(point(1), point(2))) }
-        assertThrows(XmlPullParserException::class.java) { elements() }
+        assertFalse(isClosed())
 
         GpxTrackWriter.recover(context)
+        assertTrue(isClosed())
         assertEquals(1, elements()["trkpt"])
     }
 
