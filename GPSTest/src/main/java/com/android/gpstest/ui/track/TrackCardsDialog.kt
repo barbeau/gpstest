@@ -51,7 +51,7 @@ class TrackCardsDialog : DialogFragment() {
         settings = parseTrackSections(saved).toMutableList()
 
         val view = LayoutInflater.from(requireContext()).inflate(R.layout.track_cards_dialog, null)
-        val list = view.findViewById<RecyclerView>(R.id.gnss_list)
+        val list = view.findViewById<RecyclerView>(R.id.track_cards_list)
         val adapter = CardAdapter()
         val touchHelper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
             ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0
@@ -109,8 +109,8 @@ class TrackCardsDialog : DialogFragment() {
         var touchHelper: ItemTouchHelper? = null
 
         inner class Holder(view: View) : RecyclerView.ViewHolder(view) {
-            val check: CheckBox = view.findViewById(R.id.gnss_check)
-            val handle: ImageView = view.findViewById(R.id.gnss_drag_handle)
+            val check: CheckBox = view.findViewById(R.id.track_card_check)
+            val handle: ImageView = view.findViewById(R.id.track_card_drag_handle)
             var moveUpAction = View.NO_ID
             var moveDownAction = View.NO_ID
         }
@@ -120,7 +120,7 @@ class TrackCardsDialog : DialogFragment() {
         @SuppressLint("ClickableViewAccessibility")
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
             val holder = Holder(
-                LayoutInflater.from(parent.context).inflate(R.layout.gnss_filter_item, parent, false)
+                LayoutInflater.from(parent.context).inflate(R.layout.track_cards_item, parent, false)
             )
             holder.check.setOnCheckedChangeListener { _, isChecked ->
                 val position = holder.bindingAdapterPosition
@@ -146,7 +146,7 @@ class TrackCardsDialog : DialogFragment() {
             holder.moveDownAction = View.NO_ID
             if (position > 0) {
                 holder.moveUpAction = ViewCompat.addAccessibilityAction(
-                    holder.itemView, getString(R.string.filter_dialog_move_up)
+                    holder.itemView, getString(R.string.track_cards_dialog_move_up)
                 ) { _, _ ->
                     val from = holder.bindingAdapterPosition
                     if (from > 0) {
@@ -158,7 +158,7 @@ class TrackCardsDialog : DialogFragment() {
             }
             if (position < settings.size - 1) {
                 holder.moveDownAction = ViewCompat.addAccessibilityAction(
-                    holder.itemView, getString(R.string.filter_dialog_move_down)
+                    holder.itemView, getString(R.string.track_cards_dialog_move_down)
                 ) { _, _ ->
                     val from = holder.bindingAdapterPosition
                     if (from in 0 until settings.size - 1) {

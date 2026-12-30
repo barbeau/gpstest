@@ -868,6 +868,9 @@
     <string name="track_cards_dialog_title">Arrange cards</string>
     <string name="track_cards_dialog_hint">Drag the handles to change the order of the cards on the Track screen; uncheck the ones you don\'t need</string>
     <string name="track_cards_dialog_reset">Default</string>
+    <string name="track_cards_dialog_drag_handle">Drag to reorder</string>
+    <string name="track_cards_dialog_move_up">Move up</string>
+    <string name="track_cards_dialog_move_down">Move down</string>
     <string name="track_cards_menu">Arrange cards</string>
     <string name="track_card_summary">Summary</string>
     <string name="track_card_chart_distance">Distance chart</string>
