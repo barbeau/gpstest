@@ -41,6 +41,12 @@
             android:entryValues="@array/preferred_distance_units_values"
             android:defaultValue="1" />
         <ListPreference
+            android:key="@string/pref_key_preferred_track_distance_units"
+            android:title="@string/preferences_preferred_track_distance_units_title"
+            android:entries="@array/preferred_track_distance_units_entries"
+            android:entryValues="@array/preferred_track_distance_units_values"
+            android:defaultValue="0" />
+        <ListPreference
             android:key="@string/pref_key_preferred_speed_units_v2"
             android:title="@string/preferences_preferred_speed_units_title"
             android:entries="@array/preferred_speed_units_entries"
@@ -110,6 +116,28 @@
         <PreferenceScreen
             android:title="@string/pref_output_category_title"
             android:summary="@string/pref_output_category_summary">
+
+            <PreferenceCategory
+                android:title="@string/pref_gpx_category_title"
+                android:key="@string/pref_key_gpx_category">
+                <EditTextPreference
+                    android:key="@string/pref_key_gpx_write_interval"
+                    android:title="@string/pref_gpx_write_interval_title"
+                    android:summary="@string/pref_gpx_write_interval_summary"
+                    android:dialogTitle="@string/pref_gpx_write_interval_title"
+                    android:defaultValue="@string/pref_gpx_write_interval_default_min" />
+                <EditTextPreference
+                    android:key="@string/pref_key_gpx_segment_gap"
+                    android:title="@string/pref_gpx_segment_gap_title"
+                    android:summary="@string/pref_gpx_segment_gap_summary"
+                    android:dialogTitle="@string/pref_gpx_segment_gap_title"
+                    android:defaultValue="@string/pref_gpx_segment_gap_default_sec" />
+                <CheckBoxPreference
+                    android:key="@string/pref_key_gpx_include_satellites"
+                    android:title="@string/pref_gpx_include_satellites_title"
+                    android:summary="@string/pref_gpx_include_satellites_summary"
+                    android:defaultValue="false" />
+            </PreferenceCategory>
 
             <PreferenceCategory
                 android:title="@string/pref_file_output_category_title"
