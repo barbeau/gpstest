@@ -13,6 +13,7 @@
  */
 package com.android.gpstest.io
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import android.location.Location
@@ -248,6 +249,8 @@ class GpxTrackRecorder(
         /** Waits before trying again to write the last points of an ended track */
         private val RETRY_SECONDS = listOf(2L, 10L, 30L)
 
+        // Holds the context of the whole app, not of a screen
+        @SuppressLint("StaticFieldLeak")
         @Volatile
         private var instance: GpxTrackRecorder? = null
 
@@ -276,7 +279,8 @@ class GpxTrackRecorder(
         /**
          * Writes the buffered points and waits until they are in the file, e.g. before it's shared.
          * Blocks, so not on the main thread.
-         * @return false if that took longer than [timeoutMillis]
+         * @return false if points are still missing in the file: the write failed, or took longer than
+         * [timeoutMillis]
          */
         fun flushAndWait(timeoutMillis: Long): Boolean {
             instance?.flush()
@@ -288,16 +292,19 @@ class GpxTrackRecorder(
          * before the app ends its own process, so this may block the main thread for a short time.
          */
         fun stopAndWait(timeoutMillis: Long): Boolean {
-            val recorder = instance ?: return true
-            if (!recorder.isRecording) return true
-            recorder.stop()
+            // Also if the recording ended already: its last points may still wait to be written
+            instance?.stop()
+            if (waitForWrites(timeoutMillis)) return true
+            // One more try, as there's no later one
+            retrySaving()
             return waitForWrites(timeoutMillis)
         }
 
         private fun waitForWrites(timeoutMillis: Long): Boolean = try {
             // The writes before this one are done when it runs
             io.submit(Runnable {}).get(timeoutMillis, TimeUnit.MILLISECONDS)
-            true
+            // Points of a failed write are still in a queue
+            synchronized(lock) { unsaved.isEmpty() && (instance?.queue?.size ?: 0) == 0 }
         } catch (e: TimeoutException) {
             Log.w(TAG, "Writing the GPX track takes longer than $timeoutMillis ms")
             false

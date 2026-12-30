@@ -7,6 +7,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.android.gpstest.Application.Companion.app
@@ -131,7 +132,10 @@ class ShareLogFragment : Fragment() {
             viewLifecycleOwner.lifecycleScope.launch {
                 if (trackUri != null) {
                     // The newest points of a track being recorded are only in memory yet
-                    withContext(Dispatchers.IO) { GpxTrackRecorder.flushAndWait(5_000) }
+                    val complete = withContext(Dispatchers.IO) { GpxTrackRecorder.flushAndWait(5_000) }
+                    if (!complete) {
+                        Toast.makeText(app, R.string.track_share_incomplete, Toast.LENGTH_LONG).show()
+                    }
                 }
                 logShare.isEnabled = true
                 IOUtils.sendLogFile(app, activity, uris)

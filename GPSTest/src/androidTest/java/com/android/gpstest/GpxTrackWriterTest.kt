@@ -65,8 +65,9 @@ class GpxTrackWriterTest {
         newSegment
     )
 
-    /** How often each element is in the file, by its name without namespace; fails if it isn't well-formed */
+    /** How often each element is in the file, by its name without namespace; fails if it isn't complete */
     private fun elements(): Map<String, Int> {
+        assertTrue("The file ends with </gpx>", isClosed())
         val counts = HashMap<String, Int>()
         context.contentResolver.openInputStream(writer.contentUri!!)!!.use { stream ->
             val parser = Xml.newPullParser()
