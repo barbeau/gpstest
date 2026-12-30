@@ -757,7 +757,7 @@ private fun SpeedDistributionCard(
                 // Widths are round steps like 0.5, 1.5 or 2: one decimal only where needed
                 binWidth = String.format(
                     Locale.getDefault(),
-                    if (d.binWidth % 1.0 == 0.0) "%.0f %s" else "%.1f %s",
+                    "%.${decimals}f %s",
                     d.binWidth,
                     unit
                 ),
