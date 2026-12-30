@@ -35,6 +35,7 @@
         <item>ID satellite</item>
         <item>Force du signal</item>
         <item>Altitude</item>
+        <item>Utilisé pour le positionnement</item>
     </string-array>
 
     <!-- Let the user choose between map views -->
