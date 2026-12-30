@@ -265,9 +265,6 @@
     <string name="pref_show_tutorial_title">Handleiding bekijken</string>
     <string name="pref_show_tutorial_summary">Toon instructies over het gebruik van deze app</string>
 
-    <string name="pref_dark_theme_title">Gebruik het donkere thema</string>
-    <string name="pref_dark_theme_summary">Geef de achtergrond een donkere kleur en de tekst een lichte kleur.
-	</string>
 
     <string name="pref_coordinate_format_title">Coördinaat-formaat</string>
     <string name="pref_coordinate_format_summary">Geef weer als decimale graden, graden minuten seconden of graden decimale minuten</string>

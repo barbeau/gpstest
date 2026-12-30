@@ -258,8 +258,6 @@ Le GPSStatus.Listener par défaut sera utilisé</string>
     <string name="pref_show_tutorial_title">Montrer le tutoriel</string>
     <string name="pref_show_tutorial_summary">Montre les instructions pour utiliser l\'application</string>
 
-    <string name="pref_dark_theme_title">Utilise le thème sombre</string>
-    <string name="pref_dark_theme_summary">Donne à l\'arrière plan une couleur sombre et au texte une couleur claire</string>
 
     <string name="pref_coordinate_format_title">Format des coordonnées</string>
     <string name="pref_coordinate_format_summary">Affichage en degrés décimaux, DMS ou degrés décimal et minutes</string>

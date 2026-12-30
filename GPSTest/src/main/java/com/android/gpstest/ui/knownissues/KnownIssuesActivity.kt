@@ -33,13 +33,14 @@ import com.android.gpstest.R
 import com.android.gpstest.library.capabilities.SeenCapabilitiesTracker
 import com.android.gpstest.library.data.KnownIssuesStore
 import com.android.gpstest.library.data.OsnmaRepository
+import com.android.gpstest.library.util.ColorTheme
 import com.android.gpstest.library.util.LibUIUtils
-import com.android.gpstest.library.util.PreferenceUtil.darkTheme
 import com.android.gpstest.library.util.PreferenceUtil.runInBackground
 import com.android.gpstest.library.util.PreferenceUtils.isTrackingStarted
 import com.android.gpstest.ui.MainActivity
 import com.android.gpstest.ui.Preferences
 import com.android.gpstest.ui.theme.AppTheme
+import com.android.gpstest.util.ThemeUtils
 import com.android.gpstest.util.WindowInsetsUtils
 import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
@@ -69,7 +70,7 @@ class KnownIssuesActivity : AppCompatActivity() {
     lateinit var seenCapabilities: Lazy<SeenCapabilitiesTracker>
 
     /** The theme this screen was created with */
-    private var dark = false
+    private var colorTheme = ColorTheme.LIGHT
 
     override fun attachBaseContext(base: Context) {
         // Use the app language chosen in Settings, as the other screens do
@@ -77,8 +78,7 @@ class KnownIssuesActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        dark = darkTheme(this, prefs)
-        if (dark) setTheme(R.style.AppTheme_Dark_NoActionBar)
+        colorTheme = ThemeUtils.apply(this)
         super.onCreate(savedInstanceState)
 
         LibUIUtils.resetActivityTitle(this)
@@ -101,7 +101,7 @@ class KnownIssuesActivity : AppCompatActivity() {
 
         val content: ComposeView = findViewById(R.id.known_issues_content)
         content.setContent {
-            AppTheme(darkTheme = dark) {
+            AppTheme(colorTheme) {
                 if (seen != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     CapabilitiesScreen(
                         seen.state,
@@ -176,7 +176,7 @@ class KnownIssuesActivity : AppCompatActivity() {
         // which gets no onRestart. MainActivity only acts if it stopped GNSS before
         host.onKnownIssuesReturned()
         // Back from Settings (opened from the notice that OSNMA is off) with the other theme
-        if (dark != darkTheme(this, prefs)) recreate()
+        if (colorTheme != ThemeUtils.current()) recreate()
     }
 
     /**

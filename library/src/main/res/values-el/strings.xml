@@ -255,8 +255,6 @@
     <string name="pref_show_tutorial_title">Εμφάνιση Οδηγιών</string>
     <string name="pref_show_tutorial_summary">Δείχνει οδηγίες χρήσης για την εφαρμογή</string>
 
-    <string name="pref_dark_theme_title">Αλλαγή Εμφάνισης</string>
-    <string name="pref_dark_theme_summary">Θέμα πιο σκοτεινό με φωτεινά γράμματα</string>
 
     <string name="pref_coordinate_format_title">Μορφή συντεταγμένων</string>
     <string name="pref_coordinate_format_summary">Εμφάνιση σε δεκαδικές μοίρες, DMS, </string>

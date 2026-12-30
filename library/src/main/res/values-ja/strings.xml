@@ -195,8 +195,6 @@
     <string name="pref_show_tutorial_title">マニュアルを表示</string>
     <string name="pref_show_tutorial_summary">アプリの使用方法を表示します</string>
 
-    <string name="pref_dark_theme_title">暗いテーマを使用する</string>
-    <string name="pref_dark_theme_summary">背景に暗い色を、テキストに薄い色を付ける</string>
 
     <string name="preferences_preferred_distance_units_title">距離単位</string>
     <string name="preferences_preferred_distance_units_option_meters">m</string>

@@ -304,9 +304,6 @@
     <string name="pref_show_tutorial_title">Показать инструкцию</string>
     <string name="pref_show_tutorial_summary">Показать инструкцию по использованию приложения</string>
 
-    <string name="pref_dark_theme_title">Использовать тёмное оформление</string>
-    <string name="pref_dark_theme_summary">Сделать фон тёмным, а текст — светлым
-    </string>
 
     <string name="pref_coordinate_format_title">Формат координат</string>
     <string name="pref_coordinate_format_summary">Отображать в десятичных градусах, градусах, минутах, секундах или в градусах и десятичных минутах</string>

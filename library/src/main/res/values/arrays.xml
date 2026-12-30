@@ -51,4 +51,14 @@
         <item>What\'s New?</item>
         <item>About</item>
     </string-array>
+
+    <!-- Colors of the app, in the order of theme_values -->
+    <string-array name="theme_entries">
+        <item>@string/theme_light</item>
+        <item>@string/theme_dark</item>
+        <item>@string/theme_black</item>
+        <item>@string/theme_night</item>
+        <item>@string/theme_system_dark</item>
+        <item>@string/theme_system_black</item>
+    </string-array>
 </resources>

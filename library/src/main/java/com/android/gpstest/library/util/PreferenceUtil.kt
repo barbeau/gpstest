@@ -2,6 +2,8 @@ package com.android.gpstest.library.util
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.location.GnssMeasurementsEvent
 import android.location.LocationManager
 import android.os.Build
@@ -139,8 +141,34 @@ object PreferenceUtil {
                                     prefs)
     }
 
-    fun darkTheme(context: Context, prefs: SharedPreferences): Boolean {
-        return prefs.getBoolean(context.getString(R.string.pref_key_dark_theme), false)
+    /** The colors to draw the app in. Some choices follow the phone, so this can change any time */
+    fun colorTheme(context: Context, prefs: SharedPreferences): ColorTheme {
+        // Not from the context: a chosen app language freezes the configuration of the app's own
+        val uiMode = Resources.getSystem().configuration.uiMode
+        return ColorTheme.of(
+            prefs.getString(context.getString(R.string.pref_key_theme), null),
+            systemDark = uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        )
+    }
+
+    /** Whether the text is light and the background dark: in every theme but the light one */
+    fun darkTheme(context: Context, prefs: SharedPreferences): Boolean =
+        colorTheme(context, prefs).isDark
+
+    /**
+     * Before the theme was a list, there was only a checkbox for the dark theme. Whoever had it on
+     * keeps the dark theme.
+     */
+    fun migrateDarkTheme(context: Context, prefs: SharedPreferences) {
+        val key = context.getString(R.string.pref_key_theme)
+        val oldKey = context.getString(R.string.pref_key_dark_theme)
+        if (prefs.contains(key) || !prefs.contains(oldKey)) return
+        val value = if (prefs.getBoolean(oldKey, false)) {
+            ColorTheme.VALUE_DARK
+        } else {
+            ColorTheme.VALUE_LIGHT
+        }
+        prefs.edit().putString(key, value).apply()
     }
 
     fun shareIncludeAltitude(context: Context, prefs: SharedPreferences): Boolean {

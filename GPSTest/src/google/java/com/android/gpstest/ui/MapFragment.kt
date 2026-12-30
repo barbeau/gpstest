@@ -42,6 +42,7 @@ import com.android.gpstest.map.MapViewModelController
 import com.android.gpstest.map.MapViewModelController.MapInterface
 import com.android.gpstest.map.OnMapClickListener
 import com.android.gpstest.util.MapUtils
+import com.android.gpstest.util.ThemeUtils
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.maps.CameraUpdateFactory
@@ -464,7 +465,7 @@ class MapFragment : SupportMapFragment(), View.OnClickListener, LocationSource,
             tiltEnabled = settings.getBoolean(getString(R.string.pref_key_tilt_map_with_sensors), true)
         }
         val useDarkTheme =
-            Application.prefs.getBoolean(getString(R.string.pref_key_dark_theme), false)
+            ThemeUtils.current().isDark
         if (map != null && activity != null && useDarkTheme) {
             map!!.setMapStyle(
                 MapStyleOptions.loadRawResourceStyle(

@@ -15,11 +15,15 @@
  */
 package com.android.gpstest.ui.theme
 
+import androidx.compose.material.LocalElevationOverlay
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.darkColors
 import androidx.compose.material.lightColors
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import com.android.gpstest.library.util.ColorTheme
+import com.android.gpstest.util.ThemeUtils
 
 // TODO - For more theme colors and dark mode see:
 // * https://material.io/design/color/the-color-system.html#tools-for-picking-colors
@@ -42,15 +46,28 @@ private val darkColors = darkColors(
     primaryVariant = Purple700
 )
 
+/** Pure black, for OLED screens; the primary color is lighter, to be readable on it */
+private val blackColors = darkColors(
+    primary = Color(0xFF9FA8DA),
+    primaryVariant = Purple700,
+    background = Color.Black,
+    surface = Color.Black
+)
+
+/** The theme chosen in Settings. The red of the night theme comes from NightFilter */
 @Composable
 fun AppTheme(
-    darkTheme: Boolean,
+    theme: ColorTheme = ThemeUtils.current(),
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        // isSystemInDarkTheme()
-        colors = if (darkTheme) darkColors else lightColors,
-    ) {
-        content()
+    val colors = when {
+        theme.isBlack -> blackColors
+        theme.isDark -> darkColors
+        else -> lightColors
+    }
+    // In a dark theme, Material draws raised surfaces lighter. Black stays black
+    val overlay = if (theme.isBlack) null else LocalElevationOverlay.current
+    MaterialTheme(colors = colors) {
+        CompositionLocalProvider(LocalElevationOverlay provides overlay, content = content)
     }
 }

@@ -290,8 +290,6 @@
     <string name="pref_show_tutorial_title">Zobrazit průvodce aplikací</string>
     <string name="pref_show_tutorial_summary">Zobrazte průvodce pro použití aplikace.</string>
 
-    <string name="pref_dark_theme_title">Použít tmavé téma</string>
-    <string name="pref_dark_theme_summary">Nastavte tmavou barvu pozadí.</string>
 
     <string name="pref_coordinate_format_title">Formát souřadnic</string>
     <string name="pref_coordinate_format_summary">Nastavte formát souřadnic.</string>

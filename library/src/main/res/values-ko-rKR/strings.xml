@@ -263,9 +263,6 @@ legacy GPSStatus.Listener를 사용합니다.</string>
     <string name="pref_show_tutorial_title">튜토리얼 보기</string>
     <string name="pref_show_tutorial_summary">앱을 사용하는 방법 보기</string>
 
-    <string name="pref_dark_theme_title">어두운 테마 사용</string>
-    <string name="pref_dark_theme_summary">배경은 어두운 색으로 글씨는 밝은 색으로 표시 됩니다
-</string>
 
     <string name="pref_coordinate_format_title">좌표 형식</string>
     <string name="pref_coordinate_format_summary">십진수 도(DD), 도, 분 및 초(DMS) 혹은 십진수 분(DMM) 표기</string>
