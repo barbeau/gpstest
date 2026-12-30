@@ -93,12 +93,12 @@ import com.android.gpstest.library.util.FormatUtils.formatBearing
 import com.android.gpstest.library.util.FormatUtils.formatBearingAccuracy
 import com.android.gpstest.library.util.FormatUtils.formatDoP
 import com.android.gpstest.library.util.FormatUtils.formatDuration
-import com.android.gpstest.library.util.FormatUtils.formatWaitingTime
 import com.android.gpstest.library.util.FormatUtils.formatHvDOP
 import com.android.gpstest.library.util.FormatUtils.formatLatOrLon
 import com.android.gpstest.library.util.FormatUtils.formatNumSats
 import com.android.gpstest.library.util.FormatUtils.formatSpeed
 import com.android.gpstest.library.util.FormatUtils.formatSpeedAccuracy
+import com.android.gpstest.library.util.FormatUtils.formatWaitingTime
 import com.android.gpstest.library.util.IOUtils
 import com.android.gpstest.library.util.LibUIUtils
 import com.android.gpstest.library.util.PreferenceUtil.coordinateFormat

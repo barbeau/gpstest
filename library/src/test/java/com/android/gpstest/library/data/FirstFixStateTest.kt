@@ -37,4 +37,25 @@ class FirstFixStateTest {
             .afterFix(1_200, 130_000)
         assertEquals(FirstFixState.Acquired(1_200, 100_000), state)
     }
+
+    /** Joined a session of another app that already had its first fix: nothing else ends the wait */
+    @Test
+    fun locationWithoutFirstFix_endsTheWaitSinceRegistration() {
+        val waiting = FirstFixState.Waiting(1_000, sinceRegistration = true)
+        assertEquals(FirstFixState.Unavailable, waiting.afterLocation())
+        assertEquals(FirstFixState.Unavailable, waiting.afterLocation().afterLocation())
+        assertEquals(
+            FirstFixState.Acquired(2_000, 3_000),
+            waiting.afterLocation().afterFix(2_000, 3_000)
+        )
+    }
+
+    @Test
+    fun location_keepsTheWaitOfAReportedStart() {
+        val waiting = FirstFixState.Waiting(1_000, sinceRegistration = true).afterStart(2_000)
+        assertEquals(FirstFixState.Waiting(2_000), waiting)
+        assertEquals(waiting, waiting.afterLocation())
+        val acquired = waiting.afterFix(500, 2_500)
+        assertEquals(acquired, acquired.afterLocation())
+    }
 }

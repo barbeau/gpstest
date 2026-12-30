@@ -28,6 +28,7 @@ class TtffTest {
         assertEquals("1.2s", formatWaitingTime(1_200L, Locale.US))
         assertEquals("7.8s", formatWaitingTime(7_876L, Locale.US))
         assertEquals("0.0s", formatWaitingTime(-1L, Locale.US))
+        assertEquals("1,2s", formatWaitingTime(1_200L, Locale.GERMANY))
     }
 
     @Test

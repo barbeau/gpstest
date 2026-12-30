@@ -207,8 +207,8 @@ class SignalInfoViewModel @Inject constructor(
                 _waitingSinceElapsedMillis.value =
                     (it as? FirstFixState.Waiting)?.startElapsedMillis
                 when (it) {
-                    is FirstFixState.Waiting -> {
-                        // Without onGnssFixLost(), as there's no fix to lose yet
+                    is FirstFixState.Waiting, is FirstFixState.Unavailable -> {
+                        // Without onGnssFixLost(): there's no fix to lose yet, or it isn't lost
                         _ttff.value = ""
                         _firstFixElapsedMillis.value = null
                     }

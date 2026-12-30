@@ -149,7 +149,8 @@ object FormatUtils {
      * @return a human-readable description of the time-to-first-fix, such as "38s"
      */
     fun formatTtff(ttff: Int): String {
-        return TimeUnit.MILLISECONDS.toSeconds(ttff.toLong()).toString() + "s"
+        // Some devices report a negative TTFF
+        return TimeUnit.MILLISECONDS.toSeconds(ttff.toLong().coerceAtLeast(0L)).toString() + "s"
     }
 
     /**
