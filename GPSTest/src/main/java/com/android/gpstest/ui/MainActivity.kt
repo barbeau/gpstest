@@ -47,7 +47,6 @@ import androidx.core.view.GravityCompat
 import androidx.core.view.MenuItemCompat
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.Observer
 import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.android.gpstest.Application
@@ -211,6 +210,7 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
         }
         setSupportActionBar(binding.toolbar)
         progressBar = findViewById(R.id.progress_horizontal)
+        observeGnssStates()
         setupNavigationDrawer()
         val serviceIntent = Intent(this, ForegroundOnlyLocationService::class.java)
         bindService(serviceIntent, foregroundOnlyServiceConnection, BIND_AUTO_CREATE)
@@ -843,13 +843,16 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
     @SuppressLint("MissingPermission")
     @Synchronized
     private fun gpsStart() {
+        // Every onResume() gets here. If this activity already started GNSS and it's still running,
+        // there's nothing to start, and the progress bar and the Toast must not show up again
+        if (locationFlow?.isActive == true && isTrackingStarted(prefs)) return
+
         PreferenceUtils.saveTrackingStarted(true, prefs)
         service?.subscribeToLocationUpdates()
         showProgressBar()
 
         // Observe flows
         observeLocationFlow()
-        observeGnssStates()
 
         // Show Toast only if the user has set minTime or minDistance to something other than default values
         if (minTimeMillis(app, prefs) != (getString(R.string.pref_gps_min_time_default_sec).toDouble() * SECONDS_TO_MILLISECONDS).toLong() ||
@@ -894,19 +897,20 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
             .launchIn(lifecycleScope)
     }
 
+    /**
+     * Shows the progress bar until there's a fix. Called once, in onCreate(): every call adds another
+     * observer to the LiveData, which stays there until this activity is destroyed.
+     */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun observeGnssStates() {
         // Use ViewModel here to ensure that it's populated for fragments as well -
         // otherwise ViewModel is lazily initialized and we don't save TTFF if viewed later in Status (e.g., if started in Accuracy or Map)
-        val gnssStateObserver = Observer<FixState> { fixState ->
+        signalInfoViewModel.fixState.observe(this) { fixState ->
             when (fixState) {
                 is FixState.Acquired -> hideProgressBar()
                 is FixState.NotAcquired -> if (isTrackingStarted(prefs)) showProgressBar()
             }
         }
-        signalInfoViewModel.fixState.observe(
-    this, gnssStateObserver
-        )
     }
 
     @Synchronized
