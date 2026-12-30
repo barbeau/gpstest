@@ -39,7 +39,6 @@ import com.android.gpstest.library.util.LibUIUtils
 import com.android.gpstest.library.util.PreferenceUtils
 import com.android.gpstest.ui.status.formatGnssOrder
 import com.android.gpstest.ui.status.parseGnssOrder
-import java.util.Collections
 
 /**
  * "Show only these GNSS" dialog. Each constellation has a checkbox (shown or not, on all screens)
@@ -188,7 +187,8 @@ class GnssFilterDialog : DialogFragment() {
 
         fun move(from: Int, to: Int) {
             if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION || from == to) return
-            Collections.swap(order, from, to)
+            // Not a swap: a fast drag can pass several rows at once, and those move up or down by one
+            order.add(to, order.removeAt(from))
             notifyItemMoved(from, to)
         }
 
