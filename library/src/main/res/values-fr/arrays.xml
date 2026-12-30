@@ -49,6 +49,6 @@
     <!-- Help -->
     <string-array name="main_help_options">
         <item>Quoi de neuf \?</item>
-        <item>A propos</item>
+        <item>À propos</item>
     </string-array>
 </resources>
