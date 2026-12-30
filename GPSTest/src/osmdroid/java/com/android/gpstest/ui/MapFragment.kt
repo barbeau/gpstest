@@ -23,6 +23,7 @@ import android.os.Bundle
 import android.preference.PreferenceManager
 import android.util.Log
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
@@ -36,6 +37,7 @@ import com.android.gpstest.library.data.LocationRepository
 import com.android.gpstest.library.util.MathUtils
 import com.android.gpstest.library.util.PreferenceUtil
 import com.android.gpstest.library.util.PreferenceUtil.newStopTrackingListener
+import com.android.gpstest.map.InitialCameraMove
 import com.android.gpstest.map.MapConstants
 import com.android.gpstest.map.MapViewModelController
 import com.android.gpstest.map.MapViewModelController.MapInterface
@@ -55,6 +57,7 @@ import org.osmdroid.util.MapTileIndex
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Overlay
 import org.osmdroid.views.overlay.Polygon
 import org.osmdroid.views.overlay.Polyline
 import org.osmdroid.views.overlay.gestures.RotationGestureOverlay
@@ -71,7 +74,7 @@ class MapFragment : Fragment(), MapInterface {
     var horAccPolygon: Polygon? = null
     var errorLine: Polyline? = null
     var pathLines: MutableList<Polyline> = ArrayList()
-    private var gotFix = false
+    private val initialCameraMove = InitialCameraMove()
 
     // User preferences for map rotation based on sensors
     private var rotate = false
@@ -110,6 +113,7 @@ class MapFragment : Fragment(), MapInterface {
         rotationGestureOverlay!!.isEnabled = true
         map.overlays.apply {
             add(rotationGestureOverlay)
+            add(UserGestureOverlay())
             add(CopyrightOverlay(inflater.context))
         }
         lastLocation = null
@@ -183,6 +187,27 @@ class MapFragment : Fragment(), MapInterface {
                 }
             }
             .launchIn(lifecycleScope)
+    }
+
+    /** Notices gestures that move, zoom or rotate the map, and leaves them to the map */
+    private inner class UserGestureOverlay : Overlay() {
+        override fun onTouchEvent(event: MotionEvent, mapView: MapView): Boolean {
+            if (event.pointerCount > 1) initialCameraMove.onMovedByUser()
+            return false
+        }
+
+        override fun onScroll(
+            event1: MotionEvent?, event2: MotionEvent?, distanceX: Float, distanceY: Float,
+            mapView: MapView?
+        ): Boolean {
+            initialCameraMove.onMovedByUser()
+            return false
+        }
+
+        override fun onDoubleTap(event: MotionEvent?, mapView: MapView?): Boolean {
+            initialCameraMove.onMovedByUser()
+            return false
+        }
     }
 
     private fun addMapClickListener() {
@@ -261,7 +286,7 @@ class MapFragment : Fragment(), MapInterface {
     }
 
     private fun onGnssStarted() {
-        gotFix = false
+        initialCameraMove.onGnssStarted()
         observeFlows()
     }
 
@@ -316,11 +341,10 @@ class MapFragment : Fragment(), MapInterface {
             return
         }
         val startPoint = GeoPoint(loc.latitude, loc.longitude)
-        if (!gotFix) {
+        if (initialCameraMove.onFix()) {
             // Zoom levels are a little different than Google Maps, so add 2 to our Google default to get the same view
             map!!.controller.setZoom((MapConstants.CAMERA_INITIAL_ZOOM + 2).toDouble())
             map!!.controller.setCenter(startPoint)
-            gotFix = true
         }
         if (loc.hasAccuracy()) {
             // Add horizontal accuracy uncertainty as polygon

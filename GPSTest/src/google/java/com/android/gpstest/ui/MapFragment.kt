@@ -37,6 +37,7 @@ import com.android.gpstest.R
 import com.android.gpstest.library.data.LocationRepository
 import com.android.gpstest.library.util.MathUtils
 import com.android.gpstest.library.util.PreferenceUtil
+import com.android.gpstest.map.InitialCameraMove
 import com.android.gpstest.map.MapConstants
 import com.android.gpstest.map.MapViewModelController
 import com.android.gpstest.map.MapViewModelController.MapInterface
@@ -81,7 +82,7 @@ class MapFragment : SupportMapFragment(), View.OnClickListener, LocationSource,
     // Camera control
     private var lastMapTouchTime: Long = 0
     private var lastCameraPosition: CameraPosition? = null
-    private var gotFix = false
+    private val initialCameraMove = InitialCameraMove()
 
     // User preferences for map rotation and tilt based on sensors
     private var rotate = false
@@ -190,6 +191,12 @@ class MapFragment : SupportMapFragment(), View.OnClickListener, LocationSource,
         googleMap.setLocationSource(mapFragment)
         // Listener for camera changes
         googleMap.setOnCameraChangeListener(mapFragment)
+        // Moved, zoomed or rotated by hand, not by this app
+        googleMap.setOnCameraMoveStartedListener { reason ->
+            if (reason == GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE) {
+                initialCameraMove.onMovedByUser()
+            }
+        }
         // Listener for map / My Location button clicks, to disengage map camera control
         googleMap.setOnMapClickListener(mapFragment)
         googleMap.setOnMapLongClickListener(mapFragment)
@@ -212,7 +219,7 @@ class MapFragment : SupportMapFragment(), View.OnClickListener, LocationSource,
 
     @ExperimentalCoroutinesApi
     private fun onGnssStarted() {
-        gotFix = false
+        initialCameraMove.onGnssStarted()
         observeFlows()
     }
 
@@ -275,7 +282,7 @@ class MapFragment : SupportMapFragment(), View.OnClickListener, LocationSource,
         if (googleMap != null) {
             // Get bounds for detection of real-time location within bounds
             val bounds = googleMap.projection.visibleRegion.latLngBounds
-            if (!gotFix &&
+            if (initialCameraMove.onFix() &&
                 (!bounds.contains(latLng) ||
                         googleMap.cameraPosition.zoom < googleMap.maxZoomLevel / 2)
             ) {
@@ -289,7 +296,6 @@ class MapFragment : SupportMapFragment(), View.OnClickListener, LocationSource,
                     .build()
                 googleMap.moveCamera(CameraUpdateFactory.newCameraPosition(cameraPosition))
             }
-            gotFix = true
             if (mapController!!.mode == MapConstants.MODE_ACCURACY && !mapController!!.allowGroundTruthChange() && mapController!!.groundTruthLocation != null) {
                 // Draw error line between ground truth and calculated position
                 val gt = MapUtils.makeLatLng(mapController!!.groundTruthLocation)
