@@ -293,11 +293,14 @@ class GpxTrackRecorder(
          */
         fun stopAndWait(timeoutMillis: Long): Boolean {
             // Also if the recording ended already: its last points may still wait to be written
+            val end = SystemClock.elapsedRealtime() + timeoutMillis
             instance?.stop()
             if (waitForWrites(timeoutMillis)) return true
-            // One more try, as there's no later one
+            // One more try, as there's no later one, in what's left of the time
+            val left = end - SystemClock.elapsedRealtime()
+            if (left <= 0) return false
             retrySaving()
-            return waitForWrites(timeoutMillis)
+            return waitForWrites(left)
         }
 
         private fun waitForWrites(timeoutMillis: Long): Boolean = try {
