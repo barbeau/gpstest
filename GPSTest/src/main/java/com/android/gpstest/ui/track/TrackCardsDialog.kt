@@ -35,7 +35,6 @@ import androidx.recyclerview.widget.RecyclerView
 import com.android.gpstest.Application.Companion.app
 import com.android.gpstest.Application.Companion.prefs
 import com.android.gpstest.R
-import java.util.Collections
 
 /**
  * "Arrange cards" dialog of the Track screen, opened from the toolbar's filter button there. Each
@@ -173,7 +172,8 @@ class TrackCardsDialog : DialogFragment() {
 
         fun move(from: Int, to: Int) {
             if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION || from == to) return
-            Collections.swap(settings, from, to)
+            // Not a swap: a fast drag can pass several rows at once, and those move up or down by one
+            settings.add(to, settings.removeAt(from))
             notifyItemMoved(from, to)
         }
 
