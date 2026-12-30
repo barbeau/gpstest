@@ -60,7 +60,7 @@ class GpxTrackWriterTest {
         newSegment
     )
 
-    /** How often each element is in the file; fails if it isn't well-formed */
+    /** How often each element is in the file, by its name without namespace; fails if it isn't well-formed */
     private fun elements(): Map<String, Int> {
         val counts = HashMap<String, Int>()
         context.contentResolver.openInputStream(writer.contentUri!!)!!.use { stream ->
@@ -94,6 +94,6 @@ class GpxTrackWriterTest {
         val all = elements()
         assertEquals(4, all["trkpt"])
         assertEquals(2, all["trkseg"])
-        assertEquals(4, all.keys.count { it in setOf("ele", "time", "gpstest:battery", "gpstest:s") })
+        assertEquals(4, all.keys.count { it in setOf("ele", "time", "battery", "s") })
     }
 }
