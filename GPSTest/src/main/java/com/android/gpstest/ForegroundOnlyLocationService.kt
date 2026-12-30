@@ -405,11 +405,6 @@ class ForegroundOnlyLocationService : LifecycleService() {
         }
     }
 
-    /** Called by the activity when it comes to the foreground (true) or leaves it (false) */
-    fun setUiVisible(visible: Boolean) {
-        uiVisible = visible
-    }
-
     private fun onBatteryChanged(intent: Intent) {
         val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
         val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
@@ -980,8 +975,8 @@ class ForegroundOnlyLocationService : LifecycleService() {
         private const val REQUEST_CODE_STOP_GPX_RECORDING = 4711
 
         /**
-         * True while one of the app's screens is in the foreground. Here, so the Known issues screen
-         * can set it too, which isn't bound to the service
+         * True while the main screen, or the Known issues screen on top of it, is in the foreground.
+         * Set by these screens; here, so it doesn't matter whether they are bound to the service yet
          */
         @Volatile
         var uiVisible = false
