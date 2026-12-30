@@ -14,6 +14,7 @@
 package com.android.gpstest.io
 
 import android.location.Location
+import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.max
@@ -328,7 +329,12 @@ class GpxTrackStatsAccumulator(
 
         // Elevation: from the barometer, calibrated with GNSS, if the device has one
         val gnssEle = GpxTrackWriter.elevationOf(l, fix)
-        val vAcc = if (l.hasVerticalAccuracy()) l.verticalAccuracyMeters else null
+        val vAcc =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && l.hasVerticalAccuracy()) {
+                l.verticalAccuracyMeters
+            } else {
+                null
+            }
         val baroEle = barometer.update(fix.pressureHpa, gnssEle, vAcc)
         if (baroEle != null && !usingBarometer) {
             // Elevation, ascent and descent continue from the barometer from here on; the GNSS
