@@ -35,6 +35,7 @@
         <item>Satelliet-ID</item>
         <item>Signaalsterkte</item>
         <item>Hoogte</item>
+        <item>Gebruikt bij fix</item>
     </string-array>
 
     <!-- Let the user choose between map views -->
