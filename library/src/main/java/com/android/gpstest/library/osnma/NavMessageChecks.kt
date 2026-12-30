@@ -45,7 +45,11 @@ class NavMessageChecks {
 
     enum class Type { GPS, BEIDOU_D1, GLONASS }
 
-    private val previous = HashMap<Pair<Type, Int>, ByteArray>()
+    private class Delivery(
+        val messageId: Int, val submessageId: Int, val data: ByteArray, val arrivalMillis: Long
+    )
+
+    private val previous = HashMap<Pair<Type, Int>, Delivery>()
 
     var counts = NavMessageCounts()
         private set
@@ -54,6 +58,7 @@ class NavMessageChecks {
      * @param messageId as Android gives it, -1 if there's none
      * @param submessageId for GPS and BeiDou the number of the subframe, 1 to 5
      * @param parityPassed the phone says that all words were received without errors
+     * @param arrivalMillis when the message arrived, on a clock that doesn't jump
      */
     fun add(
         type: Type,
@@ -61,11 +66,18 @@ class NavMessageChecks {
         messageId: Int,
         submessageId: Int,
         parityPassed: Boolean,
-        data: ByteArray
+        data: ByteArray,
+        arrivalMillis: Long
     ) {
-        // Every message contains its own time (GLONASS: every string is followed by another one),
-        // so a satellite never sends the same one twice in a row
-        val repeated = previous.put(type to svid, data.copyOf())?.contentEquals(data) == true
+        // GPS and BeiDou messages contain their time, so none is sent twice. A GLONASS satellite
+        // sends the same string again in the next frame, 30 s later, which can look like a repeat
+        // if the strings in between are missing. So only a short time after the previous one
+        val last = previous.put(
+            type to svid, Delivery(messageId, submessageId, data.copyOf(), arrivalMillis)
+        )
+        val repeated = last != null && last.messageId == messageId &&
+            last.submessageId == submessageId && last.data.contentEquals(data) &&
+            arrivalMillis - last.arrivalMillis < REPEAT_MILLIS
         counts = counts.copy(
             messages = counts.messages + 1,
             repeated = counts.repeated + if (repeated) 1 else 0
@@ -106,6 +118,9 @@ class NavMessageChecks {
 
     companion object {
         private const val GPS_PAGES = 25
+
+        /** Half a GLONASS frame */
+        private const val REPEAT_MILLIS = 15_000L
 
         /** "Bad code", which the Pixel 8 Pro puts in place of words it didn't receive */
         private const val FILLER = 0x0BADC0DE

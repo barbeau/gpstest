@@ -36,7 +36,9 @@ class NavMessageChecksTest {
                 messageId = f[4].toInt(),
                 submessageId = f[5].toInt(),
                 parityPassed = f[3].toInt() and 1 != 0,
-                data = ByteArray(f.size - 6) { i -> f[i + 6].trim().toByte() }
+                data = ByteArray(f.size - 6) { i -> f[i + 6].trim().toByte() },
+                // The arrival isn't in the log lines
+                arrivalMillis = 0
             )
         }
         return checks.counts
@@ -71,11 +73,27 @@ class NavMessageChecksTest {
     @Test
     fun reset_startsOver() {
         val checks = NavMessageChecks()
-        repeat(2) {
-            checks.add(NavMessageChecks.Type.GLONASS, 1, 1, 1, true, ByteArray(11))
-        }
+        repeat(2) { checks.addGlonass() }
         assertEquals(NavMessageCounts(messages = 2, repeated = 1), checks.counts)
         checks.reset()
         assertEquals(NavMessageCounts(), checks.counts)
+        // The message before the reset is forgotten as well
+        checks.addGlonass()
+        assertEquals(NavMessageCounts(messages = 1), checks.counts)
     }
+
+    /** A GLONASS string sent again in a later frame isn't a repeat, if those in between are missing */
+    @Test
+    fun glonassStringOfALaterFrame_isNoRepeat() {
+        val checks = NavMessageChecks()
+        checks.addGlonass(messageId = 1, arrivalMillis = 0)
+        checks.addGlonass(messageId = 2, arrivalMillis = 1_000)
+        checks.addGlonass(messageId = 2, arrivalMillis = 31_000)
+        assertEquals(0L, checks.counts.repeated)
+        checks.addGlonass(messageId = 2, arrivalMillis = 31_100)
+        assertEquals(1L, checks.counts.repeated)
+    }
+
+    private fun NavMessageChecks.addGlonass(messageId: Int = 1, arrivalMillis: Long = 0) =
+        add(NavMessageChecks.Type.GLONASS, 1, messageId, 1, true, ByteArray(11), arrivalMillis)
 }
