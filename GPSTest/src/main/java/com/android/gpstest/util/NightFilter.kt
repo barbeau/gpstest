@@ -53,14 +53,28 @@ object NightFilter : Application.ActivityLifecycleCallbacks {
     }
 
     override fun onActivityResumed(activity: Activity) {
-        // An activity is created again when the theme changes, so there's no filter to remove
-        if (ThemeUtils.current() == ColorTheme.NIGHT) filter(activity.window.decorView)
+        val window = activity.window.decorView
+        if (ThemeUtils.current() == ColorTheme.NIGHT) filter(window) else removeFilter(window)
+    }
+
+    /**
+     * The main screen can get the filter while it's behind Settings, and it isn't created again if
+     * its own theme is chosen once more there
+     */
+    private fun removeFilter(window: View) {
+        if (window.getTag(R.id.night_filter) != true) return
+        window.setTag(R.id.night_filter, false)
+        window.setLayerType(View.LAYER_TYPE_NONE, null)
     }
 
     private fun filter(window: View) {
-        if (window.getTag(R.id.night_filter) != null) return
+        // The tag: null if the window never had the filter, else whether it has it now
+        val before = window.getTag(R.id.night_filter)
+        if (before == true) return
         window.setTag(R.id.night_filter, true)
         window.setLayerType(View.LAYER_TYPE_HARDWARE, redPaint)
+        // It still has its listener from the first time
+        if (before != null) return
         // A dialog or menu is a window of its own. It takes the focus when it opens. Before Android 10
         // the app can't find it then, so it keeps the colors of the black theme there
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
