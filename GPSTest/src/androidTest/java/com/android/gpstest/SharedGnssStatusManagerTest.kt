@@ -18,6 +18,7 @@ package com.android.gpstest
 import android.Manifest
 import android.content.Context
 import android.location.LocationManager
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.test.internal.runner.junit4.AndroidJUnit4ClassRunner
 import androidx.test.platform.app.InstrumentationRegistry
@@ -55,16 +56,22 @@ class SharedGnssStatusManagerTest {
     private val locationManager = instrumentation.targetContext
         .getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
-    private fun setLocationMode(mode: Int) {
+    private fun turnLocation(on: Boolean) {
+        val setting = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            "location_mode ${if (on) 3 else 0}"
+        } else {
+            // The mode only followed from the list of providers then
+            "location_providers_allowed ${if (on) "+gps" else "-gps"}"
+        }
         val output = instrumentation.uiAutomation
-            .executeShellCommand("settings put secure location_mode $mode")
+            .executeShellCommand("settings put secure $setting")
         // Reading to the end waits until the command is done
         ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
     }
 
     @Before
     fun turnLocationOn() {
-        setLocationMode(3)
+        turnLocation(on = true)
         val end = System.currentTimeMillis() + TIMEOUT_MILLIS
         while (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) &&
             System.currentTimeMillis() < end
@@ -76,7 +83,7 @@ class SharedGnssStatusManagerTest {
     }
 
     @After
-    fun turnLocationBackOn() = setLocationMode(3)
+    fun turnLocationBackOn() = turnLocation(on = true)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
@@ -95,7 +102,7 @@ class SharedGnssStatusManagerTest {
         val state = field.get(manager) as MutableStateFlow<FixState>
         state.value = FixState.Acquired
 
-        setLocationMode(0)
+        turnLocation(on = false)
         val after = withTimeoutOrNull(TIMEOUT_MILLIS) {
             manager.fixState.first { it == FixState.NotAcquired }
         }
