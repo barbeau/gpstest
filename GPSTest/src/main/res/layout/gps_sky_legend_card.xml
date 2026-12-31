@@ -62,10 +62,10 @@
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light" />
 
-                <ImageView
+                <com.android.gpstest.library.ui.FlagImageView
                     android:id="@+id/legend_flag_usa"
-                    android:layout_width="@dimen/sky_legend_flag_width"
-                    android:layout_height="@dimen/sky_legend_flag_height"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light"
@@ -111,10 +111,10 @@
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light" />
 
-                <ImageView
+                <com.android.gpstest.library.ui.FlagImageView
                     android:id="@+id/legend_flag_russia"
-                    android:layout_width="@dimen/sky_legend_flag_width"
-                    android:layout_height="@dimen/sky_legend_flag_height"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light"
@@ -160,10 +160,10 @@
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light" />
 
-                <ImageView
+                <com.android.gpstest.library.ui.FlagImageView
                     android:id="@+id/legend_flag_galileo"
-                    android:layout_width="@dimen/sky_legend_flag_width"
-                    android:layout_height="@dimen/sky_legend_flag_height"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light"
@@ -209,10 +209,10 @@
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light" />
 
-                <ImageView
+                <com.android.gpstest.library.ui.FlagImageView
                     android:id="@+id/legend_flag_china"
-                    android:layout_width="@dimen/sky_legend_flag_width"
-                    android:layout_height="@dimen/sky_legend_flag_height"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light"
@@ -258,10 +258,10 @@
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light" />
 
-                <ImageView
+                <com.android.gpstest.library.ui.FlagImageView
                     android:id="@+id/legend_flag_japan"
-                    android:layout_width="@dimen/sky_legend_flag_width"
-                    android:layout_height="@dimen/sky_legend_flag_height"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light"
@@ -307,10 +307,10 @@
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light" />
 
-                <ImageView
+                <com.android.gpstest.library.ui.FlagImageView
                     android:id="@+id/legend_flag_irnss"
-                    android:layout_width="@dimen/sky_legend_flag_width"
-                    android:layout_height="@dimen/sky_legend_flag_height"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light"
@@ -376,10 +376,10 @@
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light" />
 
-                <ImageView
+                <com.android.gpstest.library.ui.FlagImageView
                     android:id="@+id/legend_flag_waas"
-                    android:layout_width="@dimen/sky_legend_flag_width"
-                    android:layout_height="@dimen/sky_legend_flag_height"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light"
@@ -425,10 +425,10 @@
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light" />
 
-                <ImageView
+                <com.android.gpstest.library.ui.FlagImageView
                     android:id="@+id/legend_flag_egnos"
-                    android:layout_width="@dimen/sky_legend_flag_width"
-                    android:layout_height="@dimen/sky_legend_flag_height"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light"
@@ -474,10 +474,10 @@
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light" />
 
-                <ImageView
+                <com.android.gpstest.library.ui.FlagImageView
                     android:id="@+id/legend_flag_gagan"
-                    android:layout_width="@dimen/sky_legend_flag_width"
-                    android:layout_height="@dimen/sky_legend_flag_height"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light"
@@ -523,10 +523,10 @@
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light" />
 
-                <ImageView
+                <com.android.gpstest.library.ui.FlagImageView
                     android:id="@+id/legend_flag_msas"
-                    android:layout_width="@dimen/sky_legend_flag_width"
-                    android:layout_height="@dimen/sky_legend_flag_height"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light"
@@ -572,10 +572,10 @@
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light" />
 
-                <ImageView
+                <com.android.gpstest.library.ui.FlagImageView
                     android:id="@+id/legend_flag_sdcm"
-                    android:layout_width="@dimen/sky_legend_flag_width"
-                    android:layout_height="@dimen/sky_legend_flag_height"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light"
@@ -621,10 +621,10 @@
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light" />
 
-                <ImageView
+                <com.android.gpstest.library.ui.FlagImageView
                     android:id="@+id/legend_flag_snas_5"
-                    android:layout_width="@dimen/sky_legend_flag_width"
-                    android:layout_height="@dimen/sky_legend_flag_height"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light"
@@ -670,10 +670,10 @@
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light" />
 
-                <ImageView
+                <com.android.gpstest.library.ui.FlagImageView
                     android:id="@+id/legend_flag_saccsa"
-                    android:layout_width="@dimen/sky_legend_flag_width"
-                    android:layout_height="@dimen/sky_legend_flag_height"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light"
@@ -719,10 +719,10 @@
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light" />
 
-                <ImageView
+                <com.android.gpstest.library.ui.FlagImageView
                     android:id="@+id/legend_flag_southpan"
-                    android:layout_width="@dimen/sky_legend_flag_width"
-                    android:layout_height="@dimen/sky_legend_flag_height"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:layout_gravity="center_vertical"
                     android:layout_margin="5dp"
                     android:background="@color/body_text_2_light"

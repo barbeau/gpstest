@@ -187,16 +187,9 @@ class FlagSizingTest {
             )
         }
 
-        // Verify all 14 ImageViews in gps_sky_legend_card.xml measure identically on xxxhdpi
-        val controller = Robolectric.buildActivity(HostActivity::class.java).setup()
-        val activity = controller.get()
-        val view = LayoutInflater.from(activity).inflate(R.layout.gps_sky_legend_card, null)
-        view.measure(
-            View.MeasureSpec.makeMeasureSpec(1648, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        )
-        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
-
+        // Verify all 14 FlagImageViews in gps_sky_legend_card.xml match Compose's rounded
+        // 24dp x 13dp content dimensions + 1dp border padding across all standard and fractional
+        // densities (including 240, 420, and 560 dpi where rounding outer 26dp x 15dp first differs).
         val skyLegendFlagIds = listOf(
             R.id.legend_flag_usa,
             R.id.legend_flag_russia,
@@ -213,13 +206,51 @@ class FlagSizingTest {
             R.id.legend_flag_saccsa,
             R.id.legend_flag_southpan,
         )
-        for (viewId in skyLegendFlagIds) {
-            val iv = view.findViewById<ImageView>(viewId)
-            // 26dp x 15dp at xxxhdpi (4.0x) = 104 x 60 px
-            assertEquals("Sky legend flag width mismatch for $viewId", 104, iv.measuredWidth)
-            assertEquals("Sky legend flag height mismatch for $viewId", 60, iv.measuredHeight)
+        for (dpi in densitiesDpi) {
+            val config = Configuration(baseContext.resources.configuration).apply {
+                densityDpi = dpi
+            }
+            val densityContext = baseContext.createConfigurationContext(config)
+            val themedContext = ContextThemeWrapper(densityContext, R.style.AppTheme)
+            val density = densityContext.resources.displayMetrics.density
+            val expectedContentWidthPx = (FlagBitmapCache.FLAG_WIDTH_DP * density).roundToInt()
+            val expectedContentHeightPx = (FlagBitmapCache.FLAG_HEIGHT_DP * density).roundToInt()
+            val expectedPaddingPx = (1f * density).roundToInt()
+            val widthPx = (412 * density).roundToInt()
+
+            val view = LayoutInflater.from(themedContext).inflate(R.layout.gps_sky_legend_card, null)
+            view.measure(
+                View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+
+            for (viewId in skyLegendFlagIds) {
+                val iv = view.findViewById<ImageView>(viewId)
+                val contentWidthPx = iv.measuredWidth - iv.paddingLeft - iv.paddingRight
+                val contentHeightPx = iv.measuredHeight - iv.paddingTop - iv.paddingBottom
+                assertEquals(
+                    "Sky legend flag content width mismatch for $viewId at ${dpi}dpi",
+                    expectedContentWidthPx,
+                    contentWidthPx
+                )
+                assertEquals(
+                    "Sky legend flag content height mismatch for $viewId at ${dpi}dpi",
+                    expectedContentHeightPx,
+                    contentHeightPx
+                )
+                assertEquals(
+                    "Sky legend flag outer width mismatch for $viewId at ${dpi}dpi",
+                    expectedContentWidthPx + 2 * expectedPaddingPx,
+                    iv.measuredWidth
+                )
+                assertEquals(
+                    "Sky legend flag outer height mismatch for $viewId at ${dpi}dpi",
+                    expectedContentHeightPx + 2 * expectedPaddingPx,
+                    iv.measuredHeight
+                )
+            }
         }
-        controller.pause().stop().destroy()
 
         // Verify rendered Compose StatusCard flag borders all have identical 104px width on xxxhdpi
         val statusBitmap = renderComposeToBitmap(dark = false, bgColor = Color.WHITE) {

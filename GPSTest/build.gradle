@@ -112,6 +112,12 @@ android {
     testOptions {
         unitTests.returnDefaultValues = true
         unitTests.includeAndroidResources true
+        unitTests.all {
+            def prefix = System.getProperty('screenshotPrefix')
+            if (prefix != null) {
+                systemProperty 'screenshotPrefix', prefix
+            }
+        }
     }
 
     buildFeatures {
