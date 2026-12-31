@@ -50,9 +50,11 @@ import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.emptyFlow
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -70,6 +72,34 @@ import org.robolectric.shadows.ShadowLooper
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w412dp-h915dp-xxxhdpi", application = Application::class)
 class FlagSizingTest {
+
+    private var previousGraphicsTargetSdk: Int? = null
+
+    /**
+     * Match real Android `ActivityThread.handleBindApplication()`, which sets
+     * `android.graphics.Compatibility.setTargetSdkVersion(targetSdkVersion)` so `ImageDecoder`
+     * follows Android 9+ (`targetSdk >= P`) density behavior (not upscaling `xxhdpi` bitmaps on
+     * `xxxhdpi` displays).
+     */
+    @Before
+    fun setUpGraphicsTargetSdk() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val targetSdk = app.applicationInfo.targetSdkVersion
+        assertTrue("Expected manifest targetSdkVersion >= 28, got $targetSdk", targetSdk >= 28)
+        val compatClass = Class.forName("android.graphics.Compatibility")
+        previousGraphicsTargetSdk = compatClass.getDeclaredMethod("getTargetSdkVersion")
+            .invoke(null) as Int
+        compatClass.getDeclaredMethod("setTargetSdkVersion", Int::class.javaPrimitiveType)
+            .invoke(null, targetSdk)
+    }
+
+    @After
+    fun restoreGraphicsTargetSdk() {
+        val prev = previousGraphicsTargetSdk ?: return
+        Class.forName("android.graphics.Compatibility")
+            .getDeclaredMethod("setTargetSdkVersion", Int::class.javaPrimitiveType)
+            .invoke(null, prev)
+    }
 
     class HostActivity : AppCompatActivity() {
         override fun onCreate(savedInstanceState: Bundle?) {
