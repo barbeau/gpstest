@@ -37,7 +37,6 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.Observer
 import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.android.gpstest.Application
@@ -126,6 +125,7 @@ class SkyFragment : Fragment() {
         Application.prefs.registerOnSharedPreferenceChangeListener(trackingListener)
 
         observeLocationUpdateStates()
+        observeGnssStatus()
         observeOsnma()
 
         return v
@@ -183,19 +183,20 @@ class SkyFragment : Fragment() {
             .launchIn(viewLifecycleOwner.lifecycleScope)
     }
 
+    /** Called once per view: every call adds another observer, which stays until the view is gone */
     @ExperimentalCoroutinesApi
     private fun observeGnssStatus() {
-        val gnssStatusObserver = Observer<List<SatelliteStatus>> { statuses ->
+        viewModel.filteredStatuses.observe(viewLifecycleOwner) { statuses ->
             updateGnssStatus(statuses)
         }
-
-        viewModel.filteredStatuses.observe(
-            viewLifecycleOwner, gnssStatusObserver
-        )
     }
 
     private fun observeGnssStates() {
-        repository.fixState
+        if (gnssFlow?.isActive == true) {
+            // If we're already observing updates, don't register again
+            return
+        }
+        gnssFlow = repository.fixState
             .flowWithLifecycle(lifecycle, Lifecycle.State.STARTED)
             .onEach {
                 when (it) {
@@ -240,7 +241,6 @@ class SkyFragment : Fragment() {
     private fun onGnssStarted() {
         binding?.skyView?.setStarted()
         // Activity or service is observing updates, so observe here too
-        observeGnssStatus()
         observeGnssStates()
         observeSensorFlow()
     }

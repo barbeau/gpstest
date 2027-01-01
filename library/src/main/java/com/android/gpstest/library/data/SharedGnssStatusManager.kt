@@ -109,6 +109,9 @@ class SharedGnssStatusManager constructor(
             override fun onReceive(context: Context, intent: Intent) {
                 if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
                     _firstFixState.value = FirstFixState.NotAcquired
+                    // Otherwise a screen created while Location is off, e.g. after a rotation,
+                    // would get the old "have a fix"
+                    _fixState.value = FixState.NotAcquired
                 }
             }
         }

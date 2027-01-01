@@ -44,6 +44,13 @@ public class CarrierFreqUtils {
     static final double CF_TOLERANCE_GLONASS_G1A_MHZ = 0.05d;
 
     /**
+     * Narrower tolerance (50 kHz) for GLONASS G2a CDMA (1248.06 MHz), which sits inside the
+     * GLONASS L2 FDMA band (1242.9375 to 1248.625 MHz), 0.31 MHz above FDMA channel k = +4
+     * (1247.75 MHz) and 0.1275 MHz below FDMA channel k = +5 (1248.1875 MHz).
+     */
+    static final double CF_TOLERANCE_GLONASS_G2A_MHZ = 0.05d;
+
+    /**
      * Returns the label that should be displayed for a given GNSS constellation, svid, and carrier
      * frequency in MHz (disambiguated using signal code type on Android 17 / API 37+), or
      * "unsupported" / "unknown" if unavailable
@@ -80,7 +87,7 @@ public class CarrierFreqUtils {
             case GLONASS:
                 return getGlonassCf(cfMhz);
             case BEIDOU:
-                return getBeidoucCf(cfMhz);
+                return getBeidoucCf(svid, cfMhz, codeType);
             case QZSS:
                 return getQzssCf(cfMhz, codeType);
             case GALILEO:
@@ -88,7 +95,7 @@ public class CarrierFreqUtils {
             case IRNSS:
                 return getIrnssCf(cfMhz);
             case SBAS:
-                return getSbasCf(svid, cfMhz);
+                return getSbasCf(svid, cfMhz, codeType);
             case UNKNOWN:
                 break;
             default:
@@ -144,11 +151,17 @@ public class CarrierFreqUtils {
         } else if (carrierFrequencyMhz >= 1598.0 && carrierFrequencyMhz <= 1606.0) {
             // Actual range is 1598.0625 MHz to 1605.375, but allow padding for float comparisons - #103
             return "L1";
+        } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1248.06, CF_TOLERANCE_GLONASS_G2A_MHZ)) {
+            // Check G2a CDMA (1248.06 MHz per RINEX v4.01 Table 11) before L2 FDMA range - #715
+            return "G2a";
         } else if (carrierFrequencyMhz >= 1242.0 && carrierFrequencyMhz <= 1249.0) {
             // Actual range is 1242.9375 MHz to 1248.625, but allow padding for float comparisons - #103
             return "L2";
+        } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1202.025, CF_TOLERANCE_MHZ)) {
+            // G3 CDMA (1202.025 MHz / L3OC per RINEX v4.01 Table 11) - #715
+            return "G3";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1207.14, CF_TOLERANCE_MHZ)) {
-            // Exact range is unclear - appears to be 1202.025 - 1207.14 - #103
+            // Early GLONASS-M experimental L3 test frequency - #103
             return "L3";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1176.45, CF_TOLERANCE_MHZ)) {
             return "L5";
@@ -158,24 +171,71 @@ public class CarrierFreqUtils {
     }
 
     /**
-     * Returns carrier frequency labels for the Chinese Beidou carrier frequencies
+     * Returns carrier frequency labels for the Chinese BeiDou (BDS) carrier frequencies
      * @param carrierFrequencyMhz carrier frequency in MHz
      * @return carrier frequency label
      */
     public static String getBeidoucCf(double carrierFrequencyMhz) {
+        return getBeidoucCf(carrierFrequencyMhz, null);
+    }
+
+    /**
+     * Returns carrier frequency labels for the Chinese BeiDou (BDS) carrier frequencies per RINEX
+     * v4.01 Table 15, using the optional {@code GnssStatus.getCodeType(int)} {@code codeType} on
+     * Android 17+ (API 37+) to disambiguate signals sharing a center frequency:
+     * <ul>
+     *   <li>1561.098 MHz: {@code "B1I"} (BDS-2/3 B1: I, Q, X)</li>
+     *   <li>1575.42 MHz: {@code "B1A"} (BDS-3 B1A: S, L, Z) vs {@code "B1C"} (BDS-3 B1C: D, P, X)</li>
+     *   <li>1176.45 MHz: {@code "B2a"} (BDS-3 B2a: D, P, X)</li>
+     *   <li>1191.795 MHz: {@code "B2"} (BDS-3 wideband B2a+B2b: D, P, X)</li>
+     *   <li>1207.14 MHz: {@code "B2I"} (BDS-2 B2: I, Q, X) vs {@code "B2b"} (BDS-3 B2b: D, P, Z)</li>
+     *   <li>1268.52 MHz: {@code "B3A"} (BDS-3 B3A: D, P, Z) vs {@code "B3I"} (BDS-2/3 B3: I, Q, X)</li>
+     * </ul>
+     *
+     * @param carrierFrequencyMhz carrier frequency in MHz
+     * @param codeType optional RINEX 4.01 signal code type
+     * @return carrier frequency label
+     */
+    public static String getBeidoucCf(double carrierFrequencyMhz, @Nullable String codeType) {
+        return getBeidoucCf(0, carrierFrequencyMhz, codeType);
+    }
+
+    /**
+     * Returns carrier frequency labels for the Chinese BeiDou (BDS) carrier frequencies per RINEX
+     * v4.01 Table 15, taking {@code svid} into account at 1207.14 MHz because BDS-3 satellites
+     * ({@code svid >= 19}) do not transmit BDS-2 {@code B2I} (so an {@code I}/{@code Q}/{@code X}
+     * code reported on {@code C19+} at 1207.14 MHz remains {@code "B2b"} and is flagged as a HAL
+     * code-type mismatch by {@link SignalErrorUtils}).
+     */
+    public static String getBeidoucCf(
+            int svid, double carrierFrequencyMhz, @Nullable String codeType) {
         if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1561.098, CF_TOLERANCE_MHZ)) {
             return "B1I";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1575.42, CF_TOLERANCE_MHZ)) {
-            return "B1C";
+            return isBeidouB1aCodeType(codeType) ? "B1A" : "B1C";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1176.45, CF_TOLERANCE_MHZ)) {
             return "B2a";
+        } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1191.795, CF_TOLERANCE_MHZ)) {
+            return "B2";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1207.14, CF_TOLERANCE_MHZ)) {
-            return "B2b";
+            return (svid < 19 && isBeidouIqCodeType(codeType)) ? "B2I" : "B2b";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1268.52, CF_TOLERANCE_MHZ)) {
-            return "B3I";
+            return isBeidouDpzCodeType(codeType) ? "B3A" : "B3I";
         } else {
             return CF_UNKNOWN;
         }
+    }
+
+    private static boolean isBeidouB1aCodeType(@Nullable String codeType) {
+        return "S".equals(codeType) || "L".equals(codeType) || "Z".equals(codeType);
+    }
+
+    private static boolean isBeidouIqCodeType(@Nullable String codeType) {
+        return "I".equals(codeType) || "Q".equals(codeType) || "X".equals(codeType);
+    }
+
+    private static boolean isBeidouDpzCodeType(@Nullable String codeType) {
+        return "D".equals(codeType) || "P".equals(codeType) || "Z".equals(codeType);
     }
 
     /**
@@ -188,26 +248,45 @@ public class CarrierFreqUtils {
     }
 
     /**
-     * Returns carrier frequency labels for the Japanese QZSS carrier frequencies, using the
-     * optional RINEX 4.00 / {@code GnssStatus.getCodeType(int)} {@code codeType} to disambiguate
-     * {@code L1} (L1 C/A) from {@code L1C} at 1575.42 MHz (#690)
+     * Returns carrier frequency labels for the Japanese QZSS carrier frequencies per RINEX v4.01
+     * Table 14, using the optional {@code GnssStatus.getCodeType(int)} {@code codeType} on Android
+     * 17+ (API 37+) to disambiguate signals sharing a center frequency:
+     * <ul>
+     *   <li>1575.42 MHz: {@code "L1C"} (S, L, X), {@code "L1S"} (Z: L1S/L1-SAIF), {@code "L1Sb"}
+     *       (B), or {@code "L1"} (C: C/A, E: C/B, or default)</li>
+     *   <li>1227.60 MHz: {@code "L2"}</li>
+     *   <li>1176.45 MHz: {@code "L5S"} (Block II L5S: D, P, Z) vs {@code "L5"} (Block I+II L5: I,
+     *       Q, X, or default)</li>
+     *   <li>1278.75 MHz: {@code "L6"}</li>
+     * </ul>
      *
      * @param carrierFrequencyMhz carrier frequency in MHz
-     * @param codeType optional signal code type (e.g., "C" for L1 C/A; "S", "L", or "X" for L1C)
+     * @param codeType optional RINEX 4.01 signal code type
      * @return carrier frequency label
      */
     public static String getQzssCf(double carrierFrequencyMhz, @Nullable String codeType) {
         if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1575.42, CF_TOLERANCE_MHZ)) {
-            return isL1cCodeType(codeType) ? "L1C" : "L1";
+            if (isL1cCodeType(codeType)) {
+                return "L1C";
+            } else if ("Z".equals(codeType)) {
+                return "L1S";
+            } else if ("B".equals(codeType)) {
+                return "L1Sb";
+            }
+            return "L1";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1227.6, CF_TOLERANCE_MHZ)) {
             return "L2";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1176.45, CF_TOLERANCE_MHZ)) {
-            return "L5";
+            return isQzssL5sCodeType(codeType) ? "L5S" : "L5";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1278.75, CF_TOLERANCE_MHZ)) {
             return "L6";
         } else {
             return CF_UNKNOWN;
         }
+    }
+
+    private static boolean isQzssL5sCodeType(@Nullable String codeType) {
+        return "D".equals(codeType) || "P".equals(codeType) || "Z".equals(codeType);
     }
 
     /**
@@ -264,9 +343,17 @@ public class CarrierFreqUtils {
      * @return carrier frequency label
      */
     public static String getSbasCf(int svid, double carrierFrequencyMhz) {
+        return getSbasCf(svid, carrierFrequencyMhz, null);
+    }
+
+    /**
+     * Returns carrier frequency labels for the SBAS carrier frequencies, forwarding optional RINEX
+     * v4.01 {@code codeType} for BDSBAS satellites
+     */
+    public static String getSbasCf(int svid, double carrierFrequencyMhz, @Nullable String codeType) {
         if (svid == 130 || svid == 143 || svid == 144) {
-            // BDSBAS (China)
-            return getBeidoucCf(carrierFrequencyMhz);
+            // BDSBAS (China, BDS-3 GEO satellites)
+            return getBeidoucCf(svid, carrierFrequencyMhz, codeType);
         }
         // All other systems use the same two bands, so this doesn't depend on which PRNs are
         // assigned (see SatelliteUtil.toSbasType())
@@ -322,9 +409,12 @@ public class CarrierFreqUtils {
     public static boolean isPrimaryCarrier(@Nullable String label) {
         return "L1".equals(label)
                 || "L1C".equals(label)
+                || "L1S".equals(label)
+                || "L1Sb".equals(label)
                 || "E1".equals(label)
                 || "G1a".equals(label)
                 || "B1I".equals(label)
-                || "B1C".equals(label);
+                || "B1C".equals(label)
+                || "B1A".equals(label);
     }
 }

@@ -30,7 +30,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
@@ -89,16 +91,43 @@ class SignalErrorUiTest {
             "SDK_INT",
             Build.VERSION_CODES.CINNAMON_BUN,
         )
+        resetComposeAndroidUiDispatcherForRobolectric()
     }
 
     @After
     fun tearDown() {
+        resetComposeAndroidUiDispatcherForRobolectric()
         ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", previousSdkInt)
         previousGraphicsTargetSdk?.let { prev ->
             Class.forName("android.graphics.Compatibility")
                 .getDeclaredMethod("setTargetSdkVersion", Int::class.javaPrimitiveType)
                 .invoke(null, prev)
         }
+    }
+
+    /**
+     * Robolectric resets [android.view.Choreographer] between test classes/methods while
+     * [AndroidUiDispatcher.Main] is a process-wide lazy singleton that caches the first test's
+     * choreographer and handler (e.g. from `FlagSizingTest` when Gradle runs tests in a single
+     * worker JVM on 2-core CI runners). Rebinding it to the current test's live choreographer and
+     * main looper ensures recomposition frames execute reliably regardless of test ordering.
+     */
+    private fun resetComposeAndroidUiDispatcherForRobolectric() {
+        val dispatcher = AndroidUiDispatcher.Main[kotlin.coroutines.ContinuationInterceptor]
+            ?: return
+        ReflectionHelpers.setField(dispatcher, "choreographer", android.view.Choreographer.getInstance())
+        ReflectionHelpers.setField(
+            dispatcher,
+            "handler",
+            android.os.Handler(android.os.Looper.getMainLooper()),
+        )
+        ReflectionHelpers.setField(dispatcher, "scheduledTrampolineDispatch", false)
+        ReflectionHelpers.setField(dispatcher, "scheduledFrameDispatch", false)
+        val threadLocal = ReflectionHelpers.getStaticField<ThreadLocal<*>>(
+            AndroidUiDispatcher::class.java,
+            "currentThread",
+        )
+        threadLocal?.remove()
     }
 
     class HostActivity : AppCompatActivity() {
@@ -230,10 +259,12 @@ class SignalErrorUiTest {
         }
         assertEquals("Expected both L5 signals on I10 to expose error actions", 2, errorButtons.size)
 
-        // Activate the second errored signal ("D" codeType at 1176.45 MHz)
+        // Activate the second errored signal ("D" codeType at 1176.45 MHz) and assert dialog renders
+        org.robolectric.shadows.ShadowDialog.reset()
         val clicked = errorButtons[1].config[SemanticsActions.OnClick].action?.invoke()
         assertEquals(true, clicked)
-        ShadowLooper.idleMainLooper()
+        Snapshot.sendApplyNotifications()
+        ShadowLooper.idleMainLooper(32, java.util.concurrent.TimeUnit.MILLISECONDS)
 
         val selected = capturedState.selectedSignalError
         assertNotNull("Expected tapping errored signal to populate selectedSignalError", selected)
@@ -241,16 +272,27 @@ class SignalErrorUiTest {
         assertEquals(10, selected.status.svid)
         assertTrue(selected.errors.any { it is SignalError.CodeTypeFrequencyMismatch })
         assertTrue(selected.errors.any { it is SignalError.DuplicateCarrierFrequency })
+        assertOpenedSignalErrorDialogDisplaysDiagnostics(
+            activity,
+            composeView,
+            widthPx,
+            heightPx,
+            density,
+        )
+        controller.pause().stop().destroy()
 
-        // Verify Classic GnssStatusCard also exposes clickable error buttons preserving raw "L5"
-        val classicView = ComposeView(activity).apply {
+        // Verify Classic GnssStatusCard preserves raw "L5" and clicking an errored row opens dialog
+        val classicController = Robolectric.buildActivity(HostActivity::class.java).setup()
+        val classicActivity = classicController.get()
+        org.robolectric.shadows.ShadowDialog.reset()
+        val classicView = ComposeView(classicActivity).apply {
             setContent {
                 AppTheme(ColorTheme.LIGHT) {
                     GnssStatusCard(signals)
                 }
             }
         }
-        activity.setContentView(classicView, FrameLayout.LayoutParams(widthPx, heightPx))
+        classicActivity.setContentView(classicView, FrameLayout.LayoutParams(widthPx, heightPx))
         ShadowLooper.idleMainLooper()
         classicView.measure(
             View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
@@ -264,7 +306,7 @@ class SignalErrorUiTest {
             .unmergedRootSemanticsNode
         val classicErrorRows = collectNodes(classicRoot) { node ->
             node.config.getOrNull(SemanticsActions.OnClick)?.label ==
-                activity.getString(R.string.signal_error_tap_for_details)
+                classicActivity.getString(R.string.signal_error_tap_for_details)
         }
         assertEquals(2, classicErrorRows.size)
         val allTexts = collectNodes(classicRoot) {
@@ -274,7 +316,182 @@ class SignalErrorUiTest {
         assertEquals(2, allTexts.count { it == "L5" })
         assertEquals(0, allTexts.count { it == "L1" })
 
-        controller.pause().stop().destroy()
+        val classicClicked = classicErrorRows[1].config[SemanticsActions.OnClick].action?.invoke()
+        assertEquals(true, classicClicked)
+        Snapshot.sendApplyNotifications()
+        ShadowLooper.idleMainLooper(32, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertOpenedSignalErrorDialogDisplaysDiagnostics(
+            classicActivity,
+            classicView,
+            widthPx,
+            heightPx,
+            density,
+        )
+
+        classicController.pause().stop().destroy()
+    }
+
+    private fun assertOpenedSignalErrorDialogDisplaysDiagnostics(
+        activity: AppCompatActivity,
+        hostView: View,
+        widthPx: Int,
+        heightPx: Int,
+        density: Float,
+    ) {
+        // Synchronously deliver pending Snapshot notifications and advance past Choreographer 16 ms vsync
+        Snapshot.sendApplyNotifications()
+        ShadowLooper.idleMainLooper(32, java.util.concurrent.TimeUnit.MILLISECONDS)
+        hostView.measure(
+            View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY),
+        )
+        hostView.layout(0, 0, widthPx, heightPx)
+        ShadowLooper.idleMainLooper(32, java.util.concurrent.TimeUnit.MILLISECONDS)
+
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        assertNotNull("Expected SignalErrorDialog window to open", dialog)
+        val dialogDecor = dialog.window!!.decorView
+        dialogDecor.measure(
+            View.MeasureSpec.makeMeasureSpec((360 * density).toInt(), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec((700 * density).toInt(), View.MeasureSpec.AT_MOST),
+        )
+        dialogDecor.layout(0, 0, dialogDecor.measuredWidth, dialogDecor.measuredHeight)
+        ShadowLooper.idleMainLooper()
+
+        val viewRoots = ArrayList<ViewRootForTest>()
+        fun findRoots(v: View) {
+            if (v is ViewRootForTest) viewRoots.add(v)
+            if (v is android.view.ViewGroup) {
+                for (i in 0 until v.childCount) findRoots(v.getChildAt(i))
+            }
+        }
+        findRoots(dialogDecor)
+        assertTrue(viewRoots.isNotEmpty())
+        val dialogTexts = viewRoots
+            .flatMap { collectNodes(it.semanticsOwner.unmergedRootSemanticsNode) { n ->
+                n.config.contains(SemanticsProperties.Text)
+            } }
+            .flatMap { it.config[SemanticsProperties.Text] }
+            .map { it.text }
+
+        assertTrue(dialogTexts.contains(activity.getString(R.string.signal_error_dialog_title)))
+        assertTrue(dialogTexts.contains("IRNSS \u00B7 ID 10"))
+        assertTrue(dialogTexts.any { it.startsWith("1176450000 Hz") })
+        assertTrue(dialogTexts.contains(activity.getString(R.string.signal_error_field_code_type)))
+        assertTrue(dialogTexts.contains("\"D\""))
+        dialog.dismiss()
+    }
+
+    @Test
+    fun oneTapReportToOemButtonCopiesReportAndLaunchesOemBugReportIntent() {
+        val prevMfr = Build.MANUFACTURER
+        val prevBrand = Build.BRAND
+        val prevModel = Build.MODEL
+        val prevRelease = Build.VERSION.RELEASE
+        val prevIncremental = Build.VERSION.INCREMENTAL
+        val controller = Robolectric.buildActivity(HostActivity::class.java).setup()
+        val activity = controller.get()
+        try {
+            ReflectionHelpers.setStaticField(Build::class.java, "MANUFACTURER", "vivo")
+            ReflectionHelpers.setStaticField(Build::class.java, "BRAND", "vivo")
+            ReflectionHelpers.setStaticField(Build::class.java, "MODEL", "V2561")
+            ReflectionHelpers.setStaticField(Build.VERSION::class.java, "RELEASE", "17")
+            ReflectionHelpers.setStaticField(
+                Build.VERSION::class.java,
+                "INCREMENTAL",
+                "PD2408BF_EX_A_17.0.10.2.W30",
+            )
+
+            val signals = navicBuggySignals()
+            val report = com.android.gpstest.library.util.SignalErrorUtils.detectErrors(
+                signals,
+                Build.VERSION_CODES.CINNAMON_BUN,
+            )
+            val selected = SelectedSignalError(signals[1], "L5", report.errorsFor(signals[1]))
+
+            org.robolectric.shadows.ShadowDialog.reset()
+            val composeView = ComposeView(activity).apply {
+                setContent {
+                    AppTheme(ColorTheme.LIGHT) {
+                        SignalErrorDialog(selected = selected, onDismiss = {})
+                    }
+                }
+            }
+            activity.setContentView(
+                composeView,
+                FrameLayout.LayoutParams(
+                    (412 * activity.resources.displayMetrics.density).toInt(),
+                    (640 * activity.resources.displayMetrics.density).toInt(),
+                ),
+            )
+            ShadowLooper.idleMainLooper()
+            val density = activity.resources.displayMetrics.density
+            val hostW = (412 * density).toInt()
+            val hostH = (640 * density).toInt()
+            composeView.measure(
+                View.MeasureSpec.makeMeasureSpec(hostW, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(hostH, View.MeasureSpec.EXACTLY),
+            )
+            composeView.layout(0, 0, hostW, hostH)
+            ShadowLooper.idleMainLooper()
+
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+            assertNotNull(dialog)
+            val dialogDecor = dialog.window!!.decorView
+            dialogDecor.measure(
+                View.MeasureSpec.makeMeasureSpec((360 * density).toInt(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec((700 * density).toInt(), View.MeasureSpec.AT_MOST),
+            )
+            dialogDecor.layout(0, 0, dialogDecor.measuredWidth, dialogDecor.measuredHeight)
+            ShadowLooper.idleMainLooper()
+
+            // Find the merged "Report to vivo" OutlinedButton inside the dialog window and invoke it
+            val viewRoots = ArrayList<ViewRootForTest>()
+            fun findRoots(v: View) {
+                if (v is ViewRootForTest) viewRoots.add(v)
+                if (v is android.view.ViewGroup) {
+                    for (i in 0 until v.childCount) findRoots(v.getChildAt(i))
+                }
+            }
+            findRoots(dialogDecor)
+            assertTrue(viewRoots.isNotEmpty())
+
+            val reportButton = viewRoots
+                .flatMap { collectNodes(it.semanticsOwner.rootSemanticsNode) { true } }
+                .firstOrNull { node ->
+                    val texts = node.config.getOrNull(SemanticsProperties.Text)
+                        ?.joinToString(" ") { it.text }.orEmpty()
+                    texts.contains("Report to vivo") &&
+                        node.config.contains(SemanticsActions.OnClick)
+                }
+            assertNotNull("Expected 'Report to vivo' button in SignalErrorDialog", reportButton)
+            reportButton!!.config[SemanticsActions.OnClick].action?.invoke()
+            ShadowLooper.idleMainLooper()
+
+            // Verify clipboard received full diagnostic report and ACTION_VIEW intent launched vivo URL
+            val clipboard = activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                as android.content.ClipboardManager
+            val clipText = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+            assertTrue(clipText.contains("Manufacturer: vivo"))
+            assertTrue(clipText.contains("Model: V2561"))
+            assertTrue(clipText.contains("Android version: 17 (API 37)"))
+            assertTrue(clipText.contains("Android software build: PD2408BF_EX_A_17.0.10.2.W30"))
+            assertTrue(clipText.contains("GNSS hardware model name:"))
+            assertTrue(clipText.contains("1176450000 Hz"))
+
+            val startedIntent = org.robolectric.Shadows.shadowOf(activity).nextStartedActivity
+            assertNotNull("Expected OEM bug report Intent to launch", startedIntent)
+            assertEquals(android.content.Intent.ACTION_VIEW, startedIntent.action)
+            assertEquals("https://www.vivo.com/en/support", startedIntent.dataString)
+            dialog.dismiss()
+        } finally {
+            ReflectionHelpers.setStaticField(Build::class.java, "MANUFACTURER", prevMfr)
+            ReflectionHelpers.setStaticField(Build::class.java, "BRAND", prevBrand)
+            ReflectionHelpers.setStaticField(Build::class.java, "MODEL", prevModel)
+            ReflectionHelpers.setStaticField(Build.VERSION::class.java, "RELEASE", prevRelease)
+            ReflectionHelpers.setStaticField(Build.VERSION::class.java, "INCREMENTAL", prevIncremental)
+            controller.pause().stop().destroy()
+        }
     }
 
     private fun collectNodes(

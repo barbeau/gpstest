@@ -91,15 +91,22 @@ object NavLogReplay {
         return times
     }
 
-    fun replay(
+    internal fun replay(
         resource: String,
         builtInKroots: List<BuiltInKroot> = emptyList(),
+        config: OsnmaConfig = OsnmaConfig(),
+        pageFilter: (svn: Int, gst: Gst, page: InavPage) -> Boolean = { _, _, _ -> true },
         onPage: (OsnmaEngine) -> Unit = {}
     ): Result {
         val messages = messages(resource)
         val arrival = arrivalTimes(messages)
         val root = Bits.fromHex(GalileoKeys.MERKLE_ROOT)
-        val engine = OsnmaEngine(root, GalileoKeys.builtInKeys(root), builtInKroots = builtInKroots)
+        val engine = OsnmaEngine(
+            root,
+            GalileoKeys.builtInKeys(root),
+            builtInKroots = builtInKroots,
+            config = config
+        )
         val detector = InavLayoutDetector()
         val assembler = InavPageAssembler()
         val tracker = InavTimeTracker()
@@ -112,10 +119,12 @@ object NavLogReplay {
             val gst = tracker.gstFor(m.svid, assembled.page, assembled.arrivalMillis, m.messageId)
                 ?: return@forEachIndexed
             if (tracker.lastWasExact) stamped++
+            if (!pageFilter(m.svid, gst, assembled.page)) return@forEachIndexed
             engine.feedPage(m.svid, gst, assembled.page, timeCertain = tracker.lastTimeCertain)
             used++
             onPage(engine)
         }
+        engine.flushSubframe()
         return Result(messages.size, used, stamped, detector, assembler, tracker, engine)
     }
 

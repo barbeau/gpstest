@@ -47,7 +47,6 @@ import androidx.core.view.GravityCompat
 import androidx.core.view.MenuItemCompat
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.Observer
 import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.android.gpstest.Application
@@ -130,7 +129,7 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
     private var shareDialogOpen = false
 
     // True from opening the Known issues screen until this activity resumes again. While true,
-    // onPause() doesn't stop GNSS, so the checks keep running and the screen updates live
+    // onStop() doesn't stop GNSS, so the checks keep running and the screen updates live
     private var knownIssuesOpen = false
 
     // True if the Known issues screen asked to be reopened (it came back without this activity,
@@ -151,7 +150,7 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
             isServiceBound = true
             if (locationFlow?.isActive == true) {
                 // Activity started location updates but service wasn't bound yet - tell service to start now
-                service?.subscribeToLocationUpdates()
+                subscribeUnlessRunning()
             }
         }
 
@@ -210,6 +209,7 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
         }
         setSupportActionBar(binding.toolbar)
         progressBar = findViewById(R.id.progress_horizontal)
+        observeGnssStates()
         setupNavigationDrawer()
         val serviceIntent = Intent(this, ForegroundOnlyLocationService::class.java)
         bindService(serviceIntent, foregroundOnlyServiceConnection, BIND_AUTO_CREATE)
@@ -282,7 +282,7 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
 
     override fun onResume() {
         super.onResume()
-        // Back from the Known issues screen (if it was open): from here on, onPause() stops GNSS
+        // Back from the Known issues screen (if it was open): from here on, onStop() stops GNSS
         // again as usual. GNSS itself is (re)started below as on every resume
         knownIssuesOpen = false
         KnownIssuesActivity.gnssHost = null
@@ -458,6 +458,12 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
 
     override fun onPause() {
         KnownIssuesActivity.mainActivityResumed = false
+        super.onPause()
+    }
+
+    override fun onStop() {
+        // Not in onPause(): this screen can still be visible then (split screen, a dialog of the
+        // system on top), or resumes right away (tap on the GNSS notification while it's open).
         // Stop GNSS if this isn't a configuration change and the user hasn't opted to run in
         // background. Not when the Known issues screen opens on top of this one: it shows the
         // results of checks that run on the incoming data, so GNSS has to keep running. It tells
@@ -465,7 +471,7 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
         if (!isChangingConfigurations && !knownIssuesOpen) {
             stopGnssUnlessRunInBackground()
         }
-        super.onPause()
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -485,7 +491,7 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
         return true
     }
 
-    /** Opens the Known issues screen, keeping GNSS running while it's open (see onPause) */
+    /** Opens the Known issues screen, keeping GNSS running while it's open (see onStop) */
     private fun openKnownIssues(screen: String? = null) {
         knownIssuesOpen = true
         KnownIssuesActivity.gnssHost = WeakReference(this)
@@ -498,7 +504,7 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
     }
 
     override fun onKnownIssuesLeftApp() {
-        // Same as leaving the app from this screen (see onPause). Only remembered for a restart
+        // Same as leaving the app from this screen (see onStop). Only remembered for a restart
         // if GNSS was actually on: if the user had turned it off with the toolbar switch, coming
         // back must not turn it on
         if (isTrackingStarted(prefs) && stopGnssUnlessRunInBackground()) {
@@ -838,13 +844,37 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
     @SuppressLint("MissingPermission")
     @Synchronized
     private fun gpsStart() {
+        // Every onResume() gets here. If this activity already started GNSS and it's still running,
+        // there's nothing to start, and the progress bar and the Toast must not show up again. If
+        // the service isn't running, Android refused to start it (e.g. from the background), so try
+        // again. If it isn't connected yet, onServiceConnected() starts it
+        if (locationFlow?.isActive == true && isTrackingStarted(prefs) &&
+            service?.isStarted != false
+        ) return
+
         PreferenceUtils.saveTrackingStarted(true, prefs)
-        service?.subscribeToLocationUpdates()
-        showProgressBar()
+        subscribeUnlessRunning()
+        // Not after a rotation with a fix: the observer of the fix state hid the bar already, and
+        // wouldn't be called again before the next change
+        if (signalInfoViewModel.fixState.value !is FixState.Acquired) showProgressBar()
 
         // Observe flows
         observeLocationFlow()
-        observeGnssStates()
+
+        // Reset the options menu to trigger updates to action bar menu items
+        invalidateOptionsMenu()
+    }
+
+    /**
+     * Starts GNSS in the service, if it's connected and GNSS isn't running yet, and tells the user
+     * about their own update settings. After a rotation GNSS usually runs already, so nothing is
+     * started or shown. If Android ended the app in between, it doesn't, although the setting for
+     * the tracking state says so.
+     */
+    private fun subscribeUnlessRunning() {
+        val service = service ?: return
+        if (service.isStarted) return
+        service.subscribeToLocationUpdates()
 
         // Show Toast only if the user has set minTime or minDistance to something other than default values
         if (minTimeMillis(app, prefs) != (getString(R.string.pref_gps_min_time_default_sec).toDouble() * SECONDS_TO_MILLISECONDS).toLong() ||
@@ -860,9 +890,6 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
                 Toast.LENGTH_SHORT
             ).show()
         }
-
-        // Reset the options menu to trigger updates to action bar menu items
-        invalidateOptionsMenu()
     }
 
     @ExperimentalCoroutinesApi
@@ -889,19 +916,20 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
             .launchIn(lifecycleScope)
     }
 
+    /**
+     * Shows the progress bar until there's a fix. Called once, in onCreate(): every call adds another
+     * observer to the LiveData, which stays there until this activity is destroyed.
+     */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun observeGnssStates() {
         // Use ViewModel here to ensure that it's populated for fragments as well -
         // otherwise ViewModel is lazily initialized and we don't save TTFF if viewed later in Status (e.g., if started in Accuracy or Map)
-        val gnssStateObserver = Observer<FixState> { fixState ->
+        signalInfoViewModel.fixState.observe(this) { fixState ->
             when (fixState) {
                 is FixState.Acquired -> hideProgressBar()
                 is FixState.NotAcquired -> if (isTrackingStarted(prefs)) showProgressBar()
             }
         }
-        signalInfoViewModel.fixState.observe(
-    this, gnssStateObserver
-        )
     }
 
     @Synchronized

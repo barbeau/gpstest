@@ -136,15 +136,25 @@ fun StatusScreen(
     val groupedSortIndex: Int by preferenceState(R.string.pref_key_grouped_sat_sort) { p, key ->
         p.getInt(key, 0)
     }
+    val savedGnssOrder: String? by preferenceState(R.string.pref_key_gnss_order) { p, key ->
+        p.getString(key, null)
+    }
 
     // Only for the grouped list; the classic table doesn't need them
     val sortOrder = GroupedSortOrder.fromIndex(groupedSortIndex)
-    val gnssGroups = if (classicList) emptyList() else remember(gnssStatuses, sortOrder) {
-        groupSatellites(gnssStatuses, true, sortOrder)
+    val gnssOrder = remember(savedGnssOrder) { parseGnssOrder(savedGnssOrder) }
+    val gnssGroups = if (classicList) emptyList() else remember(gnssStatuses, sortOrder, gnssOrder) {
+        groupSatellites(gnssStatuses, true, sortOrder, gnssOrder)
     }
     val sbasGroups = if (classicList) emptyList() else remember(sbasStatuses, sortOrder) {
         groupSatellites(sbasStatuses, false, sortOrder)
     }
+    // SBAS appears where the user put it in the order of the GNSS filter dialog
+    val (beforeSbas, afterSbas) = remember(gnssGroups, gnssOrder) {
+        splitAroundSbas(gnssGroups, gnssOrder)
+    }
+    // Without GNSS satellites, a card says so. It stands where the first of them would be
+    val sbasFirst = gnssOrder.firstOrNull() == GnssType.SBAS
     val osnmaMarks = osnma.status?.takeIf { osnma.enabled }?.marks() ?: emptyMap()
     val groupedListState = rememberGroupedListState(closeDetails)
 
@@ -180,12 +190,17 @@ fun StatusScreen(
                     }
                 }
             } else {
+                val history = viewModel.cn0History
                 groupedStatusItems(
-                    gnssGroups, true, osnmaMarks, viewModel.cn0History, groupedListState,
+                    beforeSbas, gnssGroups.isEmpty() && !sbasFirst, osnmaMarks, history, groupedListState,
                     cn0HistoryVersion, listWidth
                 )
                 groupedStatusItems(
-                    sbasGroups, false, emptyMap(), viewModel.cn0History, groupedListState,
+                    sbasGroups, false, emptyMap(), history, groupedListState,
+                    cn0HistoryVersion, listWidth
+                )
+                groupedStatusItems(
+                    afterSbas, gnssGroups.isEmpty() && sbasFirst, osnmaMarks, history, groupedListState,
                     cn0HistoryVersion, listWidth
                 )
             }
@@ -196,7 +211,7 @@ fun StatusScreen(
 
 /** The value of a preference, updated when it changes (e.g. in Settings or the sort dialog) */
 @Composable
-private fun <T> preferenceState(
+internal fun <T> preferenceState(
     @StringRes keyId: Int,
     read: (SharedPreferences, String) -> T
 ): State<T> {
