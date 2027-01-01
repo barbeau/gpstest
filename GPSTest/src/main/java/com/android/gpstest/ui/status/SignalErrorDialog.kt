@@ -20,11 +20,13 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -34,11 +36,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.AlertDialog
+import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
+import androidx.compose.material.OutlinedButton
 import androidx.compose.material.Text
 import androidx.compose.material.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,10 +60,11 @@ import com.android.gpstest.R
 import com.android.gpstest.library.model.SatelliteStatus
 import com.android.gpstest.library.model.SignalError
 import com.android.gpstest.library.util.CarrierFreqUtils
+import com.android.gpstest.library.util.IOUtils
 import com.android.gpstest.library.util.MathUtils
+import com.android.gpstest.library.util.OemBugReportUtils
 import com.android.gpstest.library.util.SatelliteUtil.displayNameRes
 import com.android.gpstest.library.util.SatelliteUtils
-import java.util.Locale
 
 /**
  * Semantic Material error color with >= 4.5:1 WCAG AA contrast on both light (`#FFFFFF`) and dark
@@ -68,6 +74,11 @@ import java.util.Locale
 fun signalErrorColor(): Color =
     if (MaterialTheme.colors.isLight) Color(0xFFD32F2F) else Color(0xFFFF6B6B)
 
+/** Accessible primary action color on both light and dark dialog surfaces. */
+@Composable
+private fun dialogActionAccentColor(): Color =
+    if (MaterialTheme.colors.isLight) MaterialTheme.colors.primary else Color(0xFF9FA8DA)
+
 /** Holds the tapped [SatelliteStatus] and its detected [SignalError]s for [SignalErrorDialog]. */
 data class SelectedSignalError(
     val status: SatelliteStatus,
@@ -76,8 +87,8 @@ data class SelectedSignalError(
 )
 
 /**
- * Material Design dialog displaying full OEM / GNSS HAL diagnostic information when the user taps a
- * signal flagged with an error icon on the Status screen (#889).
+ * Material Design dialog displaying full OEM / GNSS HAL diagnostic information and one-tap OEM bug
+ * reporting when the user taps a signal flagged with an error icon on the Status screen (#889).
  */
 @Composable
 fun SignalErrorDialog(
@@ -86,6 +97,7 @@ fun SignalErrorDialog(
 ) {
     val context = LocalContext.current
     val errorColor = signalErrorColor()
+    val accentColor = dialogActionAccentColor()
     val status = selected.status
     val systemName = stringResource(status.displayNameRes())
     val rawLabel = CarrierFreqUtils.getCarrierFrequencyLabel(status)
@@ -117,6 +129,26 @@ fun SignalErrorDialog(
         formatErrorTitleAndBody(err, systemName, status.svid)
     }
     val copiedToast = stringResource(R.string.signal_error_copied)
+    val oemChannel = remember(Build.MANUFACTURER, Build.BRAND) {
+        OemBugReportUtils.resolveOemChannel()
+    }
+    val gnssHwModel = remember(context) {
+        IOUtils.getGnssHardwareModelName(context)?.trim().orEmpty()
+    }
+    val issueTitle = stringResource(
+        R.string.signal_error_oem_issue_subject,
+        "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
+        systemName,
+        status.svid,
+        selected.displayLabel,
+    )
+    val reportText = OemBugReportUtils.formatSignalErrorReport(
+        satValue = satValue,
+        cfValue = cfValue,
+        codeTypeValue = if (showCodeType) codeTypeValue else null,
+        gnssHardwareModelName = gnssHwModel,
+        descriptions = descriptions,
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -179,6 +211,65 @@ fun SignalErrorDialog(
                     )
                 }
 
+                Spacer(modifier = Modifier.height(12.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colors.onSurface.copy(alpha = 0.06f))
+                        .padding(10.dp),
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.signal_error_oem_section_title,
+                            oemChannel.oemName,
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = oemChannel.guidanceText(context),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colors.onSurface.copy(alpha = 0.85f),
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            OemBugReportUtils.launchOemBugReport(
+                                context = context,
+                                channel = oemChannel,
+                                issueTitle = issueTitle,
+                                reportText = reportText,
+                            )
+                        },
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.6f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            backgroundColor = Color.Transparent,
+                            contentColor = accentColor,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 44.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_baseline_launch_24),
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(
+                                R.string.signal_error_report_to_oem,
+                                oemChannel.oemName,
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = stringResource(R.string.signal_error_oem_note),
@@ -199,12 +290,6 @@ fun SignalErrorDialog(
                     onClick = {
                         val clipboard =
                             context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        val reportText = buildClipboardReport(
-                            satValue = satValue,
-                            cfValue = cfValue,
-                            codeTypeValue = if (showCodeType) codeTypeValue else null,
-                            descriptions = descriptions,
-                        )
                         clipboard.setPrimaryClip(
                             ClipData.newPlainText("GPSTest Signal Error", reportText)
                         )
@@ -292,35 +377,4 @@ private fun formatErrorTitleAndBody(
                 )
         }
     }
-}
-
-private fun buildClipboardReport(
-    satValue: String,
-    cfValue: String,
-    codeTypeValue: String?,
-    descriptions: List<Pair<String, String>>,
-): String {
-    return buildString {
-        appendLine("GPSTest Signal API Data Error")
-        appendLine(
-            String.format(
-                Locale.US,
-                "Device: %s %s (Android %s, SDK %d, Build %s)",
-                Build.MANUFACTURER,
-                Build.MODEL,
-                Build.VERSION.RELEASE,
-                Build.VERSION.SDK_INT,
-                Build.DISPLAY,
-            )
-        )
-        appendLine("Satellite: $satValue")
-        appendLine("Carrier frequency: $cfValue")
-        if (codeTypeValue != null) {
-            appendLine("Code type: $codeTypeValue")
-        }
-        for ((title, body) in descriptions) {
-            appendLine()
-            appendLine("- $title: $body")
-        }
-    }.trimEnd()
 }

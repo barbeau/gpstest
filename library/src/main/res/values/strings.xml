@@ -892,4 +892,30 @@
     <string name="signal_error_oem_note">GPSTest displays the unmodified values returned by the device\'s Android GNSS hardware abstraction layer (HAL) so platform and OEM bugs remain visible.</string>
     <string name="signal_error_copy">Copy</string>
     <string name="signal_error_copied">Copied signal error details to clipboard</string>
+
+    <!-- One-tap OEM bug reporting in SignalErrorDialog -->
+    <string name="signal_error_oem_section_title">Report this bug to %1$s</string>
+    <string name="signal_error_report_to_oem">Report to %1$s</string>
+    <string name="signal_error_oem_copied_paste_toast">Copied report — paste into %1$s bug report</string>
+    <string name="signal_error_oem_issue_subject">%1$s: GnssStatus signal error on %2$s ID %3$d (%4$s)</string>
+    <string name="signal_error_oem_guidance_google">Google tracks Android GNSS platform bugs on the Android Issue Tracker. Tap below to copy this report and open a pre-filled issue (or send device logs via Settings &gt; Tips &amp; support &gt; Send feedback).</string>
+    <string name="signal_error_oem_guidance_samsung">Samsung tracks GNSS bugs via Samsung Members (Support &gt; Send feedback &gt; Error reports) with system logs attached. Tap below to copy this report and open Samsung Members or Samsung Community.</string>
+    <string name="signal_error_oem_guidance_xiaomi">Xiaomi tracks GNSS bugs via the built-in Services &amp; feedback app (Settings &gt; Services &amp; feedback, enable Generate logs) or Xiaomi Community. Tap below to copy this report and open Xiaomi feedback.</string>
+    <string name="signal_error_oem_guidance_vivo">vivo tracks GNSS bugs via the built-in Feedback app (or dial *#*#112#*#* in Phone to capture logs) and vivo Support. Tap below to copy this report and open vivo Support.</string>
+    <string name="signal_error_oem_guidance_oneplus">OnePlus tracks GNSS bugs via OnePlus Community (or dial *#800# in Phone to capture GNSS logs). Tap below to copy this report and open OnePlus Community.</string>
+    <string name="signal_error_oem_guidance_oppo">OPPO tracks GNSS bugs via OPPO Community (or dial *#800# in Phone to open Feedback log capture). Tap below to copy this report and open OPPO Community.</string>
+    <string name="signal_error_oem_guidance_realme">realme tracks GNSS bugs via realme Community (or dial *#800# in Phone to open Feedback log capture). Tap below to copy this report and open realme Community.</string>
+    <string name="signal_error_oem_guidance_motorola">Motorola tracks GNSS bugs via Settings &gt; Ratings &amp; Feedback (to attach diagnostic data) and the official Motorola Support Forums. Tap below to copy this report and open Motorola Forums.</string>
+    <string name="signal_error_oem_guidance_lenovo">Lenovo tracks GNSS bugs via Settings &gt; Feedback and the official Lenovo Support Forums. Tap below to copy this report and open Lenovo Forums.</string>
+    <string name="signal_error_oem_guidance_nothing">Nothing tracks Nothing OS GNSS bugs via Settings &gt; System &gt; Feedback (with system logs attached) and Nothing Support. Tap below to copy this report and open Nothing Support.</string>
+    <string name="signal_error_oem_guidance_asus">ASUS tracks Zenfone and ROG Phone bugs under Bug Report on ASUS ZenTalk (or Settings &gt; Support &gt; Contact ASUS). Tap below to copy this report and open ZenTalk.</string>
+    <string name="signal_error_oem_guidance_sony">Sony tracks Xperia software issues via the pre-installed Support app and Sony Xperia Support. Tap below to copy this report and open Sony Support.</string>
+    <string name="signal_error_oem_guidance_honor">HONOR tracks MagicOS bugs via the pre-installed My HONOR app and HONOR Support. Tap below to copy this report and open HONOR Support.</string>
+    <string name="signal_error_oem_guidance_huawei">Huawei tracks device bugs via the pre-installed My HUAWEI app and Huawei Support. Tap below to copy this report and open Huawei Support.</string>
+    <string name="signal_error_oem_guidance_fairphone">Fairphone accepts bug reports via Fairphone Support tickets. Tap below to copy this report and open Fairphone\'s ticket form.</string>
+    <string name="signal_error_oem_guidance_hmd">HMD tracks Nokia and HMD smartphone bugs via the pre-installed My Device app and HMD Support. Tap below to copy this report and open HMD Support.</string>
+    <string name="signal_error_oem_guidance_zte">ZTE tracks ZTE, nubia, and REDMAGIC software issues via ZTE Global Support. Tap below to copy this report and open ZTE Support.</string>
+    <string name="signal_error_oem_guidance_sharp">Sharp tracks AQUOS smartphone issues via Sharp AQUOS Support. Tap below to copy this report and open Sharp Support.</string>
+    <string name="signal_error_oem_guidance_carlcare">%1$s tracks device software issues via Carlcare and official brand support. Tap below to copy this report and open Carlcare Support.</string>
+    <string name="signal_error_oem_guidance_generic">Submit this GNSS HAL report to %1$s via Settings &gt; System / About phone &gt; Send feedback or %1$s customer support. Tap below to copy and share this report.</string>
 </resources>

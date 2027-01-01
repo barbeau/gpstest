@@ -78,6 +78,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -463,17 +464,19 @@ private fun SatelliteRow(
             }
         }
     }
+    val satDimAlpha = if (satellite.usedInFix) 1f else 0.55f
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onToggle() }
             .then(semanticsModifier)
-            .alpha(if (satellite.usedInFix) 1f else 0.55f)
             .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
-            modifier = Modifier.width(ID_WIDTH.scaled()),
+            modifier = Modifier
+                .width(ID_WIDTH.scaled())
+                .alpha(satDimAlpha),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(text = satellite.id, fontSize = 13.sp, maxLines = 1, softWrap = false)
@@ -498,12 +501,16 @@ private fun SatelliteRow(
             if (layout.positionBelow) {
                 Text(
                     text = elevationAzimuth(satellite.position) + "  " + satellite.aeu,
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
+                    modifier = Modifier.alpha(satDimAlpha),
                 )
             }
         }
         if (layout.wide && !layout.positionBelow) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.alpha(satDimAlpha),
+            ) {
                 Text(
                     text = elevationAzimuth(satellite.position),
                     fontSize = 12.sp,
@@ -519,7 +526,12 @@ private fun SatelliteRow(
                 )
             }
         } else if (!layout.positionBelow) {
-            Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(POSITION_WIDTH.scaled())) {
+            Column(
+                horizontalAlignment = Alignment.End,
+                modifier = Modifier
+                    .width(POSITION_WIDTH.scaled())
+                    .alpha(satDimAlpha),
+            ) {
                 Text(
                     text = elevationAzimuth(satellite.position),
                     fontSize = 12.sp,
@@ -536,6 +548,8 @@ private fun SatelliteRow(
     }
 }
 
+private val CARRIER_LABEL_WIDTH = 35.dp
+
 /** Carrier label, a C/N0 bar coloured like the sky view, and the C/N0 value */
 @Composable
 private fun SignalCn0(
@@ -548,8 +562,13 @@ private fun SignalCn0(
     val hasError = signalErrors.isNotEmpty()
     val errorColor = signalErrorColor()
     val errorClickLabel = stringResource(R.string.signal_error_tap_for_details)
-    // If the satellite is used in the fix but this signal isn't (e.g. L1 used, L5 not), dim just
-    // this signal. Satellites not used at all are already dimmed as a whole.
+    // Dim unused satellites (0.55f) or unused signals on a used satellite (0.45f), while keeping
+    // error annotations at full opacity so signalErrorColor preserves >= 4.5:1 WCAG AA contrast.
+    val signalContentAlpha = when {
+        !satelliteUsed -> 0.55f
+        !status.usedInFix -> 0.45f
+        else -> 1f
+    }
     Row(
         modifier = Modifier
             .width(SIGNAL_WIDTH.scaled())
@@ -565,13 +584,12 @@ private fun SignalCn0(
                     base
                 }
             }
-            .alpha(if (satelliteUsed && !status.usedInFix) 0.45f else 1f)
             .padding(vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (hasError) {
             Row(
-                modifier = Modifier.width(30.dp.scaled()),
+                modifier = Modifier.width(CARRIER_LABEL_WIDTH.scaled()),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -581,8 +599,10 @@ private fun SignalCn0(
                     color = errorColor,
                     maxLines = 1,
                     softWrap = false,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
-                Spacer(modifier = Modifier.width(1.dp))
+                Spacer(modifier = Modifier.width(1.dp.scaled()))
                 Icon(
                     painter = painterResource(R.drawable.ic_signal_error),
                     contentDescription = stringResource(R.string.signal_error_content_description),
@@ -596,12 +616,15 @@ private fun SignalCn0(
                 fontSize = 12.sp,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.width(30.dp.scaled())
+                modifier = Modifier
+                    .width(CARRIER_LABEL_WIDTH.scaled())
+                    .alpha(signalContentAlpha)
             )
         }
         val hasCn0 = status.cn0DbHz != SatelliteStatus.NO_DATA
         Box(
             modifier = Modifier
+                .alpha(signalContentAlpha)
                 .width(28.dp)
                 .height(6.dp)
                 .clip(RoundedCornerShape(3.dp))
@@ -621,7 +644,9 @@ private fun SignalCn0(
             fontSize = 12.sp,
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.padding(start = 4.dp)
+            modifier = Modifier
+                .padding(start = 4.dp)
+                .alpha(signalContentAlpha)
         )
     }
 }
