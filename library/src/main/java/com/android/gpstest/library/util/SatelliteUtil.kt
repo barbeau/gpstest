@@ -427,29 +427,27 @@ object SatelliteUtil {
     }
 
     /**
-     * Returns the SBAS constellation type for a GnssStatus.CONSTELLATION_SBAS satellite given the GnssStatus
-     * svid.  For Android 7.0 and higher.
+     * Returns the SBAS system of this PRN, or [SbasType.UNKNOWN] if it isn't assigned to one.
      *
-     * [this] is the identification number provided by the GnssStatus.getSvid() method
-     * @return SbasType for the given GnssStatus svid for GnssStatus.CONSTELLATION_SBAS satellites
+     * From the "L1 C/A PRN Code Assignments", January 2026 edition, published at
+     * https://www.gps.gov/technical/prn-codes. The list changes about once a year. PRNs that are
+     * reserved or unallocated in it (126, 146, 149 and 151 to 157) are unknown.
      */
-    fun Int.toSbasType(): SbasType {
-        if (this == 120 || this == 123 || this == 126 || this == 136) {
-            return SbasType.EGNOS
-        } else if (this == 125 || this == 140 || this == 141) {
-            return SbasType.SDCM
-        } else if (this == 130 || this == 143 || this == 144) {
-            // Also referred to as BDSBAS
-            return SbasType.SNAS
-        } else if (this == 131 || this == 133 || this == 135 || this == 138) {
-            return SbasType.WAAS
-        } else if (this == 127 || this == 128 || this == 139) {
-            return SbasType.GAGAN
-        } else if (this == 129 || this == 137) {
-            return SbasType.MSAS
-        } else if (this == 122) {
-            return SbasType.SOUTHPAN
-        }
-        return SbasType.UNKNOWN
+    @JvmStatic
+    fun Int.toSbasType(): SbasType = when (this) {
+        121, 123, 136, 150 -> SbasType.EGNOS
+        131, 133, 135, 138 -> SbasType.WAAS
+        127, 128, 132 -> SbasType.GAGAN
+        129, 137, 139 -> SbasType.MSAS
+        125, 140, 141 -> SbasType.SDCM
+        // Also referred to as BDSBAS
+        130, 143, 144 -> SbasType.SNAS
+        122, 124 -> SbasType.SOUTHPAN
+        134, 142 -> SbasType.KASS
+        145 -> SbasType.PAK_SBAS
+        120, 147 -> SbasType.ANGA
+        148 -> SbasType.A_SBAS
+        158 -> SbasType.UK_SBAS
+        else -> SbasType.UNKNOWN
     }
 }

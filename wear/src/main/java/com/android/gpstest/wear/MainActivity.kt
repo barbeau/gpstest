@@ -352,7 +352,9 @@ fun SbasFlag(status: SatelliteStatus, modifier: Modifier = Modifier) {
         }
         SbasType.SOUTHPAN -> {
             FlagImage(R.drawable.ic_flag_southpan, R.string.southpan_content_description, modifier)
-        }		
+        }
+        // No flag images for these yet
+        SbasType.KASS, SbasType.PAK_SBAS, SbasType.ANGA, SbasType.A_SBAS, SbasType.UK_SBAS,
         SbasType.UNKNOWN -> {
             Box(
                 modifier = modifier
