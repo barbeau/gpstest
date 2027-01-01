@@ -135,6 +135,12 @@ fun StatusScreen(
     val sbasGroups = if (classicList) emptyList() else remember(sbasStatuses, sortOrder) {
         groupSatellites(sbasStatuses, false, sortOrder)
     }
+    // SBAS appears where the user put it in the order of the GNSS filter dialog
+    val (beforeSbas, afterSbas) = remember(gnssGroups, gnssOrder) {
+        splitAroundSbas(gnssGroups, gnssOrder)
+    }
+    // Without GNSS satellites, a card says so. It stands where the first of them would be
+    val sbasFirst = gnssOrder.firstOrNull() == GnssType.SBAS
     val osnmaMarks = osnma.status?.takeIf { osnma.enabled }?.marks() ?: emptyMap()
     val groupedListState = rememberGroupedListState(closeDetails)
 
@@ -170,11 +176,9 @@ fun StatusScreen(
                     }
                 }
             } else {
-                // SBAS appears where the user put it in the order of the GNSS filter dialog
-                val (beforeSbas, afterSbas) = splitAroundSbas(gnssGroups, gnssOrder)
                 val history = viewModel.cn0History
                 groupedStatusItems(
-                    beforeSbas, gnssGroups.isEmpty(), osnmaMarks, history, groupedListState,
+                    beforeSbas, gnssGroups.isEmpty() && !sbasFirst, osnmaMarks, history, groupedListState,
                     cn0HistoryVersion, listWidth
                 )
                 groupedStatusItems(
@@ -182,7 +186,7 @@ fun StatusScreen(
                     cn0HistoryVersion, listWidth
                 )
                 groupedStatusItems(
-                    afterSbas, false, osnmaMarks, history, groupedListState,
+                    afterSbas, gnssGroups.isEmpty() && sbasFirst, osnmaMarks, history, groupedListState,
                     cn0HistoryVersion, listWidth
                 )
             }
