@@ -228,6 +228,11 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
 
         // Summary of the last GPX track (for Share and the Track screen) after an app restart
         GpxTrackRecorder.loadLastTrack(applicationContext)
+        GpxTrackRecorder.stats
+            .map { it?.fileUri != null }
+            .distinctUntilChanged()
+            .onEach { invalidateOptionsMenu() }
+            .launchIn(lifecycleScope)
 
         // Keep the record button and the REC indicator in sync, also when recording is stopped
         // from the notification
