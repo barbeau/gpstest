@@ -36,6 +36,7 @@ import com.android.gpstest.library.osnma.KnownIssue
 import com.android.gpstest.library.osnma.KnownIssueChecks
 import com.android.gpstest.library.osnma.KnownIssues
 import com.android.gpstest.library.osnma.KnownIssuesHistory
+import com.android.gpstest.library.osnma.NavMessageChecks
 import com.android.gpstest.library.osnma.OsnmaCardState
 import com.android.gpstest.library.osnma.OsnmaEngine
 import com.android.gpstest.library.osnma.OsnmaEstimate
@@ -219,6 +220,11 @@ class OsnmaRepository @Inject constructor(
     private val assembler = InavPageAssembler()
     private val layout = InavLayoutDetector()
     private var lastArrivalMillis = 0L
+
+    // The messages of GPS, BeiDou and GLONASS: a session of their own, as a phone may deliver them
+    // without any Galileo pages, or the other way round
+    private val otherChecks = NavMessageChecks()
+    private var lastOtherArrivalMillis = 0L
     private var lastPublishMillis = 0L
     private var inavPages = 0L
     private var crcFailures = 0
@@ -298,7 +304,10 @@ class OsnmaRepository @Inject constructor(
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
             context.getString(R.string.pref_key_osnma_enabled) -> executor.execute {
-                if (!isEnabled()) resetEngine()
+                if (!isEnabled()) {
+                    resetEngine()
+                    otherChecks.reset()
+                }
                 publish(force = true)
             }
             context.getString(R.string.pref_key_osnma_public_keys),
@@ -329,14 +338,22 @@ class OsnmaRepository @Inject constructor(
      * logs would keep showing the old session's results until the next page arrives.
      */
     private fun checkStalled() {
-        if (inavPages == 0L) return
-        if (lastArrivalMillis != 0L &&
-            SystemClock.elapsedRealtime() - lastArrivalMillis > RESET_GAP_MILLIS
-        ) {
+        if (inavPages == 0L && otherChecks.counts.messages == 0L) return
+        val now = SystemClock.elapsedRealtime()
+        if (lastArrivalMillis != 0L && now - lastArrivalMillis > RESET_GAP_MILLIS) {
             resetEngine()
             lastArrivalMillis = 0L
         }
+        resetOtherChecksAfterGap(now)
         publish(force = true)
+    }
+
+    /** Starts the checks of the GPS, BeiDou and GLONASS messages over after a long gap */
+    private fun resetOtherChecksAfterGap(now: Long) {
+        if (lastOtherArrivalMillis != 0L && now - lastOtherArrivalMillis > RESET_GAP_MILLIS) {
+            otherChecks.reset()
+            lastOtherArrivalMillis = 0L
+        }
     }
 
     private fun pagesStalled(): Boolean =
@@ -347,11 +364,14 @@ class OsnmaRepository @Inject constructor(
         prefs.getBoolean(context.getString(R.string.pref_key_osnma_enabled), true)
 
     /**
-     * Called for every navigation message received from the platform. Only Galileo E1-B I/NAV
-     * pages are used.
+     * Called for every navigation message received from the platform. OSNMA only uses Galileo
+     * E1-B I/NAV pages; those of GPS, BeiDou and GLONASS are checked for known issues.
      */
     fun onNavigationMessage(message: GnssNavigationMessage) {
-        if (message.type != GnssNavigationMessage.TYPE_GAL_I) return
+        if (message.type != GnssNavigationMessage.TYPE_GAL_I) {
+            checkOther(message)
+            return
+        }
         val arrival = SystemClock.elapsedRealtime()
         val wallClock = System.currentTimeMillis()
         val svid = message.svid
@@ -362,6 +382,29 @@ class OsnmaRepository @Inject constructor(
         val submessageId = message.submessageId
         executor.execute {
             process(svid, data, parityPassed, arrival, wallClock, subframeNumber, submessageId)
+        }
+    }
+
+    /** Looks for the known issues in the messages of GPS, BeiDou and GLONASS */
+    private fun checkOther(message: GnssNavigationMessage) {
+        val type = when (message.type) {
+            GnssNavigationMessage.TYPE_GPS_L1CA -> NavMessageChecks.Type.GPS
+            GnssNavigationMessage.TYPE_BDS_D1 -> NavMessageChecks.Type.BEIDOU_D1
+            GnssNavigationMessage.TYPE_GLO_L1CA -> NavMessageChecks.Type.GLONASS
+            else -> return
+        }
+        val data = message.data ?: return
+        val arrival = SystemClock.elapsedRealtime()
+        val svid = message.svid
+        val messageId = message.messageId
+        val submessageId = message.submessageId
+        val parityPassed = (message.status and GnssNavigationMessage.STATUS_PARITY_PASSED) != 0
+        executor.execute {
+            if (!isEnabled()) return@execute
+            resetOtherChecksAfterGap(arrival)
+            lastOtherArrivalMillis = arrival
+            otherChecks.add(type, svid, messageId, submessageId, parityPassed, data, arrival)
+            publish(force = false)
         }
     }
 
@@ -662,7 +705,8 @@ class OsnmaRepository @Inject constructor(
                 subframeNumbersNext = timeTracker.subframeNumbersNext,
                 // Only subframes that ended: one still being received isn't missing pages
                 subframesStarted = stats?.subframesEnded ?: 0,
-                subframesComplete = stats?.subframesCompletedCounted ?: 0
+                subframesComplete = stats?.subframesCompletedCounted ?: 0,
+                other = otherChecks.counts
             ),
             previous = knownIssueResults
         )
