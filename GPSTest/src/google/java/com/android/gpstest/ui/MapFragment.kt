@@ -39,10 +39,12 @@ import com.android.gpstest.library.util.MathUtils
 import com.android.gpstest.library.util.PreferenceUtil
 import com.android.gpstest.map.InitialCameraMove
 import com.android.gpstest.map.MapConstants
+import com.android.gpstest.map.MapStyles
 import com.android.gpstest.map.MapViewModelController
 import com.android.gpstest.map.MapViewModelController.MapInterface
 import com.android.gpstest.map.OnMapClickListener
 import com.android.gpstest.util.MapUtils
+import com.android.gpstest.util.ThemeUtils
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.maps.CameraUpdateFactory
@@ -474,15 +476,13 @@ class MapFragment : SupportMapFragment(), View.OnClickListener, LocationSource,
                 .getBoolean(getString(R.string.pref_key_rotate_map_with_compass), true)
             tiltEnabled = settings.getBoolean(getString(R.string.pref_key_tilt_map_with_sensors), true)
         }
-        val useDarkTheme =
-            Application.prefs.getBoolean(getString(R.string.pref_key_dark_theme), false)
-        if (map != null && activity != null && useDarkTheme) {
-            map!!.setMapStyle(
-                MapStyleOptions.loadRawResourceStyle(
-                    activity, R.raw.dark_theme
-                )
-            )
-        }
+        val context = activity ?: return
+        // Null, for the light theme, takes away a style that was set before
+        map?.setMapStyle(
+            MapStyles.of(ThemeUtils.current(), MapStyles.hasOwnSurface(view))?.let {
+                MapStyleOptions.loadRawResourceStyle(context, it)
+            }
+        )
     }
 
     /**

@@ -303,9 +303,6 @@
     <string name="pref_show_tutorial_title">Vis vejledning</string>
     <string name="pref_show_tutorial_summary">Viser instruktioner til brug af appen</string>
 
-    <string name="pref_dark_theme_title">Brug mørkt tema</string>
-    <string name="pref_dark_theme_summary">Giv baggrunden en mørk farve og teksten en lys farve
-    </string>
 
     <string name="pref_coordinate_format_title">Koordinatformat</string>
     <string name="pref_coordinate_format_summary">Vis i decimalgrader, DMS eller decimalgrader, minutter</string>

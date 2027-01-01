@@ -270,7 +270,7 @@ class SkyFragment : Fragment() {
             // Dispose the Composition when the view's LifecycleOwner is destroyed
             setViewCompositionStrategy(DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                AppTheme(darkTheme = darkTheme(app, prefs)) {
+                AppTheme {
                     val allStatuses: List<SatelliteStatus> by viewModel.allStatuses.observeAsState(emptyList())
                     val satelliteMetadata: SatelliteMetadata by viewModel.filteredSatelliteMetadata.observeAsState(
                         SatelliteMetadata()

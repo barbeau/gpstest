@@ -46,6 +46,7 @@ import com.android.gpstest.R
 import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.SatelliteStatus
 import com.android.gpstest.library.model.SignalError
+import com.android.gpstest.library.util.ColorTheme
 import com.android.gpstest.ui.theme.AppTheme
 import kotlinx.coroutines.flow.emptyFlow
 import org.junit.After
@@ -163,7 +164,7 @@ class SignalErrorUiTest {
 
             val classicView = ComposeView(activity).apply {
                 setContent {
-                    AppTheme(darkTheme = dark) {
+                    AppTheme(if (dark) ColorTheme.DARK else ColorTheme.LIGHT) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -230,7 +231,7 @@ class SignalErrorUiTest {
 
         val composeView = ComposeView(activity).apply {
             setContent {
-                AppTheme(darkTheme = false) {
+                AppTheme(ColorTheme.LIGHT) {
                     val state = rememberGroupedListState(emptyFlow())
                     capturedState = state
                     LazyColumn(modifier = Modifier.fillMaxWidth()) {
@@ -286,7 +287,7 @@ class SignalErrorUiTest {
         org.robolectric.shadows.ShadowDialog.reset()
         val classicView = ComposeView(classicActivity).apply {
             setContent {
-                AppTheme(darkTheme = false) {
+                AppTheme(ColorTheme.LIGHT) {
                     GnssStatusCard(signals)
                 }
             }
@@ -411,7 +412,7 @@ class SignalErrorUiTest {
             org.robolectric.shadows.ShadowDialog.reset()
             val composeView = ComposeView(activity).apply {
                 setContent {
-                    AppTheme(darkTheme = false) {
+                    AppTheme(ColorTheme.LIGHT) {
                         SignalErrorDialog(selected = selected, onDismiss = {})
                     }
                 }

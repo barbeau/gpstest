@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.Card
 import androidx.compose.material.Divider
 import androidx.compose.material.Icon
 import androidx.compose.material.LocalElevationOverlay
@@ -95,6 +94,7 @@ import com.android.gpstest.library.util.LibUIUtils
 import com.android.gpstest.library.util.MathUtils
 import com.android.gpstest.library.util.SatelliteUtil.displayNameRes
 import com.android.gpstest.library.util.SignalErrorUtils
+import com.android.gpstest.ui.components.Card
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 

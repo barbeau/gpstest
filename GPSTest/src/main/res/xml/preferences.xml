@@ -4,11 +4,13 @@
     <PreferenceCategory
         android:title="@string/pref_display_category_title"
         android:key="@string/pref_key_display_category">
-        <CheckBoxPreference
-            android:key="@string/pref_key_dark_theme"
-            android:title="@string/pref_dark_theme_title"
-            android:summary="@string/pref_dark_theme_summary"
-            android:defaultValue="false" />
+        <ListPreference
+            android:key="@string/pref_key_theme"
+            android:title="@string/pref_theme_title"
+            android:dialogTitle="@string/pref_theme_title"
+            android:entries="@array/theme_entries"
+            android:entryValues="@array/theme_values"
+            android:defaultValue="light" />
         <ListPreference
             android:key="@string/pref_key_language"
             android:title="@string/pref_language_title"

@@ -44,6 +44,7 @@ import com.android.gpstest.R
 import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.SatelliteStatus
 import com.android.gpstest.library.model.SbasType
+import com.android.gpstest.library.util.ColorTheme
 import com.android.gpstest.library.util.FlagBitmapCache
 import com.android.gpstest.ui.theme.AppTheme
 import java.io.File
@@ -441,7 +442,7 @@ class FlagSizingTest {
         val widthPx = (412 * density).toInt()
         val composeView = ComposeView(activity).apply {
             setContent {
-                AppTheme(darkTheme = dark) {
+                AppTheme(if (dark) ColorTheme.DARK else ColorTheme.LIGHT) {
                     content()
                 }
             }

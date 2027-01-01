@@ -250,8 +250,6 @@
     <string name="pref_show_tutorial_title">نمایش آموزش</string>
     <string name="pref_show_tutorial_summary">دستورالعمل‌هایی برای کار با برنامه نشان می‌دهد</string>
 
-    <string name="pref_dark_theme_title">پوستهٔ تیره</string>
-    <string name="pref_dark_theme_summary">رنگ زمینه را تیره و رنگ متن را روشن می‌کند</string>
 
     <string name="pref_coordinate_format_title">قالب مختصات</string>
     <string name="pref_coordinate_format_summary">نمایش در قالب درجهٔ اعشاری، DMS یا درجه دقیقه اعشاری</string>

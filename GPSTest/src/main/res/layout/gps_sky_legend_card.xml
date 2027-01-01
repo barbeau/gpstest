@@ -7,7 +7,8 @@
     android:layout_height="wrap_content"
     card_view:cardUseCompatPadding="true"
     card_view:cardCornerRadius="4dp"
-    android:foreground="?attr/selectableItemBackground">
+    android:foreground="?attr/appCardForeground"
+    card_view:cardBackgroundColor="?attr/appCardColor">
 
     <RelativeLayout
         android:layout_width="match_parent"

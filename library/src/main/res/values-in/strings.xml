@@ -297,9 +297,6 @@
     <string name="pref_show_tutorial_title">Tampilkan tutorial</string>
     <string name="pref_show_tutorial_summary">Tampilkan petunjuk menggunakan aplikasi</string>
 
-    <string name="pref_dark_theme_title">Gunakan tema gelap</string>
-    <string name="pref_dark_theme_summary">Berikan warna gelap pada latar belakang dan warna terang pada teks
-    </string>
 
     <string name="pref_coordinate_format_title">Format koordinat</string>
     <string name="pref_coordinate_format_summary">Tampilkan dalam derajat desimal, DMS, atau derajat desimal menit</string>

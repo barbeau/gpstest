@@ -253,8 +253,6 @@ Studio (Android 7.0 und höher)</string>
     <string name="pref_show_tutorial_title">Tutorial ansehen</string>
     <string name="pref_show_tutorial_summary">Zeigt eine Anleitung zur Bedienung dieser App an</string>
 
-    <string name="pref_dark_theme_title">Dunkles Theme verwenden</string>
-    <string name="pref_dark_theme_summary">Stellt den Hintergrund in einer dunklen Farbe und den Text in einer hellen Farbe dar</string>
 
     <string name="pref_coordinate_format_title">Koordinatenformat</string>
     <string name="pref_coordinate_format_summary">Anzeige in \"Dezimalgrad\" (DG) , \"Grad, Minuten, Sekunden\" (GMS) oder \"Grad, Dezimalminuten\" (GM)</string>

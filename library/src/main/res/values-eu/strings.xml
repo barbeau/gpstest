@@ -278,8 +278,6 @@ GPSStatus klasikoa erabiliko du.</string>
     <string name="pref_show_tutorial_title">Erakutsi tutoriala</string>
     <string name="pref_show_tutorial_summary">Erakutsi aplikazioa erabiltzeko jarraibideak</string>
 
-    <string name="pref_dark_theme_title">Erabili itxura iluna</string>
-    <string name="pref_dark_theme_summary">Eman atzeko planoari kolore iluna eta testuari kolore argia</string>
 
     <string name="pref_coordinate_format_title">Koordenatuen formatua</string>
     <string name="pref_coordinate_format_summary">Bistarazi gradu hamartarretan, DMSan edo gradu hamartarren minutuetan</string>

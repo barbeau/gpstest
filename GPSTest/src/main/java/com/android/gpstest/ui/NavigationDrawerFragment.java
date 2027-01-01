@@ -25,6 +25,7 @@ package com.android.gpstest.ui;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
+import android.graphics.Color;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
@@ -46,6 +47,7 @@ import com.android.gpstest.Application;
 import com.android.gpstest.R;
 import com.android.gpstest.library.util.IOUtils;
 import com.android.gpstest.library.util.LibUIUtils;
+import com.android.gpstest.util.ThemeUtils;
 import com.android.gpstest.util.WindowInsetsUtils;
 import com.android.gpstest.view.ScrimInsetsScrollView;
 
@@ -436,7 +438,9 @@ public class NavigationDrawerFragment extends Fragment {
         }
 
         // Set background color of nav drawer
-        if (Application.Companion.getPrefs().getBoolean(getString(R.string.pref_key_dark_theme), false)) {
+        if (ThemeUtils.current().isBlack()) {
+            mDrawerItemsListContainer.setBackgroundColor(Color.BLACK);
+        } else if (ThemeUtils.current().isDark()) {
             mDrawerItemsListContainer.setBackgroundColor(getContext().getResources().getColor(R.color.navdrawer_background_dark));
         }
 
@@ -472,10 +476,10 @@ public class NavigationDrawerFragment extends Fragment {
             return view;
         }
 
-        if (Application.Companion.getPrefs().getBoolean(getString(R.string.pref_key_dark_theme), false)
-                && layoutToInflate == R.layout.navdrawer_item) {
-            // Dark theme
-            view.setBackgroundResource(R.drawable.navdrawer_item_selectable_dark);
+        if (ThemeUtils.current().isDark() && layoutToInflate == R.layout.navdrawer_item) {
+            // Dark or black theme
+            view.setBackgroundResource(ThemeUtils.current().isBlack() ?
+                    R.drawable.navdrawer_item_selectable_black : R.drawable.navdrawer_item_selectable_dark);
         }
 
         ImageView iconView = view.findViewById(R.id.icon);
@@ -534,18 +538,17 @@ public class NavigationDrawerFragment extends Fragment {
             } else {
                 // Show the category as highlighted by changing background, text, and icon color
                 view.setSelected(true);
-                titleView.setTextColor(
-                        getResources().getColor(R.color.navdrawer_text_color_selected));
-                iconView.setColorFilter(
-                        getResources().getColor(R.color.navdrawer_icon_tint_selected));
-                secondaryIconView.setColorFilter(
-                        getResources().getColor(R.color.navdrawer_icon_tint_selected));
+                int color = getResources().getColor(ThemeUtils.current().isDark() ?
+                        R.color.navdrawer_text_color_selected_dark : R.color.navdrawer_text_color_selected);
+                titleView.setTextColor(color);
+                iconView.setColorFilter(color);
+                secondaryIconView.setColorFilter(color);
             }
         } else {
             // Show the category as not highlighted, if its not currently selected
             if (itemId != mCurrentSelectedPosition) {
                 view.setSelected(false);
-                if (Application.Companion.getPrefs().getBoolean(getString(R.string.pref_key_dark_theme), false)) {
+                if (ThemeUtils.current().isDark()) {
                     // Dark theme
                     titleView.setTextColor(getResources().getColor(R.color.navdrawer_text_color_dark));
                     iconView.setColorFilter(getResources().getColor(R.color.navdrawer_icon_tint_dark));

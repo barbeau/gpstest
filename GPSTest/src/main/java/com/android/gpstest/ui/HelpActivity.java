@@ -35,7 +35,7 @@ import com.android.gpstest.BuildConfig;
 import com.android.gpstest.R;
 import com.android.gpstest.library.util.IOUtils;
 import com.android.gpstest.library.util.LibUIUtils;
-import com.android.gpstest.library.util.PreferenceUtil;
+import com.android.gpstest.util.ThemeUtils;
 
 /**
  * Activity for displaying application version information and help/documentation text.
@@ -54,9 +54,7 @@ public class HelpActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         // Set theme
-        if (PreferenceUtil.INSTANCE.darkTheme(this, Application.Companion.getPrefs())) {
-            setTheme(R.style.AppTheme_Dark_NoActionBar);
-        }
+        ThemeUtils.apply(this);
         super.onCreate(savedInstanceState);
         LibUIUtils.resetActivityTitle(this);
         setContentView(R.layout.activity_help);

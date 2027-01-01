@@ -56,6 +56,7 @@ import com.android.gpstest.library.util.IOUtils;
 import com.android.gpstest.library.util.LibUIUtils;
 import com.android.gpstest.library.util.MathUtils;
 import com.android.gpstest.library.util.PreferenceUtils;
+import com.android.gpstest.util.ThemeUtils;
 import com.android.gpstest.util.UIUtils;
 import com.github.mikephil.charting.charts.LineChart;
 import com.github.mikephil.charting.components.Legend;
@@ -250,7 +251,7 @@ public class BenchmarkControllerImpl implements BenchmarkController {
     };
 
     public BenchmarkControllerImpl(AppCompatActivity activity, View v) {
-        if (Application.Companion.getPrefs().getBoolean(activity.getString(R.string.pref_key_dark_theme), false)) {
+        if (ThemeUtils.current().isDark()) {
             // Dark theme
             mChartTextColor = ContextCompat.getColor(activity, R.color.body_text_1_dark);
         } else {

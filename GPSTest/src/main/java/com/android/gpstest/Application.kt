@@ -21,6 +21,9 @@ import android.content.res.Configuration
 import android.preference.PreferenceManager
 import androidx.multidex.MultiDexApplication
 import com.android.gpstest.lang.LocaleManager
+import com.android.gpstest.library.util.PreferenceUtil
+import com.android.gpstest.util.NightFilter
+import com.android.gpstest.util.ThemeUtils
 import dagger.hilt.android.HiltAndroidApp
 
 /**
@@ -37,9 +40,14 @@ class Application : MultiDexApplication() {
         prefs = PreferenceManager.getDefaultSharedPreferences(this)
 
         // Set theme
-        if (prefs.getBoolean(getString(R.string.pref_key_dark_theme), false)) {
+        PreferenceUtil.migrateDarkTheme(this, prefs)
+        val theme = ThemeUtils.current()
+        if (theme.isBlack) {
+            setTheme(R.style.AppTheme_Black)
+        } else if (theme.isDark) {
             setTheme(R.style.AppTheme_Dark)
         }
+        registerActivityLifecycleCallbacks(NightFilter)
     }
 
     override fun attachBaseContext(base: Context) {

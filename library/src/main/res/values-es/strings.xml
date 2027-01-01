@@ -259,8 +259,6 @@ esté sujetando el dispositivo</string>
     <string name="pref_show_tutorial_title">Mostrar tutorial</string>
     <string name="pref_show_tutorial_summary">Mostrar instrucciones de uso de la app</string>
 
-    <string name="pref_dark_theme_title">Usar tema oscuro</string>
-    <string name="pref_dark_theme_summary">Dar al fondo un color oscuro y al texto un color claro</string>
 
     <string name="pref_coordinate_format_title">Formato de coordenadas</string>
     <string name="pref_coordinate_format_summary">Mostrar en grados decimales, DMS, o grados decimal minutos</string>

@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.AlertDialog
-import androidx.compose.material.Card
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.TextButton
@@ -60,6 +59,8 @@ import com.android.gpstest.R
 import com.android.gpstest.library.capabilities.SeenCapabilities
 import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.util.SatelliteUtil.displayNameRes
+import com.android.gpstest.ui.components.Card
+import com.android.gpstest.ui.components.dialogColor
 import com.android.gpstest.ui.components.ChipColors
 import com.android.gpstest.ui.components.ChipFlow
 import com.android.gpstest.ui.components.StatusChip
@@ -184,6 +185,9 @@ private fun ClearButton(onClear: () -> Unit) {
     if (asking) {
         AlertDialog(
             onDismissRequest = { asking = false },
+            backgroundColor = dialogColor,
+            // dialogColor is no color of the black theme, so Material knows no text color for it
+            contentColor = MaterialTheme.colors.onSurface,
             title = { Text(stringResource(R.string.capabilities_clear_title)) },
             text = { Text(stringResource(R.string.capabilities_clear_message)) },
             confirmButton = {

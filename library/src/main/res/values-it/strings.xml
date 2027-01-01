@@ -303,8 +303,6 @@ Crea il tuo QR Code qui: https://zxing.appspot.com/generator/.</string>
     <string name="pref_show_tutorial_title">Mostra tutorial</string>
     <string name="pref_show_tutorial_summary">Mostra istruzioni di utilizzo dell\'app</string>
 
-    <string name="pref_dark_theme_title">Usa tema scuro</string>
-    <string name="pref_dark_theme_summary">Rende lo sfondo scuro con testo a contrasto</string>
 
     <string name="pref_coordinate_format_title">Formato delle coordinate</string>
     <string name="pref_coordinate_format_summary">Mostra in DD (gradi decimali), DMS (gradi minuti secondi), o DM (gradi minuti decimali)</string>

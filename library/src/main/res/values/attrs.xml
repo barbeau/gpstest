@@ -14,6 +14,15 @@
   limitations under the License.
   -->
 <resources>
+    <!-- Background of the top app bar and the status bar behind it -->
+    <attr name="appBarColor" format="reference|color"/>
+    <!-- Theme of the menus that open from the top app bar -->
+    <attr name="appPopupOverlay" format="reference"/>
+    <!-- Background of the cards on the Sky screen -->
+    <attr name="appCardColor" format="reference|color"/>
+    <!-- Drawn over a card: the touch feedback, or the outline of a black card -->
+    <attr name="appCardForeground" format="reference"/>
+
     <declare-styleable name="ScrimInsetsView">
         <attr name="obaInsetForeground" format="reference|color"/>
     </declare-styleable>

@@ -21,21 +21,70 @@
         <item name="colorPrimary">@color/colorPrimary</item>
         <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
         <item name="colorAccent">@color/colorAccent</item>
+        <item name="appBarColor">@color/colorPrimary</item>
+        <item name="appPopupOverlay">@style/AppTheme.PopupOverlay</item>
+        <item name="appCardColor">@color/cardview_light_background</item>
+        <item name="appCardForeground">?attr/selectableItemBackground</item>
     </style>
     <style name="AppTheme.Dark" parent="Theme.MaterialComponents">
         <!-- Customize your theme here. -->
         <item name="colorPrimary">@color/colorPrimary</item>
+        <!-- Text on buttons; black by default in a dark theme, which is hard to read on indigo -->
+        <item name="colorOnPrimary">@android:color/white</item>
+        <item name="switchStyle">@style/AppTheme.Dark.Switch</item>
         <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
         <item name="colorAccent">@color/colorAccent</item>
+        <item name="appBarColor">@color/colorPrimary</item>
+        <item name="appPopupOverlay">@style/AppTheme.PopupOverlay.Dark</item>
+        <item name="appCardColor">@color/cardview_dark_background</item>
+        <item name="appCardForeground">?attr/selectableItemBackground</item>
         <!-- Text buttons tint from colorPrimary. Lighten it on dialogs only so the Toolbar stays indigo. -->
         <item name="alertDialogTheme">@style/AppTheme.Dark.AlertDialog</item>
         <item name="materialAlertDialogTheme">@style/AppTheme.Dark.MaterialAlertDialog</item>
+        <!-- Settings uses Android's own preferences, whose dialogs don't know the attributes above -->
+        <item name="android:alertDialogTheme">@style/AppTheme.Dark.PlatformAlertDialog</item>
+    </style>
+    <style name="AppTheme.Dark.PlatformAlertDialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/colorPrimaryLight</item>
     </style>
     <style name="AppTheme.Dark.AlertDialog" parent="ThemeOverlay.MaterialComponents.Dialog.Alert">
         <item name="colorPrimary">@color/colorPrimaryLight</item>
     </style>
     <style name="AppTheme.Dark.MaterialAlertDialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
         <item name="colorPrimary">@color/colorPrimaryLight</item>
+    </style>
+    <!-- Pure black, for OLED screens. Also under the red filter of the night theme (NightFilter) -->
+    <style name="AppTheme.Black" parent="AppTheme.Dark">
+        <item name="colorPrimaryDark">@android:color/black</item>
+        <item name="colorSurface">@android:color/black</item>
+        <item name="appBarColor">@android:color/black</item>
+        <item name="appCardColor">@android:color/black</item>
+        <item name="appCardForeground">@drawable/card_outline_on_black</item>
+        <!-- Otherwise raised surfaces, such as the bar behind the status bar icons, turn gray -->
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="android:colorBackground">@android:color/black</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
+        <item name="alertDialogTheme">@style/AppTheme.Black.AlertDialog</item>
+        <item name="materialAlertDialogTheme">@style/AppTheme.Black.MaterialAlertDialog</item>
+        <item name="android:alertDialogTheme">@style/AppTheme.Black.PlatformAlertDialog</item>
+    </style>
+    <style name="AppTheme.Black.PlatformAlertDialog" parent="AppTheme.Dark.PlatformAlertDialog">
+        <item name="android:colorBackgroundFloating">@color/dialog_on_black</item>
+    </style>
+    <!-- The thumb of a switch that is off has the color of the surface otherwise: black -->
+    <style name="AppTheme.Dark.Switch" parent="Widget.MaterialComponents.CompoundButton.Switch">
+        <item name="useMaterialThemeColors">false</item>
+    </style>
+    <!-- Dialogs are dark gray, so they stand out from the black screen behind them -->
+    <style name="AppTheme.Black.AlertDialog" parent="AppTheme.Dark.AlertDialog">
+        <item name="colorSurface">@color/dialog_on_black</item>
+        <item name="colorBackgroundFloating">@color/dialog_on_black</item>
+    </style>
+    <style name="AppTheme.Black.MaterialAlertDialog" parent="AppTheme.Dark.MaterialAlertDialog">
+        <item name="colorSurface">@color/dialog_on_black</item>
+        <item name="colorBackgroundFloating">@color/dialog_on_black</item>
     </style>
     <style name="AppTheme.NoActionBar">
         <item name="windowActionBar">false</item>
@@ -45,9 +94,13 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
     </style>
+    <style name="AppTheme.Black.NoActionBar">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+    </style>
     <style name="AppTheme.AppBarOverlay" parent="ThemeOverlay.MaterialComponents.Dark.ActionBar"/>
     <style name="AppTheme.PopupOverlay" parent="ThemeOverlay.MaterialComponents.Light"/>
-    <style name="AppTheme.PopupOverlay.Dark" parent="ThemeOverlay.MaterialComponents.Light"/>
+    <style name="AppTheme.PopupOverlay.Dark" parent="ThemeOverlay.MaterialComponents.Dark"/>
 
     <style name="AppTheme.Preferences" parent="Theme.MaterialComponents.Light.DarkActionBar">
         <!-- Customize your theme here. -->

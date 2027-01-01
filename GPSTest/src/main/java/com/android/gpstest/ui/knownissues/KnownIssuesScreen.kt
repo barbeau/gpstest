@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.Card
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
@@ -61,6 +60,7 @@ import com.android.gpstest.library.osnma.IssueTracker
 import com.android.gpstest.library.osnma.KnownIssue
 import com.android.gpstest.library.osnma.KnownIssues
 import com.android.gpstest.library.osnma.KnownIssuesHistory
+import com.android.gpstest.ui.components.Card
 import com.android.gpstest.ui.components.ChipColors
 import com.android.gpstest.ui.components.StatusChip
 import kotlinx.coroutines.flow.StateFlow

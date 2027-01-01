@@ -45,7 +45,6 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.AlertDialog
-import androidx.compose.material.Card
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
@@ -106,6 +105,8 @@ import com.android.gpstest.library.util.PreferenceUtil.shareIncludeAltitude
 import com.android.gpstest.library.util.PreferenceUtils
 import com.android.gpstest.library.util.PreferenceUtils.gnssFilter
 import com.android.gpstest.library.util.SatelliteUtil.isVerticalAccuracySupported
+import com.android.gpstest.ui.components.Card
+import com.android.gpstest.ui.components.dialogColor
 import com.android.gpstest.ui.components.LinkifyText
 import java.text.SimpleDateFormat
 import kotlinx.coroutines.delay
@@ -545,6 +546,7 @@ fun ErrorTime(timeText: String, timeMs: Long) {
             onDismissRequest = {
                 openDialog.value = false
             },
+            backgroundColor = dialogColor,
             title = {
                 Text(stringResource(R.string.error_time_title))
             },

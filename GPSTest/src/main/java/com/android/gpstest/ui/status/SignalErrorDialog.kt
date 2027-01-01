@@ -65,6 +65,7 @@ import com.android.gpstest.library.util.MathUtils
 import com.android.gpstest.library.util.OemBugReportUtils
 import com.android.gpstest.library.util.SatelliteUtil.displayNameRes
 import com.android.gpstest.library.util.SatelliteUtils
+import com.android.gpstest.ui.components.dialogColor
 
 /**
  * Semantic Material error color with >= 4.5:1 WCAG AA contrast on both light (`#FFFFFF`) and dark
@@ -152,6 +153,9 @@ fun SignalErrorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        backgroundColor = dialogColor,
+        // dialogColor is no color of the black theme, so Material knows no text color for it
+        contentColor = MaterialTheme.colors.onSurface,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
