@@ -87,7 +87,7 @@ public class CarrierFreqUtils {
             case GLONASS:
                 return getGlonassCf(cfMhz);
             case BEIDOU:
-                return getBeidoucCf(cfMhz, codeType);
+                return getBeidoucCf(svid, cfMhz, codeType);
             case QZSS:
                 return getQzssCf(cfMhz, codeType);
             case GALILEO:
@@ -197,6 +197,18 @@ public class CarrierFreqUtils {
      * @return carrier frequency label
      */
     public static String getBeidoucCf(double carrierFrequencyMhz, @Nullable String codeType) {
+        return getBeidoucCf(0, carrierFrequencyMhz, codeType);
+    }
+
+    /**
+     * Returns carrier frequency labels for the Chinese BeiDou (BDS) carrier frequencies per RINEX
+     * v4.01 Table 15, taking {@code svid} into account at 1207.14 MHz because BDS-3 satellites
+     * ({@code svid >= 19}) do not transmit BDS-2 {@code B2I} (so an {@code I}/{@code Q}/{@code X}
+     * code reported on {@code C19+} at 1207.14 MHz remains {@code "B2b"} and is flagged as a HAL
+     * code-type mismatch by {@link SignalErrorUtils}).
+     */
+    public static String getBeidoucCf(
+            int svid, double carrierFrequencyMhz, @Nullable String codeType) {
         if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1561.098, CF_TOLERANCE_MHZ)) {
             return "B1I";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1575.42, CF_TOLERANCE_MHZ)) {
@@ -206,7 +218,7 @@ public class CarrierFreqUtils {
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1191.795, CF_TOLERANCE_MHZ)) {
             return "B2";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1207.14, CF_TOLERANCE_MHZ)) {
-            return isBeidouIqCodeType(codeType) ? "B2I" : "B2b";
+            return (svid < 19 && isBeidouIqCodeType(codeType)) ? "B2I" : "B2b";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1268.52, CF_TOLERANCE_MHZ)) {
             return isBeidouDpzCodeType(codeType) ? "B3A" : "B3I";
         } else {
@@ -321,8 +333,8 @@ public class CarrierFreqUtils {
      */
     public static String getSbasCf(int svid, double carrierFrequencyMhz, @Nullable String codeType) {
         if (svid == 130 || svid == 143 || svid == 144) {
-            // BDSBAS (China)
-            return getBeidoucCf(carrierFrequencyMhz, codeType);
+            // BDSBAS (China, BDS-3 GEO satellites)
+            return getBeidoucCf(svid, carrierFrequencyMhz, codeType);
         }
         // All other systems use the same two bands, so this doesn't depend on which PRNs are
         // assigned (see SatelliteUtil.toSbasType())

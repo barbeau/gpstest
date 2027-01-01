@@ -19,6 +19,7 @@ import android.os.Build
 import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.SatelliteStatus
 import com.android.gpstest.library.model.SbasType
+import com.android.gpstest.library.model.SignalError
 import com.android.gpstest.library.util.CarrierFreqUtils.CF_UNKNOWN
 import com.android.gpstest.library.util.SatelliteUtil.toSatelliteGroup
 import org.junit.Assert.assertEquals
@@ -94,6 +95,26 @@ class BeidouRinexSignalTest {
         val bds2B2i = bdsStatus(svid = 6, cfHz = 1207140000.0, codeType = "I")
         assertEquals("B2b", CarrierFreqUtils.getCarrierFrequencyLabel(bds2B2i, Build.VERSION_CODES.BAKLAVA))
         assertEquals("B2I", CarrierFreqUtils.getCarrierFrequencyLabel(bds2B2i, Build.VERSION_CODES.CINNAMON_BUN))
+        assertFalse(
+            SignalErrorUtils.detectErrors(listOf(bds2B2i), Build.VERSION_CODES.CINNAMON_BUN).hasErrors
+        )
+
+        // BDS-3 satellites (C19+) do not transmit B2I: an OEM HAL reporting "I" at 1207.14 MHz on
+        // C19+ (#658) remains labeled "B2b" and is flagged as a CodeTypeFrequencyMismatch error!
+        val bds3B2bWrongCode = bdsStatus(svid = 25, cfHz = 1207140000.0, codeType = "I")
+        assertEquals(
+            "B2b",
+            CarrierFreqUtils.getCarrierFrequencyLabel(bds3B2bWrongCode, Build.VERSION_CODES.CINNAMON_BUN),
+        )
+        val bds3Report = SignalErrorUtils.detectErrors(
+            listOf(bds3B2bWrongCode),
+            Build.VERSION_CODES.CINNAMON_BUN,
+        )
+        val bds3Mismatch =
+            bds3Report.errorsFor(bds3B2bWrongCode).single() as SignalError.CodeTypeFrequencyMismatch
+        assertEquals("B2b", bds3Mismatch.carrierLabel)
+        assertEquals("I", bds3Mismatch.reportedCodeType)
+        assertEquals(listOf("D", "P", "Z"), bds3Mismatch.validCodeTypesForBand)
     }
 
     @Test
