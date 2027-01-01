@@ -19,7 +19,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.preference.PreferenceManager
-import androidx.multidex.MultiDexApplication
 import com.android.gpstest.lang.LocaleManager
 import dagger.hilt.android.HiltAndroidApp
 
@@ -29,7 +28,7 @@ import dagger.hilt.android.HiltAndroidApp
  * @author Sean J. Barbeau
  */
 @HiltAndroidApp
-class Application : MultiDexApplication() {
+class Application : android.app.Application() {
 
     override fun onCreate() {
         super.onCreate()

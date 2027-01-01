@@ -2,11 +2,10 @@ package com.android.gpstest
 
 import android.content.SharedPreferences
 import android.preference.PreferenceManager
-import androidx.multidex.MultiDexApplication
 import dagger.hilt.android.HiltAndroidApp
 
 @HiltAndroidApp
-class Application : MultiDexApplication() {
+class Application : android.app.Application() {
     override fun onCreate() {
         super.onCreate()
         app = this
