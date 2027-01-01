@@ -276,6 +276,104 @@ class SignalErrorUiTest {
         controller.pause().stop().destroy()
     }
 
+    @Test
+    fun oneTapReportToOemButtonCopiesReportAndLaunchesOemBugReportIntent() {
+        val prevMfr = Build.MANUFACTURER
+        val prevBrand = Build.BRAND
+        val prevModel = Build.MODEL
+        val controller = Robolectric.buildActivity(HostActivity::class.java).setup()
+        val activity = controller.get()
+        try {
+            ReflectionHelpers.setStaticField(Build::class.java, "MANUFACTURER", "vivo")
+            ReflectionHelpers.setStaticField(Build::class.java, "BRAND", "vivo")
+            ReflectionHelpers.setStaticField(Build::class.java, "MODEL", "V2561")
+
+            val signals = navicBuggySignals()
+            val report = com.android.gpstest.library.util.SignalErrorUtils.detectErrors(
+                signals,
+                Build.VERSION_CODES.CINNAMON_BUN,
+            )
+            val selected = SelectedSignalError(signals[1], "L5", report.errorsFor(signals[1]))
+
+            org.robolectric.shadows.ShadowDialog.reset()
+            val composeView = ComposeView(activity).apply {
+                setContent {
+                    AppTheme(darkTheme = false) {
+                        SignalErrorDialog(selected = selected, onDismiss = {})
+                    }
+                }
+            }
+            activity.setContentView(
+                composeView,
+                FrameLayout.LayoutParams(
+                    (412 * activity.resources.displayMetrics.density).toInt(),
+                    (640 * activity.resources.displayMetrics.density).toInt(),
+                ),
+            )
+            ShadowLooper.idleMainLooper()
+            val density = activity.resources.displayMetrics.density
+            val hostW = (412 * density).toInt()
+            val hostH = (640 * density).toInt()
+            composeView.measure(
+                View.MeasureSpec.makeMeasureSpec(hostW, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(hostH, View.MeasureSpec.EXACTLY),
+            )
+            composeView.layout(0, 0, hostW, hostH)
+            ShadowLooper.idleMainLooper()
+
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+            assertNotNull(dialog)
+            val dialogDecor = dialog.window!!.decorView
+            dialogDecor.measure(
+                View.MeasureSpec.makeMeasureSpec((360 * density).toInt(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec((700 * density).toInt(), View.MeasureSpec.AT_MOST),
+            )
+            dialogDecor.layout(0, 0, dialogDecor.measuredWidth, dialogDecor.measuredHeight)
+            ShadowLooper.idleMainLooper()
+
+            // Find the merged "Report to vivo" OutlinedButton inside the dialog window and invoke it
+            val viewRoots = ArrayList<ViewRootForTest>()
+            fun findRoots(v: View) {
+                if (v is ViewRootForTest) viewRoots.add(v)
+                if (v is android.view.ViewGroup) {
+                    for (i in 0 until v.childCount) findRoots(v.getChildAt(i))
+                }
+            }
+            findRoots(dialogDecor)
+            assertTrue(viewRoots.isNotEmpty())
+
+            val reportButton = viewRoots
+                .flatMap { collectNodes(it.semanticsOwner.rootSemanticsNode) { true } }
+                .firstOrNull { node ->
+                    val texts = node.config.getOrNull(SemanticsProperties.Text)
+                        ?.joinToString(" ") { it.text }.orEmpty()
+                    texts.contains("Report to vivo") &&
+                        node.config.contains(SemanticsActions.OnClick)
+                }
+            assertNotNull("Expected 'Report to vivo' button in SignalErrorDialog", reportButton)
+            reportButton!!.config[SemanticsActions.OnClick].action?.invoke()
+            ShadowLooper.idleMainLooper()
+
+            // Verify clipboard received full diagnostic report and ACTION_VIEW intent launched vivo URL
+            val clipboard = activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                as android.content.ClipboardManager
+            val clipText = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+            assertTrue(clipText.contains("Device: vivo V2561"))
+            assertTrue(clipText.contains("1176450000 Hz"))
+
+            val startedIntent = org.robolectric.Shadows.shadowOf(activity).nextStartedActivity
+            assertNotNull("Expected OEM bug report Intent to launch", startedIntent)
+            assertEquals(android.content.Intent.ACTION_VIEW, startedIntent.action)
+            assertEquals("https://www.vivo.com/en/support", startedIntent.dataString)
+            dialog.dismiss()
+        } finally {
+            ReflectionHelpers.setStaticField(Build::class.java, "MANUFACTURER", prevMfr)
+            ReflectionHelpers.setStaticField(Build::class.java, "BRAND", prevBrand)
+            ReflectionHelpers.setStaticField(Build::class.java, "MODEL", prevModel)
+            controller.pause().stop().destroy()
+        }
+    }
+
     private fun collectNodes(
         node: SemanticsNode,
         predicate: (SemanticsNode) -> Boolean,
