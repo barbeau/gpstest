@@ -37,6 +37,15 @@ data class SatelliteStatus @JvmOverloads constructor(
     var basebandCn0DbHz: Float = NO_DATA,
     var hasCodeType: Boolean = false,
     var codeType: String? = null,
+    /**
+     * True when an Android 17+ (API 37+) [android.location.GnssStatus] snapshot reports an
+     * IRNSS/NavIC signal with a legacy 1176.45 MHz (L5) carrier frequency and RINEX 4.01 code type
+     * "X" (NavIC L1 Data+Pilot) alongside a sibling L5 signal ("A", "B", or "C") on the same SVID
+     * without another explicit L1 signal (#889). Kept in the primary constructor (so [equals],
+     * [hashCode], and [copy] include it) and separate from [carrierFrequencyHz] / [codeType] so
+     * CSV Status logs preserve unmodified HAL values.
+     */
+    var isDisambiguatedIrnssL1: Boolean = false,
 ) {
     companion object {
         const val NO_DATA = 0.0f

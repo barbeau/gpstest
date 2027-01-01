@@ -317,6 +317,27 @@ class CarrierFreqUtilsTest {
         label = CarrierFreqUtils.getCarrierFrequencyLabel(irnssS)
         assertEquals("S", label)
 
+        // IRNSS NVS-01 (ID 10) L1 Data ("D") misreported as 1176.45 MHz by HAL (#889)
+        val irnssId10MisreportedL1 = SatelliteStatus(10,
+                GnssType.IRNSS,
+                32f,
+                true,
+                true,
+                true,
+                64f,
+                150f)
+        irnssId10MisreportedL1.hasCarrierFrequency = true
+        irnssId10MisreportedL1.carrierFrequencyHz = 1176450000.0
+        irnssId10MisreportedL1.hasCodeType = true
+        irnssId10MisreportedL1.codeType = "D"
+
+        label = CarrierFreqUtils.getCarrierFrequencyLabel(irnssId10MisreportedL1)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+            assertEquals("L1", label)
+        } else {
+            assertEquals("L5", label)
+        }
+
         // GAGAN (SBAS)
         val gagan = SatelliteStatus(127,
                 GnssType.SBAS,

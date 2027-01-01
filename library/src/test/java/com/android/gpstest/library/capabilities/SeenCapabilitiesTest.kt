@@ -90,6 +90,43 @@ class SeenCapabilitiesTest {
     }
 
     @Test
+    fun navicDisambiguatedL1SignalsResolveInSeenAndDeclaredCapabilities() {
+        // Misreported 1176.45 MHz NavIC L1 Data ("D") / Pilot ("P") and sibling Data+Pilot ("X")
+        val navicL1Data = sat(GnssType.IRNSS, 10, 1176.45).apply {
+            hasCodeType = true
+            codeType = "D"
+        }
+        val navicSiblingL1 = sat(GnssType.IRNSS, 10, 1176.45).apply {
+            hasCodeType = true
+            codeType = "X"
+            isDisambiguatedIrnssL1 = true
+        }
+        val navicL5 = sat(GnssType.IRNSS, 10, 1176.45).apply {
+            hasCodeType = true
+            codeType = "A"
+        }
+        assertEquals("L1", SeenCapabilities.seenBand(navicL1Data))
+        assertEquals("L1", SeenCapabilities.seenBand(navicSiblingL1))
+        assertEquals("L5", SeenCapabilities.seenBand(navicL5))
+
+        assertEquals(
+            GnssType.IRNSS to "L1",
+            SeenCapabilities.declaredSignal(GnssStatus.CONSTELLATION_IRNSS, 1176.45e6, "D")
+        )
+        assertEquals(
+            GnssType.IRNSS to "L1",
+            SeenCapabilities.declaredSignal(GnssStatus.CONSTELLATION_IRNSS, 1176.45e6, "P")
+        )
+        val declared = SeenCapabilities.declaredBands(
+            listOf(
+                Triple(GnssStatus.CONSTELLATION_IRNSS, 1176.45e6, "A"),
+                Triple(GnssStatus.CONSTELLATION_IRNSS, 1176.45e6, "X"),
+            )
+        )
+        assertEquals(setOf("L1", "L5"), declared[GnssType.IRNSS])
+    }
+
+    @Test
     fun navigationMessageNames() {
         assertEquals("Galileo I/NAV", SeenCapabilities.navTypeName(GnssNavigationMessage.TYPE_GAL_I))
         assertEquals("IRNSS L5", SeenCapabilities.navTypeName(GnssNavigationMessage.TYPE_IRN_L5))

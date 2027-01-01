@@ -418,6 +418,28 @@ object LibUIUtils {
                     )
                 )
             }
+            // Duplicate carrier frequencies (e.g., OEM HAL carrier frequency misreporting - #889)
+            if (signalInfoViewModel.duplicateCarrierStatuses.isNotEmpty()) {
+                body.append(
+                    context.getString(
+                        R.string.capability_title_duplicate_carrier_statuses,
+                        SatelliteUtil.formatCarrierFrequencyDiagnostics(
+                            signalInfoViewModel.duplicateCarrierStatuses
+                        )
+                    )
+                )
+            }
+            // Unknown carrier frequencies
+            if (signalInfoViewModel.unknownCarrierStatuses.isNotEmpty()) {
+                body.append(
+                    context.getString(
+                        R.string.capability_title_unknown_carrier_statuses,
+                        SatelliteUtil.formatCarrierFrequencyDiagnostics(
+                            signalInfoViewModel.unknownCarrierStatuses
+                        )
+                    )
+                )
+            }
             // Accumulated delta range
             body.append(
                 context.getString(

@@ -26,6 +26,7 @@ import com.android.gpstest.library.data.KnownIssuesStore
 import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.SatelliteStatus
 import com.android.gpstest.library.util.CarrierFreqUtils
+import com.android.gpstest.library.util.MathUtils
 import com.android.gpstest.library.util.SatelliteUtils
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -159,14 +160,14 @@ data class SeenCapabilities(
          * (e.g. B1C for the BeiDou SBAS GEO at 1575.42 MHz, nothing for GEOs it doesn't list).
          * Null if the band isn't known.
          */
-        private fun bandOf(system: GnssType, mhz: Double): String? {
+        private fun bandOf(system: GnssType, mhz: Double, codeType: String? = null): String? {
             val band = when (system) {
                 GnssType.NAVSTAR, GnssType.SBAS -> CarrierFreqUtils.getNavstarCF(mhz)
                 GnssType.GLONASS -> CarrierFreqUtils.getGlonassCf(mhz)
                 GnssType.BEIDOU -> CarrierFreqUtils.getBeidoucCf(mhz)
                 GnssType.QZSS -> CarrierFreqUtils.getQzssCf(mhz)
                 GnssType.GALILEO -> CarrierFreqUtils.getGalileoCf(mhz)
-                GnssType.IRNSS -> CarrierFreqUtils.getIrnssCf(mhz)
+                GnssType.IRNSS -> CarrierFreqUtils.getIrnssCf(mhz, codeType)
                 else -> return null
             }
             return band.takeUnless {
@@ -175,15 +176,24 @@ data class SeenCapabilities(
         }
 
         /** The band of a tracked signal (see [bandOf]); null without a carrier frequency */
-        fun seenBand(s: SatelliteStatus): String? =
-            if (s.hasCarrierFrequency) bandOf(s.gnssType, s.carrierFrequencyHz / 1e6) else null
+        fun seenBand(s: SatelliteStatus): String? {
+            if (!s.hasCarrierFrequency) return null
+            if (s.gnssType == GnssType.IRNSS && s.isDisambiguatedIrnssL1) return "L1"
+            val codeType = if (s.hasCodeType) s.codeType else null
+            return bandOf(s.gnssType, s.carrierFrequencyHz / 1e6, codeType)
+        }
 
         /**
          * The band of a signal Android declares (GnssSignalType): its constellation
-         * (GnssStatus.CONSTELLATION_*) and carrier frequency (see [bandOf]). Null if the band
-         * isn't known.
+         * (GnssStatus.CONSTELLATION_*), carrier frequency, and optional RINEX 4.01 code type (see
+         * [bandOf]). Null if the band isn't known.
          */
-        fun declaredSignal(constellation: Int, carrierFrequencyHz: Double): Pair<GnssType, String>? {
+        @JvmOverloads
+        fun declaredSignal(
+            constellation: Int,
+            carrierFrequencyHz: Double,
+            codeType: String? = null,
+        ): Pair<GnssType, String>? {
             val system = when (constellation) {
                 GnssStatus.CONSTELLATION_GPS -> GnssType.NAVSTAR
                 GnssStatus.CONSTELLATION_GLONASS -> GnssType.GLONASS
@@ -194,8 +204,36 @@ data class SeenCapabilities(
                 GnssStatus.CONSTELLATION_SBAS -> GnssType.SBAS
                 else -> return null
             }
-            val band = bandOf(system, carrierFrequencyHz / 1e6) ?: return null
+            val band = bandOf(system, carrierFrequencyHz / 1e6, codeType) ?: return null
             return system to band
+        }
+
+        /**
+         * Groups declared Android signal types (`(constellationType, carrierFrequencyHz, codeType)`)
+         * into bands per [GnssType], including disambiguating sibling NavIC `1176.45 MHz` `"X"`
+         * (L1 Data+Pilot) alongside `"A"`/`"B"`/`"C"` (L5) when a HAL hardcodes `1176.45 MHz` for
+         * all IRNSS entries (#889).
+         */
+        fun declaredBands(
+            signalTypes: Iterable<Triple<Int, Double, String?>>
+        ): Map<GnssType, Set<String>> {
+            val result = HashMap<GnssType, MutableSet<String>>()
+            var irnssHas1176L5Code = false
+            var irnssHas1176X = false
+            for ((constellation, hz, code) in signalTypes) {
+                val (system, band) = declaredSignal(constellation, hz, code) ?: continue
+                result.getOrPut(system) { HashSet() }.add(band)
+                if (system == GnssType.IRNSS &&
+                    MathUtils.fuzzyEquals(hz / 1e6, 1176.45, 1.0)
+                ) {
+                    if (code == "A" || code == "B" || code == "C") irnssHas1176L5Code = true
+                    if (code == "X") irnssHas1176X = true
+                }
+            }
+            if (irnssHas1176L5Code && irnssHas1176X) {
+                result.getOrPut(GnssType.IRNSS) { HashSet() }.add("L1")
+            }
+            return result
         }
     }
 }

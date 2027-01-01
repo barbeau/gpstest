@@ -15,9 +15,11 @@
  */
 package com.android.gpstest.ui.status
 
+import android.os.Build
 import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.SatelliteStatus
 import com.android.gpstest.library.model.SbasType
+import com.android.gpstest.library.util.CarrierFreqUtils
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -341,7 +343,40 @@ class SatelliteGroupingTest {
             hasCodeType = true
             codeType = "X"
         }
-        val grouped = groupSatellites(listOf(l5Signal, l1c, l1Ca), true).single().satellites.single()
+        val grouped = groupSatellites(
+            listOf(l5Signal, l1c, l1Ca),
+            isGnss = true,
+            sdkInt = Build.VERSION_CODES.CINNAMON_BUN,
+        ).single().satellites.single()
         assertEquals(listOf("C", "L", "X"), grouped.signals.map { it.codeType })
+    }
+
+    @Test
+    fun ordersDisambiguatedNavicL1BeforeL5EvenWhenHalMisreports1176Mhz() {
+        // Give L5 a slightly higher raw Hz (1176.4501 MHz) and smaller codeType ("A" < "D") so
+        // only effective carrier frequency + API 37 label disambiguation places L1 ("D") first.
+        val navic10L5 = signal(GnssType.IRNSS, 10, cn0 = 31f, frequencyHz = 1176450100.0).apply {
+            hasCodeType = true
+            codeType = "A"
+        }
+        val navic10MisreportedL1 =
+            signal(GnssType.IRNSS, 10, cn0 = 34f, frequencyHz = 1176450000.0).apply {
+                hasCodeType = true
+                codeType = "D"
+            }
+
+        val api37Sat = groupSatellites(
+            listOf(navic10L5, navic10MisreportedL1),
+            isGnss = true,
+            sdkInt = Build.VERSION_CODES.CINNAMON_BUN,
+        ).single().satellites.single()
+        assertEquals("I10", api37Sat.id)
+        assertEquals(listOf("D", "A"), api37Sat.signals.map { it.codeType })
+        assertEquals(
+            listOf("L1", "L5"),
+            api37Sat.signals.map {
+                CarrierFreqUtils.getCarrierFrequencyLabel(it, Build.VERSION_CODES.CINNAMON_BUN)
+            },
+        )
     }
 }
