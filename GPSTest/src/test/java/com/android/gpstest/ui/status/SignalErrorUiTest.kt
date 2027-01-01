@@ -229,7 +229,8 @@ class SignalErrorUiTest {
         }
         assertEquals("Expected both L5 signals on I10 to expose error actions", 2, errorButtons.size)
 
-        // Activate the second errored signal ("D" codeType at 1176.45 MHz)
+        // Activate the second errored signal ("D" codeType at 1176.45 MHz) and assert dialog renders
+        org.robolectric.shadows.ShadowDialog.reset()
         val clicked = errorButtons[1].config[SemanticsActions.OnClick].action?.invoke()
         assertEquals(true, clicked)
         ShadowLooper.idleMainLooper()
@@ -240,8 +241,16 @@ class SignalErrorUiTest {
         assertEquals(10, selected.status.svid)
         assertTrue(selected.errors.any { it is SignalError.CodeTypeFrequencyMismatch })
         assertTrue(selected.errors.any { it is SignalError.DuplicateCarrierFrequency })
+        assertOpenedSignalErrorDialogDisplaysDiagnostics(
+            activity,
+            composeView,
+            widthPx,
+            heightPx,
+            density,
+        )
 
-        // Verify Classic GnssStatusCard also exposes clickable error buttons preserving raw "L5"
+        // Verify Classic GnssStatusCard preserves raw "L5" and clicking an errored row opens dialog
+        org.robolectric.shadows.ShadowDialog.reset()
         val classicView = ComposeView(activity).apply {
             setContent {
                 AppTheme(darkTheme = false) {
@@ -273,7 +282,68 @@ class SignalErrorUiTest {
         assertEquals(2, allTexts.count { it == "L5" })
         assertEquals(0, allTexts.count { it == "L1" })
 
+        val classicClicked = classicErrorRows[1].config[SemanticsActions.OnClick].action?.invoke()
+        assertEquals(true, classicClicked)
+        ShadowLooper.idleMainLooper()
+        assertOpenedSignalErrorDialogDisplaysDiagnostics(
+            activity,
+            classicView,
+            widthPx,
+            heightPx,
+            density,
+        )
+
         controller.pause().stop().destroy()
+    }
+
+    private fun assertOpenedSignalErrorDialogDisplaysDiagnostics(
+        activity: AppCompatActivity,
+        hostView: View,
+        widthPx: Int,
+        heightPx: Int,
+        density: Float,
+    ) {
+        // Flush scheduled Choreographer recomposition frame in Robolectric so AlertDialog.show() runs
+        hostView.draw(Canvas(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)))
+        ShadowLooper.idleMainLooper()
+        hostView.measure(
+            View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY),
+        )
+        hostView.layout(0, 0, widthPx, heightPx)
+        ShadowLooper.idleMainLooper()
+
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        assertNotNull("Expected SignalErrorDialog window to open", dialog)
+        val dialogDecor = dialog.window!!.decorView
+        dialogDecor.measure(
+            View.MeasureSpec.makeMeasureSpec((360 * density).toInt(), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec((700 * density).toInt(), View.MeasureSpec.AT_MOST),
+        )
+        dialogDecor.layout(0, 0, dialogDecor.measuredWidth, dialogDecor.measuredHeight)
+        ShadowLooper.idleMainLooper()
+
+        val viewRoots = ArrayList<ViewRootForTest>()
+        fun findRoots(v: View) {
+            if (v is ViewRootForTest) viewRoots.add(v)
+            if (v is android.view.ViewGroup) {
+                for (i in 0 until v.childCount) findRoots(v.getChildAt(i))
+            }
+        }
+        findRoots(dialogDecor)
+        assertTrue(viewRoots.isNotEmpty())
+        val dialogText = viewRoots
+            .flatMap { collectNodes(it.semanticsOwner.unmergedRootSemanticsNode) { n ->
+                n.config.contains(SemanticsProperties.Text)
+            } }
+            .flatMap { it.config[SemanticsProperties.Text] }
+            .joinToString("\n") { it.text }
+
+        assertTrue(dialogText.contains(activity.getString(R.string.signal_error_dialog_title)))
+        assertTrue(dialogText.contains("ID 10"))
+        assertTrue(dialogText.contains("1176450000 Hz"))
+        assertTrue(dialogText.contains("\"D\""))
+        dialog.dismiss()
     }
 
     @Test
