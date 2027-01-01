@@ -26,7 +26,7 @@ GPSTest is an open-source Android GNSS (GPS, GLONASS, QZSS, BeiDou, Galileo, IRN
 
 ## Build, Lint, and Test Commands
 
-Requires **JDK 17** (matching `compileOptions` and CI) and Android SDK with API 37. Always verify **both** `google` and `osmdroid` flavors when modifying `:GPSTest` or `:library`.
+Requires **JDK 17+** for local builds (**JDK 21** is used in CI and recommended for local/release Gradle builds, while `compileOptions` and Kotlin `jvmTarget` remain on **Java 17** bytecode) and Android SDK with API 37. Always verify **both** `google` and `osmdroid` flavors when modifying `:GPSTest` or `:library`.
 
 ```bash
 # Build all debug APKs (GPSTest google + osmdroid, wear)
