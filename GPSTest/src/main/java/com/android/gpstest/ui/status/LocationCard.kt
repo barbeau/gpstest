@@ -192,8 +192,8 @@ fun LocationCard(
  * far right as the card allows, so free space ends up between them instead of to the right of the
  * second block. If both don't fit, the second follows the first and the card scrolls horizontally.
  *
- * The second block's position only uses the widest width it had so far, so it doesn't move a little
- * every second while the time, TTFF/TSFF and accuracy values change length.
+ * The second block's position uses the widest width it had so far, so it doesn't move a little every
+ * second while the time, TTFF/TSFF and accuracy values change length.
  */
 @Composable
 private fun TwoColumnBlocks(
@@ -201,8 +201,16 @@ private fun TwoColumnBlocks(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val widestSecond = remember { IntArray(1) }
-    val endPaddingPx = with(LocalDensity.current) { 8.dp.roundToPx() }
+    // Measured anew when the card gets another width (rotation, split screen) or the values another
+    // unit or format
+    val formats = listOf(
+        R.string.pref_key_coordinate_format,
+        R.string.pref_key_preferred_distance_units_v2,
+        R.string.pref_key_preferred_speed_units_v2
+    ).map { preferenceState(it) { p, key -> p.getString(key, null) }.value }
+    val density = LocalDensity.current
+    val widestSecond = remember(cardWidthPx, density, formats) { IntArray(1) }
+    val endPaddingPx = with(density) { 8.dp.roundToPx() }
     Layout(content = content, modifier = modifier) { measurables, _ ->
         val first = measurables[0].measure(Constraints())
         val second = measurables[1].measure(Constraints())
