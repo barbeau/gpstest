@@ -96,7 +96,7 @@ jobs:
             wear/build/outputs/apk/
   
   instrumentation-test:
-    name: Run instrumented tests (API ${{ matrix.device.api-level }}, ${{ matrix.device.target }}, ${{ matrix.tasks }})
+    name: Run instrumented tests (API ${{ matrix.device.api-level }}, ${{ matrix.device.target }})
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -109,7 +109,6 @@ jobs:
             target: aosp_atd
           - api-level: '37.0'
             target: google_atd
-        tasks: [connectedGoogleDebugAndroidTest, connectedOsmdroidDebugAndroidTest]
     steps:
       - name: Harden the runner (audit mode)
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
@@ -158,6 +157,6 @@ jobs:
           disable-animations: true
           script: |
             adb wait-for-device
-            ./gradlew ${{ matrix.tasks }} -x lint --stacktrace -Dorg.gradle.jvmargs=-Xmx1536m; EXIT_CODE=$?; killall -INT crashpad_handler || true; exit $EXIT_CODE
+            ./gradlew connectedGoogleDebugAndroidTest connectedOsmdroidDebugAndroidTest --continue -x lint --stacktrace -Dorg.gradle.jvmargs=-Xmx1536m; EXIT_CODE=$?; killall -INT crashpad_handler || true; exit $EXIT_CODE
           arch: x86_64
           profile: Nexus 6
