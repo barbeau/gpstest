@@ -49,6 +49,12 @@ class CarrierFreqUtilsTest {
             // The rest of the responses will be the same for API < 26, so we can skip remaining tests
             return;
         }
+        val expectedL1cLabel =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) "L1C" else "L1"
+        assertEquals(expectedL1cLabel, CarrierFreqUtils.getCarrierFrequencyLabel(gpsL1c(1, true, "L")))
+        assertEquals(expectedL1cLabel, CarrierFreqUtils.getCarrierFrequencyLabel(gpsL1c(1, true, "S")))
+        assertEquals(expectedL1cLabel, CarrierFreqUtils.getCarrierFrequencyLabel(gpsL1c(1, true, "X")))
+        assertEquals("L1", CarrierFreqUtils.getCarrierFrequencyLabel(gpsL1c(1, true, "C")))
         label = CarrierFreqUtils.getCarrierFrequencyLabel(gpsL2())
         assertEquals("L2", label)
         label = CarrierFreqUtils.getCarrierFrequencyLabel(gpsL3())
@@ -63,6 +69,10 @@ class CarrierFreqUtilsTest {
         assertEquals("L1", label)
         label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL1variant2())
         assertEquals("L1", label)
+        label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL1variant3())
+        assertEquals("L1", label)
+        label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL1variant4())
+        assertEquals("L1", label)
         label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL2variant1())
         assertEquals("L2", label)
         label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL2variant2())
@@ -72,7 +82,9 @@ class CarrierFreqUtilsTest {
         label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL5())
         assertEquals("L5", label)
         label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL1Cdma())
-        assertEquals("L1-C", label)
+        assertEquals("G1a", label)
+        label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassInvalidL1())
+        assertEquals(CF_UNKNOWN, label)
 
         // QZSS
 
@@ -90,6 +102,23 @@ class CarrierFreqUtilsTest {
 
         label = CarrierFreqUtils.getCarrierFrequencyLabel(qzssL1)
         assertEquals("L1", label)
+
+        // QZSS L1C
+        for (codeType in listOf("L", "S", "X")) {
+            val qzssL1c = SatelliteStatus(193,
+                    GnssType.QZSS,
+                    30f,
+                    true,
+                    true,
+                    true,
+                    72f,
+                    25f)
+            qzssL1c.hasCarrierFrequency = true
+            qzssL1c.carrierFrequencyHz = 1575420000.0
+            qzssL1c.hasCodeType = true
+            qzssL1c.codeType = codeType
+            assertEquals(expectedL1cLabel, CarrierFreqUtils.getCarrierFrequencyLabel(qzssL1c))
+        }
 
         // QZSS L2
         val qzssL2 = SatelliteStatus(1,
@@ -628,7 +657,7 @@ class CarrierFreqUtilsTest {
       sdcm125L1.sbasType = SbasType.SDCM
 
       label = CarrierFreqUtils.getCarrierFrequencyLabel(sdcm125L1)
-      assertEquals("L1-C", label)
+      assertEquals("L1", label)
 
       // SDCM L5 - 141
       val sdcm125L5 = SatelliteStatus(141,
@@ -732,11 +761,13 @@ class CarrierFreqUtilsTest {
     @Test
     fun testIsPrimaryCarrier() {
         assertTrue(CarrierFreqUtils.isPrimaryCarrier("L1"))
+        assertTrue(CarrierFreqUtils.isPrimaryCarrier("L1C"))
         assertTrue(CarrierFreqUtils.isPrimaryCarrier("E1"))
         assertTrue(CarrierFreqUtils.isPrimaryCarrier("B1I"))
         assertTrue(CarrierFreqUtils.isPrimaryCarrier("B1C"))
-        assertTrue(CarrierFreqUtils.isPrimaryCarrier("L1-C"))
+        assertTrue(CarrierFreqUtils.isPrimaryCarrier("G1a"))
 
+        assertFalse(CarrierFreqUtils.isPrimaryCarrier("L1-C"))
         assertFalse(CarrierFreqUtils.isPrimaryCarrier("L2"))
         assertFalse(CarrierFreqUtils.isPrimaryCarrier("L3"))
         assertFalse(CarrierFreqUtils.isPrimaryCarrier("L4"))

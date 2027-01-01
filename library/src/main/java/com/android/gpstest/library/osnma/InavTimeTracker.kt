@@ -45,6 +45,7 @@ class InavTimeTracker(
 
     private val samples = ArrayDeque<Sample>()
     private var weekNumber: Int? = null
+    private var pendingJump: Sample? = null
 
     /** Start of the last page of each satellite whose time was certain */
     private val lastCertain = HashMap<Int, Long>()
@@ -78,6 +79,28 @@ class InavTimeTracker(
     private var subframeNumberAgree = 0
     private var subframeNumberDisagree = 0
 
+    /**
+     * For the "Known Android issues" screen: subframe numbers (message IDs) compared with the
+     * exact time of their page, and how many of them didn't match at all
+     * (https://issuetracker.google.com/issues/583449762). IDs above 24 can't be a subframe
+     * number, so they count as not matching (also for [subframeNumbersTrusted]); 0 and below
+     * mean "unknown" and aren't counted.
+     */
+    val subframeNumbersChecked: Int get() = subframeNumberAgree + subframeNumberDisagree
+    val subframeNumbersWrong: Int get() = subframeNumberDisagree
+
+    /**
+     * For the "Known Android issues" screen: last pages of a subframe (slot 14) whose time is
+     * known, and how many of them carried the number of the next subframe
+     * (https://issuetracker.google.com/issues/583431466). Counted for pages with their own time
+     * (word types 0 and 5 can be in slot 14, see [checkLastPage]) and for pages placed with
+     * certainty by their subframe number (in estimate()).
+     */
+    var lastPagesChecked = 0
+        private set
+    var subframeNumbersNext = 0
+        private set
+
     /** True if the last page returned by [gstFor] carried its own time stamp */
     var lastWasExact = false
         private set
@@ -97,6 +120,10 @@ class InavTimeTracker(
     var snapped = 0
         private set
 
+    /** Single-page exact time stamps rejected because they jumped implausibly far from the clock */
+    var outliersRejected = 0
+        private set
+
     /** The platform's subframe numbers have been confirmed against the time stamps */
     val usingSubframeNumbers: Boolean get() = subframeNumbersTrusted()
 
@@ -112,20 +139,47 @@ class InavTimeTracker(
         arrivalMillis: Long,
         subframeNumber: Int = -1
     ): Gst? {
+        pruneSamples(arrivalMillis)
         val wn = weekNumber ?: receiverOffset(arrivalMillis)?.let {
             ((arrivalMillis - it) / 1000 / Gst.SECS_IN_WEEK).toInt()
         }
         val exact = page.gstFromWord(wn)
         if (exact != null) {
+            val rough = roughSeconds(arrivalMillis)
+            val newOffset = arrivalMillis - exact.totalSeconds * 1000
+            if (rough != null && abs(exact.totalSeconds - rough) > MAX_EXACT_JUMP_SECONDS) {
+                val pending = pendingJump
+                if (pending == null ||
+                    abs(newOffset - pending.offsetMillis) > MAX_EXACT_JUMP_SECONDS * 1000
+                ) {
+                    // Reject an isolated implausible jump (e.g. a noisy page whose corrupted
+                    // WN/TOW bits slipped past the 10-bit residual CRC check) unless a subsequent
+                    // time stamp corroborates the new offset.
+                    pendingJump = Sample(newOffset, arrivalMillis)
+                    outliersRejected++
+                    lastWasExact = false
+                    lastTimeCertain = false
+                    return null
+                }
+                // Corroborated by two time stamps at the new offset: re-anchor
+                samples.clear()
+                lastCertain.clear()
+                pendingJump = null
+            } else if (page.wordType != 6) {
+                // Only words carrying their own week number (types 0 and 5) clear a pending jump
+                pendingJump = null
+            }
             if (page.wordType != 6) weekNumber = exact.wn
             checkSubframeNumber(exact, subframeNumber)
-            val estimate = estimate(svn, page, arrivalMillis, subframeNumber)
+            checkLastPage(exact, subframeNumber)
+            // Only to count corrections: not evidence for the Known issues screen
+            val estimate = estimate(svn, page, arrivalMillis, subframeNumber, countLastPage = false)
             if (estimate != null && estimate != exact) corrections++
             // Set after estimate(), which updates them
             lastWasExact = true
             lastTimeCertain = true
             lastCertain[svn] = exact.totalSeconds
-            samples.addLast(Sample(arrivalMillis - exact.totalSeconds * 1000, arrivalMillis))
+            samples.addLast(Sample(newOffset, arrivalMillis))
             while (samples.size > maxSamples) samples.removeFirst()
             receiverOffset(arrivalMillis)?.let { offset ->
                 val delay = arrivalMillis - offset - (exact.totalSeconds * 1000 + 2000)
@@ -142,21 +196,55 @@ class InavTimeTracker(
         return gst
     }
 
+    private fun pruneSamples(arrivalMillis: Long) {
+        while (samples.isNotEmpty() &&
+            arrivalMillis - samples.first().arrivalMillis > maxSampleAgeMillis
+        ) {
+            samples.removeFirst()
+        }
+        pendingJump?.let {
+            if (arrivalMillis - it.arrivalMillis > maxSampleAgeMillis) pendingJump = null
+        }
+    }
+
     private fun checkSubframeNumber(exact: Gst, subframeNumber: Int) {
+        // Not a subframe number at all (there are 24 per frame): doesn't match
+        if (subframeNumber > SUBFRAMES_PER_FRAME) {
+            subframeNumberDisagree++
+            return
+        }
         if (subframeNumber in 1..SUBFRAMES_PER_FRAME) {
-            // The last page of a subframe ends on the boundary, so some platforms (e.g. the Pixel
-            // 11 Pro, https://issuetracker.google.com/issues/583431466) give it the number of the
-            // next subframe. Others (Pixel 10 Pro XL,
-            // https://issuetracker.google.com/issues/583449762) report numbers that aren't
-            // subframes at all: they disagree and aren't used.
+            // Some MediaTek platforms increment the subframe number on the last page (slot 14,
+            // Pixel 11 Pro, https://issuetracker.google.com/issues/583431466) or last two pages
+            // (slots 13-14, MediaTek Dimensity 810, https://github.com/barbeau/gpstest/issues/910).
+            // Others (Pixel 10 Pro XL, https://issuetracker.google.com/issues/583449762) report
+            // numbers that aren't subframes at all: they disagree and aren't used.
             if (subframeOf(exact.totalSeconds) == subframeNumber - 1 ||
-                subframeOf(exact.totalSeconds + 2) == subframeNumber - 1
+                subframeOf(exact.totalSeconds + 2) == subframeNumber - 1 ||
+                subframeOf(exact.totalSeconds + 4) == subframeNumber - 1
             ) {
                 subframeNumberAgree++
             } else {
                 subframeNumberDisagree++
             }
         }
+    }
+
+    /**
+     * A page with its own time in the last slot of a subframe (word types 0 and 5 can be there):
+     * did it carry its own subframe's number or the next one's? IDs that are neither (e.g. on
+     * phones whose IDs aren't subframe numbers at all) aren't counted, so they can't look like
+     * the next-subframe issue.
+     */
+    private fun checkLastPage(exact: Gst, subframeNumber: Int) {
+        if (subframeNumber !in 1..SUBFRAMES_PER_FRAME) return
+        if ((exact.totalSeconds % SUBFRAME_SECONDS) / 2 != (PAGES_PER_SUBFRAME - 1).toLong()) return
+        val own = subframeOf(exact.totalSeconds) == subframeNumber - 1
+        // The page ends on the boundary, so the next subframe starts 2 s after it starts
+        val next = subframeOf(exact.totalSeconds + 2) == subframeNumber - 1
+        if (!own && !next) return
+        lastPagesChecked++
+        if (next) subframeNumbersNext++
     }
 
     private fun subframeNumbersTrusted() =
@@ -193,12 +281,21 @@ class InavTimeTracker(
     fun roughGst(arrivalMillis: Long): Gst? =
         roughSeconds(arrivalMillis)?.takeIf { it >= 0 }?.let { Gst.fromTotalSeconds(it) }
 
-    private fun estimate(svn: Int, page: InavPage, arrivalMillis: Long, subframeNumber: Int): Gst? {
-        while (samples.isNotEmpty() &&
-            arrivalMillis - samples.first().arrivalMillis > maxSampleAgeMillis
-        ) {
-            samples.removeFirst()
-        }
+    /**
+     * Places a page without its own time stamp. [countLastPage]: whether a last page placed here
+     * counts as evidence for the "last page with the next subframe's number" issue. False for
+     * pages that do have an exact time and are only estimated to count [corrections]: their
+     * estimate can land on the wrong slot (e.g. a late page at slot 12 estimated as slot 14);
+     * their real slot is counted from the exact time instead ([checkLastPage]).
+     */
+    private fun estimate(
+        svn: Int,
+        page: InavPage,
+        arrivalMillis: Long,
+        subframeNumber: Int,
+        countLastPage: Boolean = true
+    ): Gst? {
+        pruneSamples(arrivalMillis)
         val rough = roughSeconds(arrivalMillis) ?: return null
 
         val slots = WORD_TYPE_SLOTS[page.wordType]
@@ -207,9 +304,9 @@ class InavTimeTracker(
             slots == null -> emptyList()
             useSubframe -> slots.flatMap {
                 val position = (subframeNumber - 1) * PAGES_PER_SUBFRAME + it
-                // The last page may carry the number of the subframe it ends in, the next one
+                // The last two pages (slots 13-14) may carry the number of the next subframe
                 // (see checkSubframeNumber)
-                val positions = if (it == PAGES_PER_SUBFRAME - 1) {
+                val positions = if (it >= PAGES_PER_SUBFRAME - 2) {
                     listOf(position, position - PAGES_PER_SUBFRAME)
                 } else {
                     listOf(position)
@@ -232,6 +329,13 @@ class InavTimeTracker(
         lastTimeCertain = follower != null ||
                 (candidates.isNotEmpty() && margin >= MIN_MARGIN_SECONDS)
         if (snappedSeconds != rough) snapped++
+        if (countLastPage && useSubframe && lastTimeCertain && snappedSeconds >= 0 &&
+            (snappedSeconds % SUBFRAME_SECONDS) / 2 == (PAGES_PER_SUBFRAME - 1).toLong()
+        ) {
+            // A last page placed by its subframe number: did it carry the next subframe's?
+            lastPagesChecked++
+            if (subframeOf(snappedSeconds) != subframeNumber - 1) subframeNumbersNext++
+        }
         if (snappedSeconds < 0) return null
         return Gst.fromTotalSeconds(snappedSeconds)
     }
@@ -239,11 +343,15 @@ class InavTimeTracker(
     fun reset() {
         samples.clear()
         weekNumber = null
+        pendingJump = null
         lastCertain.clear()
         delaySamples.clear()
         receiverOffsetMillis = null
         subframeNumberAgree = 0
         subframeNumberDisagree = 0
+        lastPagesChecked = 0
+        subframeNumbersNext = 0
+        outliersRejected = 0
     }
 
     companion object {
@@ -270,6 +378,9 @@ class InavTimeTracker(
 
         /** How far from the estimate the page following a satellite's previous page may be */
         private const val MAX_FOLLOW_SECONDS = 5L
+
+        /** Maximum plausible jump (in seconds) for a single uncorroborated exact time stamp */
+        private const val MAX_EXACT_JUMP_SECONDS = 60L
 
         /**
          * Page start times around [rough] whose position (in pages) within a period of

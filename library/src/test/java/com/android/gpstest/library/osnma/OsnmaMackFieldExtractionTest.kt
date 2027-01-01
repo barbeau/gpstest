@@ -71,10 +71,10 @@ class OsnmaMackFieldExtractionTest {
         }
 
         val withExtraction = NavLogReplay.replay(
-            log, 0, kroots, fieldExtractionOnly, pageFilter = keepNonPage0OnTarget
+            log, kroots, fieldExtractionOnly, pageFilter = keepNonPage0OnTarget
         ).engine
         val baseline = NavLogReplay.replay(
-            log, 0, kroots, OsnmaConfig.BASELINE, pageFilter = keepNonPage0OnTarget
+            log, kroots, OsnmaConfig.BASELINE, pageFilter = keepNonPage0OnTarget
         ).engine
 
         val sExt = withExtraction.statistics
@@ -108,10 +108,10 @@ class OsnmaMackFieldExtractionTest {
         }
 
         val withExtraction = NavLogReplay.replay(
-            log, 0, kroots, fieldExtractionOnly, pageFilter = keepNonPage0And3
+            log, kroots, fieldExtractionOnly, pageFilter = keepNonPage0And3
         ).engine
         val baseline = NavLogReplay.replay(
-            log, 0, kroots, OsnmaConfig.BASELINE, pageFilter = keepNonPage0And3
+            log, kroots, OsnmaConfig.BASELINE, pageFilter = keepNonPage0And3
         ).engine
 
         val sExt = withExtraction.statistics

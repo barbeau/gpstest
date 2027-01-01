@@ -21,6 +21,7 @@ import android.content.DialogInterface
 import android.content.Intent
 import android.location.Location
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.text.TextUtils
 import android.widget.CheckBox
@@ -28,6 +29,7 @@ import android.widget.CompoundButton
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.edit
 import androidx.fragment.app.FragmentActivity
 import com.android.gpstest.Application
 import com.android.gpstest.Application.Companion.app
@@ -195,18 +197,40 @@ internal object UIUtils {
         return bundle
     }
 
-    fun createHelpDialog(activity: Activity): Dialog {
+    /**
+     * The Help list: What's New, About, Known Android issues and GNSS capabilities.
+     * [openKnownIssues] and [openCapabilities] open the latter two; MainActivity passes functions
+     * that keep GNSS running while they're open.
+     */
+    fun createHelpDialog(
+        activity: Activity,
+        openKnownIssues: () -> Unit,
+        openCapabilities: () -> Unit
+    ): Dialog {
         val builder = AlertDialog.Builder(activity)
         builder.setTitle(R.string.title_help)
-        val options = R.array.main_help_options
+        // The translated array only has the first two items. The names of the screens are added
+        // here, so the translation service can't overwrite them. GNSS capabilities needs Android
+        // 14 (API 34)
+        val options = activity.resources.getStringArray(R.array.main_help_options).take(2) +
+            listOfNotNull(
+                activity.getString(R.string.navdrawer_item_known_issues),
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    activity.getString(R.string.navdrawer_item_capabilities)
+                } else {
+                    null
+                }
+            )
         builder.setItems(
-            options
+            options.toTypedArray()
         ) { dialog: DialogInterface?, which: Int ->
             when (which) {
                 0 -> activity.showDialog(
                     LibUIUtils.WHATSNEW_DIALOG
                 )
                 1 -> activity.startActivity(Intent(activity, HelpActivity::class.java))
+                2 -> openKnownIssues()
+                3 -> openCapabilities()
             }
         }
         return builder.create()
@@ -250,21 +274,13 @@ internal object UIUtils {
         frag.show(activity.supportFragmentManager, ".GnssFilterDialog")
     }
 
-    fun showSortByDialog(activity: FragmentActivity) {
-        // TODO - convert all dialogs to MaterialAlertDialog (https://material.io/components/dialogs/android#using-dialogs)
-        val builder = AlertDialog.Builder(
-            activity
-        )
-        builder.setTitle(R.string.menu_option_sort_by)
-        val currentSatOrder = PreferenceUtils.getSatSortOrderFromPreferences(app, prefs)
-        builder.setSingleChoiceItems(
-            R.array.sort_sats, currentSatOrder
-        ) { dialog: DialogInterface, index: Int ->
-            LibUIUtils.setSortByClause(app, index, prefs)
-            dialog.dismiss()
-        }
-        val dialog = builder.create()
-        dialog.setOwnerActivity(activity)
-        dialog.show()
+    /** True until the user opened the Status sort dialog with the layout choice once */
+    fun isStatusLayoutNew(): Boolean {
+        return !prefs.getBoolean(app.getString(R.string.pref_key_status_layout_seen), false)
+    }
+
+    /** Remembers that the user opened the Status sort dialog, see [isStatusLayoutNew] */
+    fun setStatusLayoutSeen() {
+        prefs.edit { putBoolean(app.getString(R.string.pref_key_status_layout_seen), true) }
     }
 }
