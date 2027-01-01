@@ -248,26 +248,45 @@ public class CarrierFreqUtils {
     }
 
     /**
-     * Returns carrier frequency labels for the Japanese QZSS carrier frequencies, using the
-     * optional RINEX 4.00 / {@code GnssStatus.getCodeType(int)} {@code codeType} to disambiguate
-     * {@code L1} (L1 C/A) from {@code L1C} at 1575.42 MHz (#690)
+     * Returns carrier frequency labels for the Japanese QZSS carrier frequencies per RINEX v4.01
+     * Table 14, using the optional {@code GnssStatus.getCodeType(int)} {@code codeType} on Android
+     * 17+ (API 37+) to disambiguate signals sharing a center frequency:
+     * <ul>
+     *   <li>1575.42 MHz: {@code "L1C"} (S, L, X), {@code "L1S"} (Z: L1S/L1-SAIF), {@code "L1Sb"}
+     *       (B), or {@code "L1"} (C: C/A, E: C/B, or default)</li>
+     *   <li>1227.60 MHz: {@code "L2"}</li>
+     *   <li>1176.45 MHz: {@code "L5S"} (Block II L5S: D, P, Z) vs {@code "L5"} (Block I+II L5: I,
+     *       Q, X, or default)</li>
+     *   <li>1278.75 MHz: {@code "L6"}</li>
+     * </ul>
      *
      * @param carrierFrequencyMhz carrier frequency in MHz
-     * @param codeType optional signal code type (e.g., "C" for L1 C/A; "S", "L", or "X" for L1C)
+     * @param codeType optional RINEX 4.01 signal code type
      * @return carrier frequency label
      */
     public static String getQzssCf(double carrierFrequencyMhz, @Nullable String codeType) {
         if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1575.42, CF_TOLERANCE_MHZ)) {
-            return isL1cCodeType(codeType) ? "L1C" : "L1";
+            if (isL1cCodeType(codeType)) {
+                return "L1C";
+            } else if ("Z".equals(codeType)) {
+                return "L1S";
+            } else if ("B".equals(codeType)) {
+                return "L1Sb";
+            }
+            return "L1";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1227.6, CF_TOLERANCE_MHZ)) {
             return "L2";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1176.45, CF_TOLERANCE_MHZ)) {
-            return "L5";
+            return isQzssL5sCodeType(codeType) ? "L5S" : "L5";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1278.75, CF_TOLERANCE_MHZ)) {
             return "L6";
         } else {
             return CF_UNKNOWN;
         }
+    }
+
+    private static boolean isQzssL5sCodeType(@Nullable String codeType) {
+        return "D".equals(codeType) || "P".equals(codeType) || "Z".equals(codeType);
     }
 
     /**
@@ -390,6 +409,8 @@ public class CarrierFreqUtils {
     public static boolean isPrimaryCarrier(@Nullable String label) {
         return "L1".equals(label)
                 || "L1C".equals(label)
+                || "L1S".equals(label)
+                || "L1Sb".equals(label)
                 || "E1".equals(label)
                 || "G1a".equals(label)
                 || "B1I".equals(label)
