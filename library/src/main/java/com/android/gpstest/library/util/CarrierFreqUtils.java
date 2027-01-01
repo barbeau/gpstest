@@ -44,6 +44,13 @@ public class CarrierFreqUtils {
     static final double CF_TOLERANCE_GLONASS_G1A_MHZ = 0.05d;
 
     /**
+     * Narrower tolerance (50 kHz) for GLONASS G2a CDMA (1248.06 MHz), which sits inside the
+     * GLONASS L2 FDMA band (1242.9375 to 1248.625 MHz), 0.31 MHz above FDMA channel k = +4
+     * (1247.75 MHz) and 0.1275 MHz below FDMA channel k = +5 (1248.1875 MHz).
+     */
+    static final double CF_TOLERANCE_GLONASS_G2A_MHZ = 0.05d;
+
+    /**
      * Returns the label that should be displayed for a given GNSS constellation, svid, and carrier
      * frequency in MHz (disambiguated using signal code type on Android 17 / API 37+), or
      * "unsupported" / "unknown" if unavailable
@@ -144,11 +151,17 @@ public class CarrierFreqUtils {
         } else if (carrierFrequencyMhz >= 1598.0 && carrierFrequencyMhz <= 1606.0) {
             // Actual range is 1598.0625 MHz to 1605.375, but allow padding for float comparisons - #103
             return "L1";
+        } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1248.06, CF_TOLERANCE_GLONASS_G2A_MHZ)) {
+            // Check G2a CDMA (1248.06 MHz per RINEX v4.01 Table 11) before L2 FDMA range - #715
+            return "G2a";
         } else if (carrierFrequencyMhz >= 1242.0 && carrierFrequencyMhz <= 1249.0) {
             // Actual range is 1242.9375 MHz to 1248.625, but allow padding for float comparisons - #103
             return "L2";
+        } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1202.025, CF_TOLERANCE_MHZ)) {
+            // G3 CDMA (1202.025 MHz / L3OC per RINEX v4.01 Table 11) - #715
+            return "G3";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1207.14, CF_TOLERANCE_MHZ)) {
-            // Exact range is unclear - appears to be 1202.025 - 1207.14 - #103
+            // Early GLONASS-M experimental L3 test frequency - #103
             return "L3";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1176.45, CF_TOLERANCE_MHZ)) {
             return "L5";
