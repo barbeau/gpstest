@@ -102,38 +102,74 @@ class NavicSignalTest {
         assertEquals(listOf("L1 (1575.42 MHz)"), mismatch.expectedBandsForCodeType)
         assertTrue(secondErrors.any { it is SignalError.DuplicateCarrierFrequency })
 
-        // Pre-API-37 (or when HAL reports "X"/"A"/"UNKNOWN"): both duplicate L5 rows are still flagged!
-        val id10MisreportedCodeX =
-            irnssStatus(svid = 10, cfHz = 1176450000.0, cn0DbHz = 34.2f, codeType = "X")
+        // Pre-API-37, or when HAL reports identical/UNKNOWN/missing code types on both L5 rows:
+        // both duplicate L5 rows are flagged, whereas distinct valid NavIC L1 codes ("D" + "P" at
+        // 1575.42 MHz) are NOT flagged as duplicate on API 37+!
+        val id10DuplicateA =
+            irnssStatus(svid = 10, cfHz = 1176450000.0, cn0DbHz = 34.2f, codeType = "A")
         for (sdkInt in listOf(Build.VERSION_CODES.O, Build.VERSION_CODES.BAKLAVA, Build.VERSION_CODES.CINNAMON_BUN)) {
-            val report = SignalErrorUtils.detectErrors(listOf(id10L5Sps, id10MisreportedCodeX), sdkInt)
+            val report = SignalErrorUtils.detectErrors(listOf(id10L5Sps, id10DuplicateA), sdkInt)
             assertTrue("Expected duplicate L5 error on API $sdkInt", report.hasErrors)
             assertTrue(report.errorsFor(id10L5Sps).any { it is SignalError.DuplicateCarrierFrequency })
-            assertTrue(report.errorsFor(id10MisreportedCodeX).any { it is SignalError.DuplicateCarrierFrequency })
+            assertTrue(report.errorsFor(id10DuplicateA).any { it is SignalError.DuplicateCarrierFrequency })
         }
+
+        val navicL1Data = irnssStatus(svid = 10, cfHz = 1575420000.0, cn0DbHz = 34.0f, codeType = "D")
+        val navicL1Pilot = irnssStatus(svid = 10, cfHz = 1575420000.0, cn0DbHz = 34.5f, codeType = "P")
+        assertFalse(
+            SignalErrorUtils.detectErrors(
+                listOf(navicL1Data, navicL1Pilot),
+                Build.VERSION_CODES.CINNAMON_BUN,
+            ).hasErrors
+        )
     }
 
     @Test
-    fun otherConstellationsDetectOemBugsWithoutFalsePositivesOnPreApi37SharedBands() {
-        // 1. Pre-API-37 GPS L1 + L1C sharing 1575.42 MHz without getCodeType() is an Android < 17
-        // API limitation, NOT an OEM bug -> must NOT be false-flagged on API 36.
-        val gpsL1Ca = SatelliteStatus(1, GnssType.NAVSTAR, 35f, true, true, true, 60f, 120f).apply {
+    fun otherConstellationsDetectOemBugsWithoutFalsePositivesOnSharedOrRinexBands() {
+        // 1. GPS L1 + L1C sharing 1575.42 MHz with unavailable code types on BOTH API 36 and API 37
+        // retains the shared-band exemption -> must NOT be false-flagged.
+        val gpsNoCode1 = SatelliteStatus(1, GnssType.NAVSTAR, 35f, true, true, true, 60f, 120f).apply {
             hasCarrierFrequency = true
             carrierFrequencyHz = 1575420000.0
-            hasCodeType = true
-            codeType = "C"
         }
-        val gpsL1c = SatelliteStatus(1, GnssType.NAVSTAR, 34f, true, true, true, 60f, 120f).apply {
+        val gpsNoCode2 = SatelliteStatus(1, GnssType.NAVSTAR, 34f, true, true, true, 60f, 120f).apply {
             hasCarrierFrequency = true
             carrierFrequencyHz = 1575420000.0
-            hasCodeType = true
-            codeType = "L"
         }
         assertFalse(
-            SignalErrorUtils.detectErrors(listOf(gpsL1Ca, gpsL1c), Build.VERSION_CODES.BAKLAVA).hasErrors
+            SignalErrorUtils.detectErrors(listOf(gpsNoCode1, gpsNoCode2), Build.VERSION_CODES.BAKLAVA).hasErrors
         )
         assertFalse(
-            SignalErrorUtils.detectErrors(listOf(gpsL1Ca, gpsL1c), Build.VERSION_CODES.CINNAMON_BUN).hasErrors
+            SignalErrorUtils.detectErrors(listOf(gpsNoCode1, gpsNoCode2), Build.VERSION_CODES.CINNAMON_BUN).hasErrors
+        )
+
+        // Valid GLONASS G2a (1248.06 MHz, "X") and G3 (1202.025 MHz, "X") produce zero false errors,
+        // while GLONASS L2 FDMA (1246.0 MHz, "X") still flags CodeTypeFrequencyMismatch!
+        val glonassG2a = SatelliteStatus(14, GnssType.GLONASS, 30f, true, true, true, 52f, 210f).apply {
+            hasCarrierFrequency = true
+            carrierFrequencyHz = 1248060000.0
+            hasCodeType = true
+            codeType = "X"
+        }
+        val glonassG3 = SatelliteStatus(21, GnssType.GLONASS, 29f, true, true, true, 47f, 88f).apply {
+            hasCarrierFrequency = true
+            carrierFrequencyHz = 1202025000.0
+            hasCodeType = true
+            codeType = "X"
+        }
+        assertFalse(
+            SignalErrorUtils.detectErrors(listOf(glonassG2a, glonassG3), Build.VERSION_CODES.CINNAMON_BUN).hasErrors
+        )
+        val glonassFdmaBadCode = SatelliteStatus(14, GnssType.GLONASS, 30f, true, true, true, 52f, 210f).apply {
+            hasCarrierFrequency = true
+            carrierFrequencyHz = 1246000000.0
+            hasCodeType = true
+            codeType = "X"
+        }
+        assertTrue(
+            SignalErrorUtils.detectErrors(listOf(glonassFdmaBadCode), Build.VERSION_CODES.CINNAMON_BUN)
+                .errorsFor(glonassFdmaBadCode)
+                .any { it is SignalError.CodeTypeFrequencyMismatch }
         )
 
         // 2. GLONASS reporting GPS L1 1575.42 MHz (#659 OEM bug) -> UnknownCarrierFrequency

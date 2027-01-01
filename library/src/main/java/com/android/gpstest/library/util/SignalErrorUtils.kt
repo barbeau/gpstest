@@ -49,6 +49,8 @@ object SignalErrorUtils {
         BandSpec("L1", "G1/L1 (1598–1606 MHz)", setOf("C", "P"), multiSignalPreApi37 = true),
         BandSpec("G1a", "G1a (1600.995 MHz)", setOf("A", "B", "X")),
         BandSpec("L2", "G2/L2 (1242–1249 MHz)", setOf("C", "P"), multiSignalPreApi37 = true),
+        BandSpec("G2a", "G2a (1248.06 MHz)", setOf("A", "B", "X")),
+        BandSpec("G3", "G3 (1202.025 MHz)", setOf("I", "Q", "X")),
         BandSpec("L3", "L3 (1207.14 MHz)", setOf("I", "Q", "X")),
     )
 
@@ -64,6 +66,7 @@ object SignalErrorUtils {
         BandSpec("B1I", "B1I (1561.098 MHz)", setOf("I", "Q", "X")),
         BandSpec("B1C", "B1C/B1A (1575.42 MHz)", setOf("D", "P", "X", "S", "L", "Z"), multiSignalPreApi37 = true),
         BandSpec("B2a", "B2a (1176.45 MHz)", setOf("D", "P", "X")),
+        BandSpec("B2", "B2 (1191.795 MHz)", setOf("D", "P", "X")),
         BandSpec("B2b", "B2b/B2I (1207.14 MHz)", setOf("I", "Q", "X", "D", "P", "Z"), multiSignalPreApi37 = true),
         BandSpec("B3I", "B3I/B3A (1268.52 MHz)", setOf("I", "Q", "X", "D", "P", "Z"), multiSignalPreApi37 = true),
     )
@@ -126,7 +129,11 @@ object SignalErrorUtils {
                 continue
             }
             val mhz = MathUtils.toMhz(status.carrierFrequencyHz)
-            if (label == CarrierFreqUtils.CF_UNKNOWN) {
+            // Recognize RINEX v4.01 frequencies not yet mapped by CarrierFreqUtils on this branch
+            // (e.g., GLONASS G2a 1248.06 MHz / G3 1202.025 MHz and BeiDou B2 1191.795 MHz) so valid
+            // signals never trigger false errors.
+            val effectiveLabel = resolveRinexBandForValidation(status, label, mhz, codeTypeSupported)
+            if (effectiveLabel == CarrierFreqUtils.CF_UNKNOWN) {
                 byIdentity.getOrPut(status) { ArrayList(2) }
                     .add(SignalError.UnknownCarrierFrequency(mhz))
                 continue
@@ -134,7 +141,7 @@ object SignalErrorUtils {
 
             // Known carrier band: check RINEX v4.01 codeType validity on API 37+
             val constellationBands = bandsFor(status)
-            val bandSpec = constellationBands.firstOrNull { it.label == label }
+            val bandSpec = constellationBands.firstOrNull { it.label == effectiveLabel }
             if (codeTypeSupported && status.hasCodeType) {
                 val code = status.codeType?.trim().orEmpty()
                 if (code.isNotEmpty() && code != "UNKNOWN" && bandSpec != null) {
@@ -155,19 +162,21 @@ object SignalErrorUtils {
                 }
             }
 
-            val satBandKey = "${SatelliteUtils.createGnssSatelliteKey(status)}|$label"
+            val satBandKey = "${SatelliteUtils.createGnssSatelliteKey(status)}|$effectiveLabel"
             sameBandGroups.getOrPut(satBandKey) { ArrayList(2) }.add(status)
         }
 
         // Evaluate duplicate carrier labels on the same satellite
-        for (group in sameBandGroups.values) {
+        for ((satBandKey, group) in sameBandGroups) {
             if (group.size <= 1) {
                 continue
             }
             val first = group[0]
-            val label = CarrierFreqUtils.getCarrierFrequencyLabel(first, sdkInt)
-            val bandSpec = bandsFor(first).firstOrNull { it.label == label }
-            if (!isDuplicateCarrierError(first, group, bandSpec, codeTypeSupported)) {
+            val effectiveLabel = satBandKey.substringAfter('|')
+            val displayLabel = CarrierFreqUtils.getCarrierFrequencyLabel(first, sdkInt)
+                .takeUnless { it == CarrierFreqUtils.CF_UNKNOWN } ?: effectiveLabel
+            val bandSpec = bandsFor(first).firstOrNull { it.label == effectiveLabel }
+            if (!isDuplicateCarrierError(group, bandSpec, codeTypeSupported)) {
                 continue
             }
             val summary = group.joinToString(", ") { s ->
@@ -183,7 +192,7 @@ object SignalErrorUtils {
                 }
             }
             val dupError = SignalError.DuplicateCarrierFrequency(
-                carrierLabel = label,
+                carrierLabel = displayLabel,
                 duplicateCount = group.size,
                 siblingSignalsSummary = summary,
             )
@@ -205,32 +214,70 @@ object SignalErrorUtils {
         return SignalErrorReport(immutableIdentity, byValue)
     }
 
+    /**
+     * Resolves RINEX v4.01 band identity for error checking when a valid RINEX band shares a broader
+     * frequency range or is not yet named by [CarrierFreqUtils] (such as GLONASS G2a at 1248.06 MHz
+     * with CDMA code types A/B/X, GLONASS G3 at 1202.025 MHz, or BeiDou wideband B2 at 1191.795 MHz).
+     */
+    private fun resolveRinexBandForValidation(
+        status: SatelliteStatus,
+        carrierLabel: String,
+        mhz: Double,
+        codeTypeSupported: Boolean,
+    ): String {
+        val code = if (codeTypeSupported && status.hasCodeType) {
+            status.codeType?.trim().orEmpty()
+        } else {
+            ""
+        }
+        if (status.gnssType == GnssType.GLONASS) {
+            if (carrierLabel == "L2" &&
+                MathUtils.fuzzyEquals(mhz, 1248.06, 0.05) &&
+                (code == "A" || code == "B" || code == "X")
+            ) {
+                return "G2a"
+            }
+            if (carrierLabel == CarrierFreqUtils.CF_UNKNOWN &&
+                MathUtils.fuzzyEquals(mhz, 1202.025, CarrierFreqUtils.CF_TOLERANCE_MHZ)
+            ) {
+                return "G3"
+            }
+        } else if (status.gnssType == GnssType.BEIDOU ||
+            (status.gnssType == GnssType.SBAS && isBdsbas(status.svid))
+        ) {
+            if (carrierLabel == CarrierFreqUtils.CF_UNKNOWN &&
+                MathUtils.fuzzyEquals(mhz, 1191.795, CarrierFreqUtils.CF_TOLERANCE_MHZ)
+            ) {
+                return "B2"
+            }
+        }
+        return carrierLabel
+    }
+
     private fun isDuplicateCarrierError(
-        first: SatelliteStatus,
         group: List<SatelliteStatus>,
         bandSpec: BandSpec?,
         codeTypeSupported: Boolean,
     ): Boolean {
-        // NavIC (IRNSS) has only one civilian SPS signal per frequency band (L1 at 1575.42 MHz,
-        // L5 at 1176.45 MHz, S at 2492.028 MHz), so multiple same-band entries on one NavIC SVID
-        // (such as two 1176.45 MHz L5 entries on ID 10, #889) always indicate a HAL reporting bug.
-        if (first.gnssType == GnssType.IRNSS) {
-            return true
-        }
         if (!codeTypeSupported) {
             // Pre-API-37 GnssStatus lacks getCodeType(), so avoid false positives on bands where
             // multiple civilian signals genuinely share a center frequency (e.g., GPS L1 + L1C).
             return bandSpec != null && !bandSpec.multiSignalPreApi37
         }
-        // On API 37+, distinct valid code types on a shared band (e.g., GPS L2P "W" + L2C "L")
-        // are allowed, whereas missing/UNKNOWN/identical/invalid code types on the same band are errors.
         if (bandSpec == null) {
             return true
         }
         val validDistinctCodes = HashSet<String>(group.size)
         for (s in group) {
             val code = if (s.hasCodeType) s.codeType?.trim().orEmpty() else ""
-            if (code.isEmpty() || code == "UNKNOWN" || !bandSpec.validCodeTypes.contains(code)) {
+            if (code.isEmpty() || code == "UNKNOWN") {
+                // Retain shared-band exemption when codeType data is unavailable on API 37+
+                if (!bandSpec.multiSignalPreApi37) {
+                    return true
+                }
+                continue
+            }
+            if (!bandSpec.validCodeTypes.contains(code)) {
                 return true
             }
             if (!validDistinctCodes.add(code)) {

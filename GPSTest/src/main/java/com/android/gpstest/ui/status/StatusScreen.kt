@@ -93,6 +93,7 @@ import com.android.gpstest.library.util.MathUtils
 import com.android.gpstest.library.util.PreferenceUtils
 import com.android.gpstest.library.util.PreferenceUtils.gnssFilter
 import com.android.gpstest.library.util.SignalErrorUtils
+import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -343,7 +344,11 @@ fun StatusRow(
                     val displayLabel = if (rawLabel != CarrierFreqUtils.CF_UNKNOWN) {
                         rawLabel
                     } else {
-                        String.format("%.3f", MathUtils.toMhz(satelliteStatus.carrierFrequencyHz))
+                        String.format(
+                            Locale.getDefault(),
+                            "%.3f",
+                            MathUtils.toMhz(satelliteStatus.carrierFrequencyHz),
+                        )
                     }
                     onSignalErrorClick(
                         SelectedSignalError(satelliteStatus, displayLabel, signalErrors)
@@ -578,7 +583,7 @@ fun CarrierFrequency(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = String.format("%.3f", carrierMhz),
+                    text = String.format(Locale.getDefault(), "%.3f", carrierMhz),
                     fontSize = 9.sp,
                     fontWeight = if (hasError) FontWeight.Bold else FontWeight.Normal,
                     color = if (hasError) errorColor else Color.Unspecified,
