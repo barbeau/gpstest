@@ -2725,4 +2725,51 @@ class DsmOptimizationTest {
         assertEquals(1, mismatches)
         assertEquals(exportBefore, assembler.export())
     }
+
+    @Test
+    fun dsmAssembler_dropRestoredAndDropInferred_resetWindowOnlyWhenEmpty() {
+        val t0 = Gst(1400, 0)
+        val t55m = t0.addSeconds(DsmAssembler.KROOT_EXPIRY_SECONDS - 300)
+        val t61m = t0.addSeconds(DsmAssembler.KROOT_EXPIRY_SECONDS + 60)
+
+        // Build a restored snapshot anchored at t0
+        val saved = DsmAssembler().apply {
+            write(1, 0, 1, 0x11, subframe = t0)
+        }.export()
+        assertTrue(saved.startsWith("1@1400.0:"))
+
+        // 1) Restored-only entry cleared by dropRestored(): fresh byte before old deadline starts
+        //    a new collection window and survives an expiry sweep just after the old 1 h deadline
+        val restoredOnly = DsmAssembler().apply { import(saved) }
+        restoredOnly.dropRestored(1)
+        assertNull(restoredOnly.progress(1))
+        restoredOnly.write(1, 0, 2, 0x22, subframe = t55m)
+        assertEquals(0, restoredOnly.expireStale(t61m))
+        assertNotNull(restoredOnly.progress(1))
+        assertTrue(restoredOnly.export().startsWith("1@${t55m.wn}.${t55m.tow}:"))
+        // Fresh window still expires 1 h after t55m
+        assertEquals(1, restoredOnly.expireStale(t55m.addSeconds(DsmAssembler.KROOT_EXPIRY_SECONDS + 30)))
+        assertEquals("", restoredOnly.export())
+
+        // 2) Mixed restored + live entry: dropRestored() preserves the remaining live byte AND the
+        //    original t0 deadline so it expires just after the old 1 h limit
+        val mixed = DsmAssembler().apply { import(saved) }
+        mixed.write(1, 0, 2, 0x22, subframe = t55m)
+        mixed.dropRestored(1)
+        assertNotNull(mixed.progress(1))
+        assertTrue(mixed.export().startsWith("1@1400.0:"))
+        assertEquals(1, mixed.expireStale(t61m))
+        assertNull(mixed.progress(1))
+        assertEquals("", mixed.export())
+
+        // 3) Inferred-only entry cleared by dropInferred() also removes the empty entry so the
+        //    next confirmed write starts a fresh collection window
+        val inferredOnly = DsmAssembler()
+        inferredOnly.write(2, 0, 1, 0x33, subframe = t0, inferred = true)
+        assertEquals(1, inferredOnly.dropInferred(2))
+        assertNull(inferredOnly.progress(2))
+        inferredOnly.write(2, 0, 2, 0x44, subframe = t55m)
+        assertEquals(0, inferredOnly.expireStale(t61m))
+        assertTrue(inferredOnly.export().startsWith("2@${t55m.wn}.${t55m.tow}:"))
+    }
 }

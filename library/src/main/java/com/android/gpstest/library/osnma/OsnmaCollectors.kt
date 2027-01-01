@@ -482,6 +482,10 @@ internal class DsmAssembler {
             entry.inferredMasks[b] = 0
         }
         if (evicted > 0) {
+            if (entry.masks.all { it == 0 }) {
+                entries.remove(dsmId)
+                return evicted
+            }
             entry.lastProcessed = null
             entry.lastProcessedPaddingMask = 0
             entry.verifiedSigned = null
@@ -544,6 +548,10 @@ internal class DsmAssembler {
         for (b in 0 until MAX_BLOCKS) {
             entry.masks[b] = entry.masks[b] and entry.restoredMasks[b].inv()
             entry.restoredMasks[b] = 0
+        }
+        if (entry.masks.all { it == 0 }) {
+            entries.remove(dsmId)
+            return
         }
         entry.lastProcessed = null
         entry.lastProcessedPaddingMask = 0
