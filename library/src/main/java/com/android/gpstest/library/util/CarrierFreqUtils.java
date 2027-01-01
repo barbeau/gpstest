@@ -87,7 +87,7 @@ public class CarrierFreqUtils {
             case GLONASS:
                 return getGlonassCf(cfMhz);
             case BEIDOU:
-                return getBeidoucCf(cfMhz);
+                return getBeidoucCf(cfMhz, codeType);
             case QZSS:
                 return getQzssCf(cfMhz, codeType);
             case GALILEO:
@@ -95,7 +95,7 @@ public class CarrierFreqUtils {
             case IRNSS:
                 return getIrnssCf(cfMhz);
             case SBAS:
-                return getSbasCf(svid, cfMhz);
+                return getSbasCf(svid, cfMhz, codeType);
             case UNKNOWN:
                 break;
             default:
@@ -171,24 +171,59 @@ public class CarrierFreqUtils {
     }
 
     /**
-     * Returns carrier frequency labels for the Chinese Beidou carrier frequencies
+     * Returns carrier frequency labels for the Chinese BeiDou (BDS) carrier frequencies
      * @param carrierFrequencyMhz carrier frequency in MHz
      * @return carrier frequency label
      */
     public static String getBeidoucCf(double carrierFrequencyMhz) {
+        return getBeidoucCf(carrierFrequencyMhz, null);
+    }
+
+    /**
+     * Returns carrier frequency labels for the Chinese BeiDou (BDS) carrier frequencies per RINEX
+     * v4.01 Table 15, using the optional {@code GnssStatus.getCodeType(int)} {@code codeType} on
+     * Android 17+ (API 37+) to disambiguate signals sharing a center frequency:
+     * <ul>
+     *   <li>1561.098 MHz: {@code "B1I"} (BDS-2/3 B1: I, Q, X)</li>
+     *   <li>1575.42 MHz: {@code "B1A"} (BDS-3 B1A: S, L, Z) vs {@code "B1C"} (BDS-3 B1C: D, P, X)</li>
+     *   <li>1176.45 MHz: {@code "B2a"} (BDS-3 B2a: D, P, X)</li>
+     *   <li>1191.795 MHz: {@code "B2"} (BDS-3 wideband B2a+B2b: D, P, X)</li>
+     *   <li>1207.14 MHz: {@code "B2I"} (BDS-2 B2: I, Q, X) vs {@code "B2b"} (BDS-3 B2b: D, P, Z)</li>
+     *   <li>1268.52 MHz: {@code "B3A"} (BDS-3 B3A: D, P, Z) vs {@code "B3I"} (BDS-2/3 B3: I, Q, X)</li>
+     * </ul>
+     *
+     * @param carrierFrequencyMhz carrier frequency in MHz
+     * @param codeType optional RINEX 4.01 signal code type
+     * @return carrier frequency label
+     */
+    public static String getBeidoucCf(double carrierFrequencyMhz, @Nullable String codeType) {
         if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1561.098, CF_TOLERANCE_MHZ)) {
             return "B1I";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1575.42, CF_TOLERANCE_MHZ)) {
-            return "B1C";
+            return isBeidouB1aCodeType(codeType) ? "B1A" : "B1C";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1176.45, CF_TOLERANCE_MHZ)) {
             return "B2a";
+        } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1191.795, CF_TOLERANCE_MHZ)) {
+            return "B2";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1207.14, CF_TOLERANCE_MHZ)) {
-            return "B2b";
+            return isBeidouIqCodeType(codeType) ? "B2I" : "B2b";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1268.52, CF_TOLERANCE_MHZ)) {
-            return "B3I";
+            return isBeidouDpzCodeType(codeType) ? "B3A" : "B3I";
         } else {
             return CF_UNKNOWN;
         }
+    }
+
+    private static boolean isBeidouB1aCodeType(@Nullable String codeType) {
+        return "S".equals(codeType) || "L".equals(codeType) || "Z".equals(codeType);
+    }
+
+    private static boolean isBeidouIqCodeType(@Nullable String codeType) {
+        return "I".equals(codeType) || "Q".equals(codeType) || "X".equals(codeType);
+    }
+
+    private static boolean isBeidouDpzCodeType(@Nullable String codeType) {
+        return "D".equals(codeType) || "P".equals(codeType) || "Z".equals(codeType);
     }
 
     /**
@@ -277,9 +312,17 @@ public class CarrierFreqUtils {
      * @return carrier frequency label
      */
     public static String getSbasCf(int svid, double carrierFrequencyMhz) {
+        return getSbasCf(svid, carrierFrequencyMhz, null);
+    }
+
+    /**
+     * Returns carrier frequency labels for the SBAS carrier frequencies, forwarding optional RINEX
+     * v4.01 {@code codeType} for BDSBAS satellites
+     */
+    public static String getSbasCf(int svid, double carrierFrequencyMhz, @Nullable String codeType) {
         if (svid == 130 || svid == 143 || svid == 144) {
             // BDSBAS (China)
-            return getBeidoucCf(carrierFrequencyMhz);
+            return getBeidoucCf(carrierFrequencyMhz, codeType);
         }
         // All other systems use the same two bands, so this doesn't depend on which PRNs are
         // assigned (see SatelliteUtil.toSbasType())
@@ -338,6 +381,7 @@ public class CarrierFreqUtils {
                 || "E1".equals(label)
                 || "G1a".equals(label)
                 || "B1I".equals(label)
-                || "B1C".equals(label);
+                || "B1C".equals(label)
+                || "B1A".equals(label);
     }
 }
