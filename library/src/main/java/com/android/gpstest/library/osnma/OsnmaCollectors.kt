@@ -288,6 +288,10 @@ internal class DsmAssembler {
             entry.firstSeenSubframe = subframe
         }
         val bit = 1 shl index
+        val verified = entry.verifiedSigned
+        if (inferred && verified != null) {
+            return null
+        }
         // Both live-confirmed and restored bytes are protected against unconfirmed inferred writes
         val protected = (entry.masks[blockId] and bit) != 0 &&
             (entry.inferredMasks[blockId] and bit) == 0
@@ -297,8 +301,7 @@ internal class DsmAssembler {
         val block = entry.blocks[blockId]
             ?: ByteArray(BLOCK_BYTES).also { entry.blocks[blockId] = it }
         val pos = blockId * BLOCK_BYTES + index
-        val verified = entry.verifiedSigned
-        if (!inferred && verified != null && pos < verified.size &&
+        if (verified != null && pos < verified.size &&
             verified[pos] != value
         ) {
             entry.verifiedSigned = null

@@ -2644,4 +2644,85 @@ class DsmOptimizationTest {
         assertEquals(0, freshSession.statistics.krootFailed)
         assertNotNull(freshSession.status().teslaKey)
     }
+
+    @Test
+    fun dsmAssembler_inferredWriteAfterMarkVerified_ignoredWithoutWarningOrMutation() {
+        val real = captureRealKroot()
+        val krootBytes = real.dsmKroot
+        val sigEnd = DsmKroot(krootBytes).signatureEndByte!!
+        val signedPrefix = krootBytes.copyOf(sigEnd)
+        val expectedPadding = krootBytes.copyOfRange(sigEnd, krootBytes.size)
+        val dsmId = 1
+        val t0 = Gst(1400, 0)
+
+        val assembler = DsmAssembler()
+        var completed: DsmAssembler.Completed? = null
+        for (pos in 0 until sigEnd) {
+            val res = assembler.write(
+                dsmId,
+                pos / DsmAssembler.BLOCK_BYTES,
+                pos % DsmAssembler.BLOCK_BYTES,
+                krootBytes[pos],
+                subframe = t0,
+                krootPaddingSkip = true
+            )
+            if (res != null) completed = res
+        }
+        assertNotNull(completed)
+        assertTrue(assembler.markVerified(dsmId, signedPrefix, completed!!.generation, expectedPadding))
+        val fillBefore = assembler.blockFill(dsmId, 8)
+        val exportBefore = assembler.export()
+
+        var mismatches = 0
+        // Mis-inferred mismatching trailing padding byte must not fire warning or store anything
+        assertNull(
+            assembler.write(
+                dsmId,
+                sigEnd / DsmAssembler.BLOCK_BYTES,
+                sigEnd % DsmAssembler.BLOCK_BYTES,
+                (krootBytes[sigEnd].toInt() xor 0xFF).toByte(),
+                subframe = t0.addSeconds(30),
+                inferred = true,
+                krootPaddingSkip = true,
+                onLatePaddingMismatch = { mismatches++ }
+            )
+        )
+        assertEquals(0, mismatches)
+        assertEquals(fillBefore, assembler.blockFill(dsmId, 8))
+        assertEquals(exportBefore, assembler.export())
+
+        // Inferred matching trailing padding byte is also skipped once entry is verified
+        val matchPos = sigEnd + 1
+        assertNull(
+            assembler.write(
+                dsmId,
+                matchPos / DsmAssembler.BLOCK_BYTES,
+                matchPos % DsmAssembler.BLOCK_BYTES,
+                krootBytes[matchPos],
+                subframe = t0.addSeconds(30),
+                inferred = true,
+                krootPaddingSkip = true,
+                onLatePaddingMismatch = { mismatches++ }
+            )
+        )
+        assertEquals(0, mismatches)
+        assertEquals(fillBefore, assembler.blockFill(dsmId, 8))
+        assertEquals(exportBefore, assembler.export())
+
+        // Confirmed mismatching trailing padding byte still triggers mismatch callback
+        assertNull(
+            assembler.write(
+                dsmId,
+                sigEnd / DsmAssembler.BLOCK_BYTES,
+                sigEnd % DsmAssembler.BLOCK_BYTES,
+                (krootBytes[sigEnd].toInt() xor 0xFF).toByte(),
+                subframe = t0.addSeconds(60),
+                inferred = false,
+                krootPaddingSkip = true,
+                onLatePaddingMismatch = { mismatches++ }
+            )
+        )
+        assertEquals(1, mismatches)
+        assertEquals(exportBefore, assembler.export())
+    }
 }
