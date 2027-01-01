@@ -386,12 +386,20 @@ class SignalErrorUiTest {
         val prevMfr = Build.MANUFACTURER
         val prevBrand = Build.BRAND
         val prevModel = Build.MODEL
+        val prevRelease = Build.VERSION.RELEASE
+        val prevIncremental = Build.VERSION.INCREMENTAL
         val controller = Robolectric.buildActivity(HostActivity::class.java).setup()
         val activity = controller.get()
         try {
             ReflectionHelpers.setStaticField(Build::class.java, "MANUFACTURER", "vivo")
             ReflectionHelpers.setStaticField(Build::class.java, "BRAND", "vivo")
             ReflectionHelpers.setStaticField(Build::class.java, "MODEL", "V2561")
+            ReflectionHelpers.setStaticField(Build.VERSION::class.java, "RELEASE", "17")
+            ReflectionHelpers.setStaticField(
+                Build.VERSION::class.java,
+                "INCREMENTAL",
+                "PD2408BF_EX_A_17.0.10.2.W30",
+            )
 
             val signals = navicBuggySignals()
             val report = com.android.gpstest.library.util.SignalErrorUtils.detectErrors(
@@ -463,7 +471,11 @@ class SignalErrorUiTest {
             val clipboard = activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
                 as android.content.ClipboardManager
             val clipText = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
-            assertTrue(clipText.contains("Device: vivo V2561"))
+            assertTrue(clipText.contains("Manufacturer: vivo"))
+            assertTrue(clipText.contains("Model: V2561"))
+            assertTrue(clipText.contains("Android version: 17 (API 37)"))
+            assertTrue(clipText.contains("Android software build: PD2408BF_EX_A_17.0.10.2.W30"))
+            assertTrue(clipText.contains("GNSS hardware model name:"))
             assertTrue(clipText.contains("1176450000 Hz"))
 
             val startedIntent = org.robolectric.Shadows.shadowOf(activity).nextStartedActivity
@@ -475,6 +487,8 @@ class SignalErrorUiTest {
             ReflectionHelpers.setStaticField(Build::class.java, "MANUFACTURER", prevMfr)
             ReflectionHelpers.setStaticField(Build::class.java, "BRAND", prevBrand)
             ReflectionHelpers.setStaticField(Build::class.java, "MODEL", prevModel)
+            ReflectionHelpers.setStaticField(Build.VERSION::class.java, "RELEASE", prevRelease)
+            ReflectionHelpers.setStaticField(Build.VERSION::class.java, "INCREMENTAL", prevIncremental)
             controller.pause().stop().destroy()
         }
     }

@@ -249,6 +249,60 @@ object OemBugReportUtils {
         return "$baseUrl&title=$encodedTitle&description=$encodedDesc"
     }
 
+    /**
+     * Formats a plain-text OEM diagnostic report containing device manufacturer, model, Android
+     * version/API level, Android software (incremental) build, GNSS hardware model name, raw
+     * `GnssStatus` signal values, and RINEX v4.01 error descriptions.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun formatSignalErrorReport(
+        satValue: String,
+        cfValue: String,
+        codeTypeValue: String?,
+        gnssHardwareModelName: String?,
+        descriptions: List<Pair<String, String>>,
+        manufacturer: String? = Build.MANUFACTURER,
+        model: String? = Build.MODEL,
+        androidVersion: String? = Build.VERSION.RELEASE,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+        androidSoftwareBuild: String? = Build.VERSION.INCREMENTAL,
+    ): String {
+        val mfrDisplay = manufacturer?.trim().takeUnless { it.isNullOrEmpty() } ?: "Unknown"
+        val modelDisplay = model?.trim().takeUnless { it.isNullOrEmpty() } ?: "Unknown"
+        val versionDisplay = androidVersion?.trim().takeUnless { it.isNullOrEmpty() } ?: "Unknown"
+        val incrementalDisplay = androidSoftwareBuild?.trim().takeUnless { it.isNullOrEmpty() }
+            ?: Build.DISPLAY?.trim().takeUnless { it.isNullOrEmpty() }
+            ?: "Unknown"
+        val gnssHwDisplay =
+            gnssHardwareModelName?.trim().takeUnless { it.isNullOrEmpty() } ?: "Unknown"
+
+        return buildString {
+            appendLine("GPSTest Signal API Data Error")
+            appendLine("Manufacturer: $mfrDisplay")
+            appendLine("Model: $modelDisplay")
+            appendLine(
+                String.format(
+                    Locale.US,
+                    "Android version: %s (API %d)",
+                    versionDisplay,
+                    sdkInt,
+                )
+            )
+            appendLine("Android software build: $incrementalDisplay")
+            appendLine("GNSS hardware model name: $gnssHwDisplay")
+            appendLine("Satellite: $satValue")
+            appendLine("Carrier frequency: $cfValue")
+            if (codeTypeValue != null) {
+                appendLine("Code type: $codeTypeValue")
+            }
+            for ((title, body) in descriptions) {
+                appendLine()
+                appendLine("- $title: $body")
+            }
+        }.trimEnd()
+    }
+
     private fun urlEncodeQueryValue(value: String): String {
         return URLEncoder.encode(value, "UTF-8").replace("+", "%20")
     }

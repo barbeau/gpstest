@@ -117,4 +117,44 @@ class OemBugReportUtilsTest {
         val blank = OemBugReportUtils.resolveOemChannel("unknown", "")
         assertEquals("OEM", blank.oemName)
     }
+
+    @Test
+    fun formatSignalErrorReportIncludesManufacturerModelAndroidVersionIncrementalBuildAndGnssHw() {
+        val report = OemBugReportUtils.formatSignalErrorReport(
+            satValue = "IRNSS · ID 10",
+            cfValue = "1176450000 Hz (1176.450 MHz → L5)",
+            codeTypeValue = "\"D\"",
+            gnssHardwareModelName = "MTK,MT6686,MTK_MNLD_14_1.00;",
+            descriptions = listOf("Duplicate L5 carrier frequency" to "2 signals reported"),
+            manufacturer = "vivo",
+            model = "V2561",
+            androidVersion = "17",
+            sdkInt = 37,
+            androidSoftwareBuild = "PD2408BF_EX_A_17.0.10.2.W30",
+        )
+
+        assertTrue(report.contains("Manufacturer: vivo"))
+        assertTrue(report.contains("Model: V2561"))
+        assertTrue(report.contains("Android version: 17 (API 37)"))
+        assertTrue(report.contains("Android software build: PD2408BF_EX_A_17.0.10.2.W30"))
+        assertTrue(report.contains("GNSS hardware model name: MTK,MT6686,MTK_MNLD_14_1.00;"))
+        assertTrue(report.contains("Satellite: IRNSS · ID 10"))
+        assertTrue(report.contains("Carrier frequency: 1176450000 Hz (1176.450 MHz → L5)"))
+        assertTrue(report.contains("Code type: \"D\""))
+
+        // When GNSS hardware model name is unavailable, report explicitly shows Unknown
+        val unknownHwReport = OemBugReportUtils.formatSignalErrorReport(
+            satValue = "GPS · ID 1",
+            cfValue = "1575420000 Hz (1575.420 MHz → L1)",
+            codeTypeValue = null,
+            gnssHardwareModelName = "  ",
+            descriptions = emptyList(),
+            manufacturer = "Google",
+            model = "Pixel 9",
+            androidVersion = "16",
+            sdkInt = 36,
+            androidSoftwareBuild = "BP2A.250605.031",
+        )
+        assertTrue(unknownHwReport.contains("GNSS hardware model name: Unknown"))
+    }
 }

@@ -65,7 +65,6 @@ import com.android.gpstest.library.util.MathUtils
 import com.android.gpstest.library.util.OemBugReportUtils
 import com.android.gpstest.library.util.SatelliteUtil.displayNameRes
 import com.android.gpstest.library.util.SatelliteUtils
-import java.util.Locale
 
 /**
  * Semantic Material error color with >= 4.5:1 WCAG AA contrast on both light (`#FFFFFF`) and dark
@@ -143,11 +142,11 @@ fun SignalErrorDialog(
         status.svid,
         selected.displayLabel,
     )
-    val reportText = buildClipboardReport(
+    val reportText = OemBugReportUtils.formatSignalErrorReport(
         satValue = satValue,
         cfValue = cfValue,
         codeTypeValue = if (showCodeType) codeTypeValue else null,
-        gnssHwModel = gnssHwModel,
+        gnssHardwareModelName = gnssHwModel,
         descriptions = descriptions,
     )
 
@@ -378,39 +377,4 @@ private fun formatErrorTitleAndBody(
                 )
         }
     }
-}
-
-private fun buildClipboardReport(
-    satValue: String,
-    cfValue: String,
-    codeTypeValue: String?,
-    gnssHwModel: String,
-    descriptions: List<Pair<String, String>>,
-): String {
-    return buildString {
-        appendLine("GPSTest Signal API Data Error")
-        appendLine(
-            String.format(
-                Locale.US,
-                "Device: %s %s (Android %s, SDK %d, Build %s)",
-                Build.MANUFACTURER,
-                Build.MODEL,
-                Build.VERSION.RELEASE,
-                Build.VERSION.SDK_INT,
-                Build.DISPLAY,
-            )
-        )
-        if (gnssHwModel.isNotEmpty()) {
-            appendLine("GNSS hardware: $gnssHwModel")
-        }
-        appendLine("Satellite: $satValue")
-        appendLine("Carrier frequency: $cfValue")
-        if (codeTypeValue != null) {
-            appendLine("Code type: $codeTypeValue")
-        }
-        for ((title, body) in descriptions) {
-            appendLine()
-            appendLine("- $title: $body")
-        }
-    }.trimEnd()
 }
