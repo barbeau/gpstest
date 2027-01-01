@@ -35,10 +35,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.Card
+import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -61,6 +64,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -80,6 +84,7 @@ import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.SatelliteMetadata
 import com.android.gpstest.library.model.SatelliteStatus
 import com.android.gpstest.library.model.SbasType
+import com.android.gpstest.library.model.SignalError
 import com.android.gpstest.library.osnma.OsnmaMark
 import com.android.gpstest.library.ui.SignalInfoViewModel
 import com.android.gpstest.library.util.CarrierFreqUtils
@@ -87,6 +92,8 @@ import com.android.gpstest.library.util.FlagBitmapCache
 import com.android.gpstest.library.util.MathUtils
 import com.android.gpstest.library.util.PreferenceUtils
 import com.android.gpstest.library.util.PreferenceUtils.gnssFilter
+import com.android.gpstest.library.util.SignalErrorUtils
+import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -183,6 +190,7 @@ fun StatusScreen(
                 )
             }
         }
+        GroupedSignalErrorDialogHost(groupedListState)
     }
 }
 
@@ -275,6 +283,9 @@ fun StatusCard(
         modifier.horizontalScroll(rememberScrollState())
     }
 
+    val errorReport = remember(satStatuses) { SignalErrorUtils.detectErrors(satStatuses) }
+    var selectedSignalError by remember { mutableStateOf<SelectedSignalError?>(null) }
+
     Card(
         modifier = modifier,
         elevation = 2.dp
@@ -285,13 +296,22 @@ fun StatusCard(
                 satStatuses.forEach {
                     val osnmaMark =
                         if (it.gnssType == GnssType.GALILEO) osnmaMarks[it.svid] else null
-                    StatusRow(it, osnmaMark)
+                    val errors = errorReport.errorsFor(it)
+                    StatusRow(
+                        satelliteStatus = it,
+                        osnmaMark = osnmaMark,
+                        signalErrors = errors,
+                        onSignalErrorClick = { selected -> selectedSignalError = selected }
+                    )
                 }
                 StatusRowFooter()
             }
         } else {
             NotAvailable(isGnss)
         }
+    }
+    selectedSignalError?.let { selected ->
+        SignalErrorDialog(selected = selected, onDismiss = { selectedSignalError = null })
     }
 }
 
@@ -300,22 +320,58 @@ private fun showList(isGnss: Boolean, satStatuses: List<SatelliteStatus>): Boole
             (!isGnss && satStatuses.isNotEmpty())
 }
 
+private val CF_COLUMN_MIN_WIDTH = 44.dp
+
 @Composable
-fun StatusRow(satelliteStatus: SatelliteStatus, osnmaMark: OsnmaMark? = null) {
+fun StatusRow(
+    satelliteStatus: SatelliteStatus,
+    osnmaMark: OsnmaMark? = null,
+    signalErrors: List<SignalError> = emptyList(),
+    onSignalErrorClick: ((SelectedSignalError) -> Unit)? = null,
+) {
+    val hasError = signalErrors.isNotEmpty()
+    val errorClickLabel = stringResource(R.string.signal_error_tap_for_details)
+    val rowModifier = Modifier
+        .fillMaxWidth()
+        .wrapContentHeight()
+        .let { base ->
+            if (hasError && onSignalErrorClick != null) {
+                base.clickable(
+                    role = Role.Button,
+                    onClickLabel = errorClickLabel,
+                ) {
+                    val rawLabel = CarrierFreqUtils.getCarrierFrequencyLabel(satelliteStatus)
+                    val displayLabel = if (rawLabel != CarrierFreqUtils.CF_UNKNOWN) {
+                        rawLabel
+                    } else {
+                        String.format(
+                            Locale.getDefault(),
+                            "%.3f",
+                            MathUtils.toMhz(satelliteStatus.carrierFrequencyHz),
+                        )
+                    }
+                    onSignalErrorClick(
+                        SelectedSignalError(satelliteStatus, displayLabel, signalErrors)
+                    )
+                }
+            } else {
+                base
+            }
+        }
+        .padding(start = 16.dp, end = 16.dp)
+
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .wrapContentHeight()
-            .padding(start = 16.dp, end = 16.dp),
+        modifier = rowModifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val small = Modifier.defaultMinSize(minWidth = 36.dp)
+        val cfCol = Modifier.defaultMinSize(minWidth = CF_COLUMN_MIN_WIDTH)
         val medium = Modifier.defaultMinSize(minWidth = dimensionResource(R.dimen.min_column_width_medium))
         val large = Modifier.defaultMinSize(minWidth = 50.dp)
 
         Svid(satelliteStatus, small)
         FlagWithOsnmaMark(satelliteStatus, osnmaMark, large)
-        CarrierFrequency(satelliteStatus, small)
+        CarrierFrequency(satelliteStatus, cfCol, hasError = hasError)
         Cn0(satelliteStatus, medium)
         AEU(satelliteStatus, medium)
         Elevation(satelliteStatus, medium)
@@ -487,20 +543,62 @@ fun FlagImage(@DrawableRes flagId: Int, @StringRes contentDescriptionId: Int, mo
 }
 
 @Composable
-fun CarrierFrequency(satelliteStatus: SatelliteStatus, modifier: Modifier) {
+fun CarrierFrequency(
+    satelliteStatus: SatelliteStatus,
+    modifier: Modifier,
+    hasError: Boolean = false,
+) {
     if (satelliteStatus.hasCarrierFrequency) {
         val carrierLabel = CarrierFreqUtils.getCarrierFrequencyLabel(satelliteStatus)
+        val errorColor = signalErrorColor()
         if (carrierLabel != CarrierFreqUtils.CF_UNKNOWN) {
-            StatusValue(carrierLabel, modifier)
+            if (hasError) {
+                Row(
+                    modifier = modifier.padding(start = 3.dp, end = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = carrierLabel,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = errorColor,
+                        textAlign = TextAlign.Start,
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Icon(
+                        painter = painterResource(R.drawable.ic_signal_error),
+                        contentDescription = stringResource(R.string.signal_error_content_description),
+                        tint = errorColor,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            } else {
+                StatusValue(carrierLabel, modifier)
+            }
         } else {
             // Shrink the size so we can show raw number, convert Hz to MHz
             val carrierMhz = MathUtils.toMhz(satelliteStatus.carrierFrequencyHz)
-            Text(
-                text = String.format("%.3f", carrierMhz),
+            Row(
                 modifier = modifier.padding(start = 3.dp, end = 2.dp),
-                fontSize = 9.sp,
-                textAlign = TextAlign.Start
-            )
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = String.format(Locale.getDefault(), "%.3f", carrierMhz),
+                    fontSize = 9.sp,
+                    fontWeight = if (hasError) FontWeight.Bold else FontWeight.Normal,
+                    color = if (hasError) errorColor else Color.Unspecified,
+                    textAlign = TextAlign.Start,
+                )
+                if (hasError) {
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Icon(
+                        painter = painterResource(R.drawable.ic_signal_error),
+                        contentDescription = stringResource(R.string.signal_error_content_description),
+                        tint = errorColor,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+            }
         }
     } else {
         Box(
@@ -572,6 +670,7 @@ fun StatusRowHeader(isGnss: Boolean) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         val small = Modifier.defaultMinSize(minWidth = dimensionResource(com.android.gpstest.library.R.dimen.min_column_width_small))
+        val cfCol = Modifier.defaultMinSize(minWidth = CF_COLUMN_MIN_WIDTH)
         val medium = Modifier.defaultMinSize(minWidth = dimensionResource(com.android.gpstest.library.R.dimen.min_column_width_medium))
         val large = Modifier.defaultMinSize(dimensionResource(com.android.gpstest.library.R.dimen.min_column_width_large))
 
@@ -581,7 +680,7 @@ fun StatusRowHeader(isGnss: Boolean) {
         } else {
             StatusLabel(com.android.gpstest.library.R.string.sbas_flag_image_label, large)
         }
-        StatusLabel(com.android.gpstest.library.R.string.cf_column_label, small)
+        StatusLabel(com.android.gpstest.library.R.string.cf_column_label, cfCol)
         StatusLabel(com.android.gpstest.library.R.string.gps_cn0_column_label, medium)
         StatusLabel(com.android.gpstest.library.R.string.flags_aeu_column_label, medium)
         StatusLabel(com.android.gpstest.library.R.string.elevation_column_label, medium)
