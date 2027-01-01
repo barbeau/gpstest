@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         minSdk 24
-        targetSdk 36
+        targetSdk 37
         multiDexEnabled true
         // versionCode scheme - first two digits are minSdkVersion, last three digits are build number
         versionCode 24101
