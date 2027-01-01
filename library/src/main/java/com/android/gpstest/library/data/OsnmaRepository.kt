@@ -25,11 +25,18 @@ import android.util.Log
 import com.android.gpstest.library.R
 import com.android.gpstest.library.osnma.BuiltInKroot
 import com.android.gpstest.library.osnma.GalileoKeys
+import com.android.gpstest.library.osnma.InavLayout
 import com.android.gpstest.library.osnma.InavLayoutDetector
 import com.android.gpstest.library.osnma.InavPage
 import com.android.gpstest.library.osnma.InavPageAssembler
 import com.android.gpstest.library.osnma.InavTimeTracker
+import com.android.gpstest.library.osnma.IssueResult
 import com.android.gpstest.library.osnma.KeySource
+import com.android.gpstest.library.osnma.KnownIssue
+import com.android.gpstest.library.osnma.KnownIssueChecks
+import com.android.gpstest.library.osnma.KnownIssues
+import com.android.gpstest.library.osnma.KnownIssuesHistory
+import com.android.gpstest.library.osnma.NavMessageChecks
 import com.android.gpstest.library.osnma.OsnmaCardState
 import com.android.gpstest.library.osnma.OsnmaEngine
 import com.android.gpstest.library.osnma.OsnmaEstimate
@@ -93,8 +100,8 @@ data class OsnmaUiState(
     val pagesRepaired: Long = 0,
     /** Pages dropped because the platform delivered them twice */
     val pagesRepeated: Long = 0,
-    /** Bit offset of the page in the platform's data (0 as documented, 4 on some devices) */
-    val layoutOffsetBits: Int? = null,
+    /** Detected I/NAV data layout in the platform's 29-byte messages, or null while undecided */
+    val dataLayout: InavLayout? = null,
     /** Page times are estimated with the receiver's GNSS clock (GnssClock) */
     val timingUsesReceiverClock: Boolean = false,
     /** Why the receiver clock is or isn't used for page timing */
@@ -102,7 +109,11 @@ data class OsnmaUiState(
     /** The last DSM-KROOT verified from the signal (hex, see BuiltInKroot), for logging */
     val lastVerifiedKroot: String? = null,
     /** What authentication is waiting for and how long it may take, or null if it isn't waiting */
-    val estimate: OsnmaEstimate? = null
+    val estimate: OsnmaEstimate? = null,
+    /** What this session found out about the [KnownIssue]s */
+    val knownIssueResults: Map<KnownIssue, IssueResult> = emptyMap(),
+    /** What all sessions on this Android build (and earlier ones) found out about them */
+    val knownIssuesHistory: KnownIssuesHistory = KnownIssuesHistory()
 ) {
     /**
      * Pages arrive, but too many are missing to complete the OSNMA subframes, or they stopped.
@@ -198,8 +209,9 @@ class OsnmaRepository @Inject constructor(
     private var inavSeen =
         prefs.getBoolean(context.getString(R.string.pref_key_osnma_inav_seen), false)
 
-    private val _state =
-        MutableStateFlow(OsnmaUiState(enabled = isEnabled(), inavSeenBefore = inavSeen))
+    private val _state = MutableStateFlow(
+        OsnmaUiState(enabled = isEnabled(), inavSeenBefore = inavSeen)
+    )
     val state: StateFlow<OsnmaUiState> = _state
 
     // Only accessed from the executor thread
@@ -208,9 +220,15 @@ class OsnmaRepository @Inject constructor(
     private val assembler = InavPageAssembler()
     private val layout = InavLayoutDetector()
     private var lastArrivalMillis = 0L
+
+    // The messages of GPS, BeiDou and GLONASS: a session of their own, as a phone may deliver them
+    // without any Galileo pages, or the other way round
+    private val otherChecks = NavMessageChecks()
+    private var lastOtherArrivalMillis = 0L
     private var lastPublishMillis = 0L
     private var inavPages = 0L
     private var crcFailures = 0
+    private var crcZeroFailures = 0
     private var crcChecked = 0
     private var trustPlatformParity = false
     private var clockOffsetSeconds: Long? = null
@@ -238,6 +256,13 @@ class OsnmaRepository @Inject constructor(
     private var pagesParityPassed = 0L
     private var pagesCorrupted = 0L
     private var crcFailedButParityPassed = 0L
+
+    // Results of the "Known Android issues" checks of earlier sessions, per Android build. In
+    // their own preferences file, which isn't backed up or moved to another phone. Loaded in init,
+    // so they aren't read from disk on the main thread, which creates this repository
+    private val observationPrefs by lazy { KnownIssuesStore.preferences(context) }
+    private var knownIssuesHistory = KnownIssuesHistory()
+    private var knownIssueResults: Map<KnownIssue, IssueResult> = emptyMap()
 
     private val listener = object : OsnmaEngine.Listener {
         override fun onPublicKeyAuthenticated(key: OsnmaPublicKey) {
@@ -279,7 +304,10 @@ class OsnmaRepository @Inject constructor(
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
             context.getString(R.string.pref_key_osnma_enabled) -> executor.execute {
-                if (!isEnabled()) resetEngine()
+                if (!isEnabled()) {
+                    resetEngine()
+                    otherChecks.reset()
+                }
                 publish(force = true)
             }
             context.getString(R.string.pref_key_osnma_public_keys),
@@ -291,6 +319,11 @@ class OsnmaRepository @Inject constructor(
     }
 
     init {
+        // First task on the executor: nothing else there uses the history before it's loaded
+        executor.execute {
+            knownIssuesHistory = KnownIssuesStore.load(observationPrefs)
+            _state.value = _state.value.copy(knownIssuesHistory = knownIssuesHistory)
+        }
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
         // Republish regularly so that the UI notices when pages stop arriving
         executor.scheduleWithFixedDelay(
@@ -305,14 +338,22 @@ class OsnmaRepository @Inject constructor(
      * logs would keep showing the old session's results until the next page arrives.
      */
     private fun checkStalled() {
-        if (inavPages == 0L) return
-        if (lastArrivalMillis != 0L &&
-            SystemClock.elapsedRealtime() - lastArrivalMillis > RESET_GAP_MILLIS
-        ) {
+        if (inavPages == 0L && otherChecks.counts.messages == 0L) return
+        val now = SystemClock.elapsedRealtime()
+        if (lastArrivalMillis != 0L && now - lastArrivalMillis > RESET_GAP_MILLIS) {
             resetEngine()
             lastArrivalMillis = 0L
         }
+        resetOtherChecksAfterGap(now)
         publish(force = true)
+    }
+
+    /** Starts the checks of the GPS, BeiDou and GLONASS messages over after a long gap */
+    private fun resetOtherChecksAfterGap(now: Long) {
+        if (lastOtherArrivalMillis != 0L && now - lastOtherArrivalMillis > RESET_GAP_MILLIS) {
+            otherChecks.reset()
+            lastOtherArrivalMillis = 0L
+        }
     }
 
     private fun pagesStalled(): Boolean =
@@ -323,19 +364,48 @@ class OsnmaRepository @Inject constructor(
         prefs.getBoolean(context.getString(R.string.pref_key_osnma_enabled), true)
 
     /**
-     * Called for every navigation message received from the platform. Only Galileo E1-B I/NAV
-     * pages are used.
+     * Called for every navigation message received from the platform. OSNMA only uses Galileo
+     * E1-B I/NAV pages; those of GPS, BeiDou and GLONASS are checked for known issues.
      */
     fun onNavigationMessage(message: GnssNavigationMessage) {
-        if (message.type != GnssNavigationMessage.TYPE_GAL_I) return
+        if (message.type != GnssNavigationMessage.TYPE_GAL_I) {
+            checkOther(message)
+            return
+        }
         val arrival = SystemClock.elapsedRealtime()
         val wallClock = System.currentTimeMillis()
         val svid = message.svid
         val data = message.data ?: return
         val parityPassed = (message.status and GnssNavigationMessage.STATUS_PARITY_PASSED) != 0
-        // For Galileo I/NAV: subframe number in the frame (1-24)
+        // For Galileo I/NAV: subframe number in the frame (1-24) and word type (0-63)
         val subframeNumber = message.messageId
-        executor.execute { process(svid, data, parityPassed, arrival, wallClock, subframeNumber) }
+        val submessageId = message.submessageId
+        executor.execute {
+            process(svid, data, parityPassed, arrival, wallClock, subframeNumber, submessageId)
+        }
+    }
+
+    /** Looks for the known issues in the messages of GPS, BeiDou and GLONASS */
+    private fun checkOther(message: GnssNavigationMessage) {
+        val type = when (message.type) {
+            GnssNavigationMessage.TYPE_GPS_L1CA -> NavMessageChecks.Type.GPS
+            GnssNavigationMessage.TYPE_BDS_D1 -> NavMessageChecks.Type.BEIDOU_D1
+            GnssNavigationMessage.TYPE_GLO_L1CA -> NavMessageChecks.Type.GLONASS
+            else -> return
+        }
+        val data = message.data ?: return
+        val arrival = SystemClock.elapsedRealtime()
+        val svid = message.svid
+        val messageId = message.messageId
+        val submessageId = message.submessageId
+        val parityPassed = (message.status and GnssNavigationMessage.STATUS_PARITY_PASSED) != 0
+        executor.execute {
+            if (!isEnabled()) return@execute
+            resetOtherChecksAfterGap(arrival)
+            lastOtherArrivalMillis = arrival
+            otherChecks.add(type, svid, messageId, submessageId, parityPassed, data, arrival)
+            publish(force = false)
+        }
     }
 
     private fun process(
@@ -344,10 +414,18 @@ class OsnmaRepository @Inject constructor(
         parityPassed: Boolean,
         arrival: Long,
         wallClock: Long,
-        subframeNumber: Int
+        subframeNumber: Int,
+        submessageId: Int
     ) {
         if (!isEnabled()) return
-        val received = layout.read(data)
+        // After a long gap (tracking stopped), start over before reading the first page of the new
+        // session: TESLA keys can only be followed for about a day and the time anchors are stale
+        if (data.size >= InavPage.SIZE_BYTES &&
+            lastArrivalMillis != 0L && arrival - lastArrivalMillis > RESET_GAP_MILLIS
+        ) {
+            resetEngine()
+        }
+        val received = layout.read(data, submessageId)
         if (received == null) {
             pagesWrongSize++
             Log.w(
@@ -356,12 +434,6 @@ class OsnmaRepository @Inject constructor(
             )
             publish(force = false)
             return
-        }
-
-        // After a long gap (tracking stopped), start over: TESLA keys can only be followed for
-        // about a day and the time anchors are stale
-        if (lastArrivalMillis != 0L && arrival - lastArrivalMillis > RESET_GAP_MILLIS) {
-            resetEngine()
         }
         lastArrivalMillis = arrival
         inavPages++
@@ -384,25 +456,28 @@ class OsnmaRepository @Inject constructor(
         val pageArrival = assembled.arrivalMillis
         val pageWallClock = wallClock - (arrival - pageArrival)
 
-        // Some platforms might not fill in the CRC. If it fails on practically every page while
-        // the platform says the parity passed, rely on the platform instead. Pages that pass the
-        // CRC prove that it's filled in, so then the platform's flag isn't used.
+        // Some platforms might not fill in the CRC (leaving all 24 CRC bits zero). If the CRC
+        // fails on practically every page with a zero CRC field while the platform says parity
+        // passed, rely on the platform instead. Non-zero failing CRCs indicate bit errors or an
+        // unrecognized HAL byte layout that must not be fed raw into the time tracker and engine.
         if (!trustPlatformParity && page.isNominal) {
             crcChecked++
             if (!page.crcOk) {
                 crcFailures++
                 if (parityPassed) crcFailedButParityPassed++
+                if (page.receivedCrc == 0) crcZeroFailures++
             }
-            // Only if the platform says those pages are fine: otherwise they're just bit errors
             if (crcChecked >= 100 && crcFailures >= crcChecked * 99 / 100 &&
-                crcFailedButParityPassed > crcFailures * 9 / 10
+                crcFailedButParityPassed > crcFailures * 9 / 10 &&
+                crcZeroFailures > crcFailures * 9 / 10
             ) {
                 trustPlatformParity = true
-                Log.w(TAG, "I/NAV CRC failing on most pages; trusting platform parity status")
+                Log.w(TAG, "I/NAV CRC bits appear omitted (zero); trusting platform parity status")
             }
         }
-        // Corrupted pages must not reach the time tracker (wrong time stamps) or the engine
-        val valid = if (trustPlatformParity) parityPassed else page.crcOk
+        // Corrupted pages (and pages whose layout recovery failed) must not reach the time tracker
+        // or the engine
+        val valid = page.layoutValid && (if (trustPlatformParity) parityPassed else page.crcOk)
         if (!valid) {
             pagesCorrupted++
             // Shown in the page grid as arrived but unusable, placed by its arrival time
@@ -564,9 +639,11 @@ class OsnmaRepository @Inject constructor(
         estimator.reset()
         timeTracker.reset()
         assembler.reset()
+        if (layout.layout == null) layout.reset()
         inavPages = 0
         crcChecked = 0
         crcFailures = 0
+        crcZeroFailures = 0
         trustPlatformParity = false
         clockOffsetSeconds = null
         pagesWithoutTime = 0
@@ -581,6 +658,7 @@ class OsnmaRepository @Inject constructor(
         if (!force && now - lastPublishMillis < PUBLISH_INTERVAL_MILLIS) return
         lastPublishMillis = now
         val status = engine?.status()
+        checkKnownIssues(status)
         _state.value = OsnmaUiState(
             enabled = isEnabled(),
             status = status,
@@ -600,12 +678,43 @@ class OsnmaRepository @Inject constructor(
             inavSeenBefore = inavSeen,
             pagesRepaired = assembler.repaired,
             pagesRepeated = assembler.repeated,
-            layoutOffsetBits = layout.offsetBits,
+            dataLayout = layout.layout,
             timingUsesReceiverClock = timeTracker.usingReceiverClock,
             receiverClockStatus = receiverClockStatus,
             lastVerifiedKroot = lastVerifiedKroot,
-            estimate = estimator.update(status, status?.statistics?.subframeCompleteness)
+            estimate = estimator.update(status, status?.statistics?.subframeCompleteness),
+            knownIssueResults = knownIssueResults,
+            knownIssuesHistory = knownIssuesHistory
         )
+    }
+
+    /**
+     * Checks this session's data for the [KnownIssue]s, and adds the results to the history kept
+     * per Android build (saved only when something changed)
+     */
+    private fun checkKnownIssues(status: OsnmaStatus?) {
+        val stats = status?.statistics
+        knownIssueResults = KnownIssues.evaluate(
+            KnownIssueChecks(
+                pages = inavPages,
+                layout = layout.layout,
+                pagesRepeated = assembler.repeated,
+                subframeNumbersChecked = timeTracker.subframeNumbersChecked,
+                subframeNumbersWrong = timeTracker.subframeNumbersWrong,
+                lastPagesChecked = timeTracker.lastPagesChecked,
+                subframeNumbersNext = timeTracker.subframeNumbersNext,
+                // Only subframes that ended: one still being received isn't missing pages
+                subframesStarted = stats?.subframesEnded ?: 0,
+                subframesComplete = stats?.subframesCompletedCounted ?: 0,
+                other = otherChecks.counts
+            ),
+            previous = knownIssueResults
+        )
+        val updated = knownIssuesHistory.record(knownIssueResults)
+        if (updated != knownIssuesHistory) {
+            knownIssuesHistory = updated
+            KnownIssuesStore.save(observationPrefs, updated)
+        }
     }
 
     companion object {

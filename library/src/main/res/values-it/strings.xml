@@ -372,7 +372,7 @@ Sui device a doppia frequenza un satellite appare come \"usato per il posizionam
         <b>ID/PRN</b>
         - Identificativo del satellite (anche indicato con la sigla PRN).\n&#8226;\u0020
         <b>CF</b>
-        - Frequenza del segnale agganciato.E\' un\'etichetta (es, \"L1\") per indicare la frequenza del segnale agganciato. Se la frequenza è sconosciuta, verrà visualizzato il suo valore in MHz (disponibile su Android 8.0+, non supportato da tutti i dispositivi). Il nuovo segnale L1 del sistema GLONASS CDMA è indicato come \"L1-C\".\n&#8226;\u0020
+        - Frequenza del segnale agganciato.E\' un\'etichetta (es, \"L1\") per indicare la frequenza del segnale agganciato. Se la frequenza è sconosciuta, verrà visualizzato il suo valore in MHz (disponibile su Android 8.0+, non supportato da tutti i dispositivi). Il nuovo segnale L1 del sistema GLONASS CDMA è indicato come \"G1a\".\n&#8226;\u0020
         <b>SNR</b>
         - Signal-to-Noise Ratio (Android M e precedenti).
 Per ulteriori informazioni: https://bit.ly/SNR-CN0.\n&#8226;\u0020

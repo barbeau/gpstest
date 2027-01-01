@@ -17,9 +17,11 @@ package com.android.gpstest.library.model
 
 /**
  * Mirrors the GnssStatus class (https://developer.android.com/reference/android/location/GnssStatus),
- * but uses internal GnssType and SbasType values for GNSS and SBAS constellations
+ * but uses internal GnssType and SbasType values for GNSS and SBAS constellations. All values are
+ * in the constructor, so two are only equal if all of them are, and the screens also update when
+ * e.g. only the baseband C/N0 changed.
  */
-data class SatelliteStatus (
+data class SatelliteStatus @JvmOverloads constructor(
     val svid: Int,
     val gnssType: GnssType,
     var cn0DbHz: Float,
@@ -27,13 +29,15 @@ data class SatelliteStatus (
     val hasEphemeris: Boolean,
     val usedInFix: Boolean,
     var elevationDegrees: Float,
-    var azimuthDegrees: Float) {
-    var sbasType: SbasType = SbasType.UNKNOWN
-    var hasCarrierFrequency: Boolean = false
-    var carrierFrequencyHz: Double = 0.0
-    var hasBasebandCn0DbHz: Boolean = false
-    var basebandCn0DbHz: Float = NO_DATA
-
+    var azimuthDegrees: Float,
+    var sbasType: SbasType = SbasType.UNKNOWN,
+    var hasCarrierFrequency: Boolean = false,
+    var carrierFrequencyHz: Double = 0.0,
+    var hasBasebandCn0DbHz: Boolean = false,
+    var basebandCn0DbHz: Float = NO_DATA,
+    var hasCodeType: Boolean = false,
+    var codeType: String? = null,
+) {
     companion object {
         const val NO_DATA = 0.0f
     }

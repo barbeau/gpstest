@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (C) 2026 Sean J. Barbeau
+  ~
+  ~ Licensed under the Apache License, Version 2.0 (the "License");
+  ~ you may not use this file except in compliance with the License.
+  ~ You may obtain a copy of the License at
+  ~
+  ~      http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing, software
+  ~ distributed under the License is distributed on an "AS IS" BASIS,
+  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  ~ See the License for the specific language governing permissions and
+  ~ limitations under the License.
+  -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="13dp"
+    android:viewportWidth="240"
+    android:viewportHeight="130">
+    <path
+        android:fillColor="#012169"
+        android:pathData="M0,0h240v130H0z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M0,0L27.3,0L240,115.22L240,130L212.7,130L0,14.78z M240,0L240,14.78L27.3,130L0,130L0,115.22L212.7,0z" />
+    <path
+        android:fillColor="#C8102E"
+        android:pathData="M0,0L120,65L120,74.86L0,9.86z M240,130L120,65L120,55.14L240,120.14z M240,0L120,65L101.8,65L221.8,0z M0,130L120,65L138.2,65L18.2,130z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M98.33,0h43.34v130H98.33z M0,43.33h240v43.34H0z" />
+    <path
+        android:fillColor="#C8102E"
+        android:pathData="M107,0h26v130h-26z M0,52h240v26H0z" />
+</vector>
