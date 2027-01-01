@@ -75,10 +75,13 @@ object SignalErrorUtils {
     )
 
     private val QZSS_BANDS = listOf(
-        BandSpec("L1", "L1 (1575.42 MHz)", setOf("C", "E", "Z", "B"), multiSignalPreApi37 = true),
+        BandSpec("L1", "L1 (1575.42 MHz)", setOf("C", "E"), multiSignalPreApi37 = true),
         BandSpec("L1C", "L1C (1575.42 MHz)", setOf("S", "L", "X")),
+        BandSpec("L1S", "L1S (1575.42 MHz)", setOf("Z")),
+        BandSpec("L1Sb", "L1Sb (1575.42 MHz)", setOf("B")),
         BandSpec("L2", "L2 (1227.60 MHz)", setOf("S", "L", "X")),
-        BandSpec("L5", "L5/L5S (1176.45 MHz)", setOf("I", "Q", "X", "D", "P", "Z"), multiSignalPreApi37 = true),
+        BandSpec("L5", "L5 (1176.45 MHz)", setOf("I", "Q", "X"), multiSignalPreApi37 = true),
+        BandSpec("L5S", "L5S (1176.45 MHz)", setOf("D", "P", "Z")),
         BandSpec("L6", "L6 (1278.75 MHz)", setOf("S", "L", "X", "E", "Z"), multiSignalPreApi37 = true),
     )
 
