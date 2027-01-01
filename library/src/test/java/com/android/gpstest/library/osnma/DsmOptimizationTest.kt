@@ -2361,4 +2361,241 @@ class DsmOptimizationTest {
             assertTrue(optimized.statistics.teslaKeysVerified > baseline.statistics.teslaKeysVerified)
         }
     }
+
+    @Test
+    fun dsmAssembler_latePaddingAfterMarkVerified_acceptsValidAndReportsMismatch() {
+        val real = captureRealKroot()
+        val krootBytes = real.dsmKroot
+        val sigEnd = DsmKroot(krootBytes).signatureEndByte!!
+        val signedPrefix = krootBytes.copyOf(sigEnd)
+        val expectedPadding = krootBytes.copyOfRange(sigEnd, krootBytes.size)
+        val dsmId = 2
+        val t0 = Gst(1400, 0)
+
+        val assembler = DsmAssembler()
+        var completed: DsmAssembler.Completed? = null
+        for (pos in 0 until sigEnd) {
+            val res = assembler.write(
+                dsmId,
+                pos / DsmAssembler.BLOCK_BYTES,
+                pos % DsmAssembler.BLOCK_BYTES,
+                krootBytes[pos],
+                subframe = t0,
+                krootPaddingSkip = true
+            )
+            if (res != null) completed = res
+        }
+        assertNotNull(completed)
+        assertTrue(assembler.markVerified(dsmId, signedPrefix, completed!!.generation, expectedPadding))
+
+        var mismatches = 0
+        // Valid late padding byte (pos = sigEnd) is accepted silently without re-triggering
+        assertNull(
+            assembler.write(
+                dsmId,
+                sigEnd / DsmAssembler.BLOCK_BYTES,
+                sigEnd % DsmAssembler.BLOCK_BYTES,
+                krootBytes[sigEnd],
+                subframe = t0.addSeconds(30),
+                krootPaddingSkip = true,
+                onLatePaddingMismatch = { mismatches++ }
+            )
+        )
+        assertEquals(0, mismatches)
+        val exportedAfterValid = assembler.export()
+
+        // Corrupted late padding byte (pos = sigEnd + 1) invokes mismatch callback and is NOT stored
+        val badPos = sigEnd + 1
+        val badByte = (krootBytes[badPos].toInt() xor 0xFF).toByte()
+        assertNull(
+            assembler.write(
+                dsmId,
+                badPos / DsmAssembler.BLOCK_BYTES,
+                badPos % DsmAssembler.BLOCK_BYTES,
+                badByte,
+                subframe = t0.addSeconds(60),
+                krootPaddingSkip = true,
+                onLatePaddingMismatch = { mismatches++ }
+            )
+        )
+        assertEquals(1, mismatches)
+        assertEquals(
+            "Corrupted late padding byte must not pollute exported DSM bytes",
+            exportedAfterValid,
+            assembler.export()
+        )
+
+        // Confirmed mutation inside signedPrefix clears verifiedSigned and verifiedPadding
+        assertNull(
+            assembler.write(
+                dsmId,
+                0,
+                0,
+                (krootBytes[0].toInt() xor 0x10).toByte(),
+                subframe = t0.addSeconds(90),
+                krootPaddingSkip = true,
+                onLatePaddingMismatch = { mismatches++ }
+            )
+        )
+        assertEquals(1, mismatches)
+    }
+
+    @Test
+    fun engine_krootPaddingSkip_latePaddingMismatchEmitsWarningWithoutInvalidatingKroot() {
+        val real = captureRealKroot()
+        val krootBytes = real.dsmKroot
+        val nmaHeader = real.nmaHeader.toByte()
+        val sigEnd = DsmKroot(krootBytes).signatureEndByte!!
+        assertEquals(93, sigEnd)
+        val dsmId = 1
+        val sf0 = Gst(1400, 0)
+        val sf1 = Gst(1400, 30)
+        val sf2 = Gst(1400, 60)
+
+        val warnings = ArrayList<OsnmaEvent>()
+        val engine = OsnmaEngine(
+            Bits.fromHex(TestVectors.MERKLE_ROOT_1),
+            listOf(TestVectors.publicKey1()),
+            listener = object : OsnmaEngine.Listener {
+                override fun onEvent(event: OsnmaEvent) {
+                    if (event.type == OsnmaEvent.Type.WARNING) warnings.add(event)
+                }
+            },
+            config = OsnmaConfig()
+        )
+
+        // Feed bytes 0..92 only (blocks 0..6 full, block 7 pages 2..3) -> verifies early
+        for (b in 0 until 7) {
+            feedDsmBlock(
+                engine, svn = b + 1, subframe = sf0, nmaHeader = nmaHeader,
+                dsmId = dsmId, blockId = b, blockBytes = krootBytes.copyOfRange(b * 13, (b + 1) * 13)
+            )
+        }
+        val block7 = krootBytes.copyOfRange(7 * 13, 8 * 13)
+        feedDsmBlock(
+            engine, svn = 8, subframe = sf0, nmaHeader = nmaHeader,
+            dsmId = dsmId, blockId = 7, blockBytes = block7, pages = 2..3
+        )
+        assertEquals(1, engine.statistics.krootVerified)
+        assertEquals(1, engine.optimizationStatistics.krootVerifiedWithoutPadding)
+        assertTrue(warnings.isEmpty())
+
+        // Valid late padding byte (block 7 index 2 = page 4) -> no warning, no duplicate verify
+        feedDsmBlock(
+            engine, svn = 8, subframe = sf1, nmaHeader = nmaHeader,
+            dsmId = dsmId, blockId = 7, blockBytes = block7, pages = 4..4
+        )
+        assertEquals(1, engine.statistics.krootVerified)
+        assertEquals(0, engine.statistics.krootFailed)
+        assertTrue(warnings.isEmpty())
+        val exportBeforeBadPad = engine.exportDsm()
+
+        // Corrupted late padding byte (block 7 index 3 = page 5) -> warning emitted, KROOT stays valid
+        val badBlock7 = block7.copyOf().also { it[3] = (it[3].toInt() xor 0xFF).toByte() }
+        feedDsmBlock(
+            engine, svn = 8, subframe = sf2, nmaHeader = nmaHeader,
+            dsmId = dsmId, blockId = 7, blockBytes = badBlock7, pages = 5..5
+        )
+        assertEquals(1, engine.statistics.krootVerified)
+        assertEquals(0, engine.statistics.krootFailed)
+        assertNotNull(engine.status().teslaKey)
+        assertTrue(
+            "Expected late DSM-KROOT padding mismatch warning, got: $warnings",
+            warnings.any { it.message.contains("padding mismatch", ignoreCase = true) }
+        )
+        assertEquals(exportBeforeBadPad, engine.exportDsm())
+    }
+
+    @Test
+    fun dsmAssembler_exportImport_persistsFirstSeenSubframeAndBackwardCompat() {
+        val t0 = Gst(1400, 3600)
+        val exporter = DsmAssembler()
+        exporter.write(2, 0, 1, 0x11, subframe = t0)
+        exporter.write(12, 0, 1, 0x22, subframe = t0)
+        val saved = exporter.export()
+        assertTrue("Expected persisted firstSeenSubframe in export: $saved", saved.contains("2@1400.3600:"))
+        assertTrue("Expected persisted firstSeenSubframe in export: $saved", saved.contains("12@1400.3600:"))
+
+        // Round-trip preserves firstSeenSubframe identically
+        val restored = DsmAssembler()
+        restored.import(saved)
+        assertEquals(saved, restored.export())
+
+        // Persisted age is enforced immediately without granting a fresh 1 h window on restart
+        assertEquals(0, restored.expireStale(t0.addSeconds(DsmAssembler.KROOT_EXPIRY_SECONDS)))
+        assertNotNull(restored.progress(2))
+        assertEquals(1, restored.expireStale(t0.addSeconds(DsmAssembler.KROOT_EXPIRY_SECONDS + 30)))
+        assertNull(restored.progress(2))
+        assertNotNull(restored.progress(12))
+
+        // PKR still expires at 13 h from persisted t0, making export() empty
+        assertEquals(1, restored.expireStale(t0.addSeconds(DsmAssembler.PKR_EXPIRY_SECONDS + 30)))
+        assertNull(restored.progress(12))
+        assertEquals("", restored.export())
+
+        // Legacy untimestamped export string remains backward compatible
+        val legacy = DsmAssembler()
+        legacy.import("2:0=2/00110000000000000000000000")
+        assertNotNull(legacy.progress(2))
+        assertEquals("2:0=2/00110000000000000000000000", legacy.export())
+
+        // Malformed timestamp is rejected safely (entries cleared)
+        val bad = DsmAssembler()
+        bad.import("2@bad:0=2/00110000000000000000000000")
+        assertEquals("", bad.export())
+    }
+
+    @Test
+    fun engine_dsmExpiry_persistedAcrossRestartAndExportBecomesEmpty() {
+        val real = captureRealKroot()
+        val krootBytes = real.dsmKroot
+        val nmaHeader = real.nmaHeader.toByte()
+        val dsmId = 1
+        val t0 = Gst(1400, 0)
+
+        // Session 1: collect blocks 0..3 at t0 (incomplete) and export
+        val session1 = OsnmaEngine(
+            Bits.fromHex(TestVectors.MERKLE_ROOT_1),
+            listOf(TestVectors.publicKey1()),
+            config = OsnmaConfig()
+        )
+        for (b in 0 until 4) {
+            feedDsmBlock(
+                session1, svn = b + 1, subframe = t0, nmaHeader = nmaHeader,
+                dsmId = dsmId, blockId = b, blockBytes = krootBytes.copyOfRange(b * 13, (b + 1) * 13)
+            )
+        }
+        val saved = session1.exportDsm()
+        assertTrue(saved.startsWith("1@1400.0:"))
+
+        // Session 2a: restart 30 min later (within 1 h) -> restored blocks survive and KROOT completes
+        val session2a = OsnmaEngine(
+            Bits.fromHex(TestVectors.MERKLE_ROOT_1),
+            listOf(TestVectors.publicKey1()),
+            storedDsm = saved,
+            config = OsnmaConfig()
+        )
+        val t30m = t0.addSeconds(1800)
+        for (b in 4 until 8) {
+            feedDsmBlock(
+                session2a, svn = b + 1, subframe = t30m, nmaHeader = nmaHeader,
+                dsmId = dsmId, blockId = b, blockBytes = krootBytes.copyOfRange(b * 13, (b + 1) * 13)
+            )
+        }
+        assertEquals(1, session2a.statistics.krootVerified)
+
+        // Session 2b: restart 61 min later (> 1 h) -> restored partial KROOT expires and exportDsm() is empty
+        val session2b = OsnmaEngine(
+            Bits.fromHex(TestVectors.MERKLE_ROOT_1),
+            listOf(TestVectors.publicKey1()),
+            storedDsm = saved,
+            config = OsnmaConfig()
+        )
+        val t61m = t0.addSeconds(DsmAssembler.KROOT_EXPIRY_SECONDS + 60)
+        // Only page 0 arrives and subframe flushes -> expireStale drops expired restored KROOT
+        session2b.feedPage(1, t61m.addSeconds(1), buildDsmPage(nmaHeader))
+        session2b.flushSubframe()
+        assertEquals("", session2b.exportDsm())
+        assertNull(session2b.status().krootProgress)
+    }
 }

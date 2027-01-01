@@ -260,9 +260,11 @@ OSNMA messages page by page instead of waiting for complete 30 s subframes:
   infers its block ID from the same satellite's adjacent subframe (up to 30 s back or ahead) once
   the other satellites agree on the DSM ID. Inferred bytes are never saved between sessions and are
   dropped if verification fails. Verification starts as soon as all bytes through the ECDSA
-  signature have arrived, without waiting for the trailing padding bytes (any padding already
-  received at verification time is still checked). Incomplete in-memory DSM buffers expire after
-  1 hour for DSM-KROOT and 13 hours for DSM-PKR within a session.
+  signature have arrived, without waiting for the trailing padding bytes; padding received at
+  verification time is checked before acceptance, and late trailing padding bytes arriving
+  afterward are validated against the expected padding with a warning on mismatch. Incomplete DSM
+  buffers expire after 1 hour for DSM-KROOT and 13 hours for DSM-PKR, with their start time
+  persisted across sessions.
 - **TESLA keys from several satellites, with 16-bit key search.** All satellites transmit the same
   TESLA key in a subframe, so it's put together from the pages of any of them. When a subframe ends
   with a single key page missing across all satellites and that page carries at most 16 bits of the
@@ -295,11 +297,13 @@ OSNMA messages page by page instead of waiting for complete 30 s subframes:
   DSM-KROOT") and, with OSNMA file logging on, to the CSV file (see [LOGGING.md](LOGGING.md)),
   so it can be built into a later version (`GalileoKeys.kt`).
 - **Root key parts kept between sessions.** The parts of the TESLA root key (DSM-KROOT) and of
-  public key messages received so far are saved every minute and when tracking stops. The next
-  session continues collecting where the last one stopped, which matters on phones that miss
-  most pages. Saved parts older than 3 days are ignored. They can't do harm: a message is only
-  used once its signature or Merkle tree path checks out, and if the check fails, the saved
-  parts are dropped and the message is collected again from the signal.
+  public key messages received so far are saved every minute and when tracking stops (and cleared
+  when stale entries expire). The next session continues collecting where the last one stopped,
+  which matters on phones that miss most pages. Saved incomplete entries carry their first-seen
+  time so the 1-hour (DSM-KROOT) and 13-hour (DSM-PKR) expiry limits span sessions, with a 3-day
+  fallback limit on the stored snapshot. They can't do harm: a message is only used once its
+  signature or Merkle tree path checks out, and if the check fails, the saved parts are dropped
+  and the message is collected again from the signal.
 
 On the GSC test data with pages dropped at random, authentication still works when most pages
 are missing (24 satellites at 30 % loss, 17 satellites at 70 % loss), where complete subframes

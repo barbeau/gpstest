@@ -306,4 +306,151 @@ class OsnmaMackFieldExtractionTest {
         )
         assertEquals("Expected BASELINE to skip MACSEQ without page 0", 0, corruptBase.statistics.mackFailed)
     }
+
+    /**
+     * When page 0 is missing (`tag0Received == false`) and MACSEQ fails on a partial MACK,
+     * flexible tags must be skipped and `mackFailed` incremented, while eligible fixed tags in
+     * the same subframe still verify (preserving `master` behavior). When page 0 IS present
+     * (`tag0Received == true`), a corrupted MACSEQ still rejects the whole MACK.
+     */
+    @Test
+    fun dropPage0_corruptedMacseq_skipsFlexTagsButStillVerifiesFixedTags() {
+        val sf0 = Gst(1400, 0)
+        val sf1 = Gst(1400, 30) // msg = 1; MACLT 34: index 1 = FLX, index 2 = F00E (fixed cross-auth CED)
+        val sf2 = Gst(1400, 60)
+        val nmaHeaderOperational = ((NmaStatus.OPERATIONAL.ordinal shl 6) or (1 shl 4) or
+            (Cpks.NOMINAL.ordinal shl 1)).toByte()
+        val ts = 40
+        val step = ts + 16
+        val chain = TeslaChain(
+            chainId = 1,
+            hashFunction = HashFunction.SHA_256,
+            macFunction = MacFunction.HMAC_SHA_256,
+            keySizeBytes = 16,
+            tagSizeBits = ts,
+            macLookupTable = 34,
+            alpha = 0x112233445566L
+        )
+        val k2 = TeslaKey(Bits.fromHex("0123456789ABCDEF1020304050607080"), chain, sf2)
+        val k1 = k2.previous()
+        val k0 = k1.previous()
+
+        // Build valid CED words WT 1..5 for satellite 6 (cross-authenticated by satellite 5)
+        val navWords = (1..5).map { wt ->
+            ByteArray(16).also {
+                Bits.write(it, 0, 6, wt.toLong())
+                it[3] = (0x20 + wt).toByte()
+            }
+        }
+        val navStore = NavDataStore()
+        navWords.forEach { navStore.feed(6, sf0, it) }
+        val cedBits = navStore.cedAndStatus(6, sf0)!!.bits
+
+        fun buildWordPage(word: ByteArray): InavPage {
+            val bits = ByteArray(InavPage.SIZE_BYTES)
+            Bits.set(bits, 0, 0)
+            Bits.set(bits, 1, 0)
+            Bits.copy(word, 0, bits, 2, 112)
+            Bits.set(bits, 114, 1)
+            Bits.set(bits, 115, 0)
+            Bits.copy(word, 112, bits, 116, 16)
+            val crc = Crc24q.compute(bits, 0, 196)
+            Bits.write(bits, 196, 24, crc.toLong())
+            return InavPage.fromAndroid(bits)!!
+        }
+
+        // Build MACK for sf1 (prna = 5):
+        // - Index 1 (FLX): valid dummy tag (COP = 0)
+        // - Index 2 (F00E fixed cross-auth CED): valid real tag for PRND = 6 (COP = 2)
+        val mack = ByteArray(SubframeLayout.MACK_BYTES)
+        val tag1Offset = step
+        val tag1InfoOffset = tag1Offset + ts
+        Bits.write(mack, tag1InfoOffset, 8, 5L)
+        Bits.write(mack, tag1InfoOffset + 8, 4, 0L)
+        Bits.write(mack, tag1InfoOffset + 12, 4, 0L)
+        val macseqInput = BitWriter(64)
+            .put(5L, 8)
+            .put(sf1.wn.toLong(), 12)
+            .put(sf1.tow.toLong(), 20)
+            .putBits(mack, tag1InfoOffset, 16)
+            .toByteArray()
+        val validMacseq = Bits.read(OsnmaCrypto.hmacSha256(k2.data, macseqInput), 0, 12)
+        // Corrupt MACSEQ so verifyMacseq fails
+        Bits.write(mack, ts, 12, validMacseq xor 1L)
+
+        // Valid FLX dummy Tag 1 (ctr = 2)
+        val tag1Input = BitWriter(96)
+            .put(5L, 8)
+            .put(5L, 8)
+            .put(sf1.wn.toLong(), 12)
+            .put(sf1.tow.toLong(), 20)
+            .put(2L, 8)
+            .put(NmaStatus.OPERATIONAL.ordinal.toLong(), 2)
+            .putZeros(NavDataStore.CED_BITS)
+            .toByteArray()
+        Bits.copy(OsnmaCrypto.hmacSha256(k2.data, tag1Input), 0, mack, tag1Offset, ts)
+
+        // Valid Fixed Tag 2 (F00E: PRND = 6 != PRNA = 5, ADKD = 0, COP = 2, ctr = 3)
+        val tag2Offset = 2 * step
+        val tag2InfoOffset = tag2Offset + ts
+        Bits.write(mack, tag2InfoOffset, 8, 6L)
+        Bits.write(mack, tag2InfoOffset + 8, 4, 0L)
+        Bits.write(mack, tag2InfoOffset + 12, 4, 2L)
+        val tag2Input = BitWriter(96)
+            .put(6L, 8)
+            .put(5L, 8)
+            .put(sf1.wn.toLong(), 12)
+            .put(sf1.tow.toLong(), 20)
+            .put(3L, 8)
+            .put(NmaStatus.OPERATIONAL.ordinal.toLong(), 2)
+            .putBits(cedBits, 0, NavDataStore.CED_BITS)
+            .toByteArray()
+        Bits.copy(OsnmaCrypto.hmacSha256(k2.data, tag2Input), 0, mack, tag2Offset, ts)
+
+        val mackSf2 = ByteArray(SubframeLayout.MACK_BYTES)
+        Bits.copy(k2.data, 0, mackSf2, chain.keyOffsetBits, chain.keySizeBits)
+
+        fun runCase(includePage0OnSvn5: Boolean): OsnmaEngine {
+            val engine = OsnmaEngine(
+                merkleRoot = null,
+                storedKey = k0.toStored(),
+                config = OsnmaConfig.BASELINE.copy(mackFieldExtraction = true)
+            )
+            // Feed satellite 6's CED words in sf0
+            navWords.forEachIndexed { i, w ->
+                engine.feedPage(6, sf0.addSeconds(1 + 2 * i), buildWordPage(w))
+            }
+            // Satellite 7 provides page 0 of sf1 so NMA header is known without altering E06's CED
+            engine.feedPage(7, sf1.addSeconds(1), buildNominalPage(nmaHeaderOperational, ByteArray(4)))
+            // Satellite 5 delivers sf1 pages covering MACSEQ, FLX Tag 1, and Fixed Tag 2 (bits 0..167 -> pages 0..5)
+            val startPage = if (includePage0OnSvn5) 0 else 1
+            for (p in startPage..5) {
+                val hdr = if (p == 0) nmaHeaderOperational else 0x01
+                val mackSlice = mack.copyOfRange(p * 4, p * 4 + 4)
+                engine.feedPage(5, sf1.addSeconds(1 + 2 * p), buildNominalPage(hdr, mackSlice))
+            }
+            // Satellite 5 delivers sf2 carrying k2
+            for (p in 0 until SubframeLayout.PAGES) {
+                val hdr = if (p == 0) nmaHeaderOperational else 0x01
+                val mackSlice = mackSf2.copyOfRange(p * 4, p * 4 + 4)
+                engine.feedPage(5, sf2.addSeconds(1 + 2 * p), buildNominalPage(hdr, mackSlice))
+            }
+            engine.flushSubframe()
+            return engine
+        }
+
+        // 1) Page 0 missing (!tag0Received): MACSEQ failure skips FLX Tag 1, but Fixed Tag 2 authenticates E06
+        val partial = runCase(includePage0OnSvn5 = false)
+        assertEquals(1, partial.statistics.mackFailed)
+        assertEquals(0, partial.statistics.dummyTagsOk)
+        assertEquals(1, partial.statistics.tagsOkAdkd0)
+        assertEquals(0, partial.statistics.tagsFailed)
+        assertTrue(partial.status().satellites.first { it.svn == 6 }.cedAuthenticated)
+
+        // 2) Page 0 present (tag0Received): MACSEQ failure still rejects the whole MACK
+        val withTag0 = runCase(includePage0OnSvn5 = true)
+        assertEquals(1, withTag0.statistics.mackFailed)
+        assertEquals(0, withTag0.statistics.dummyTagsOk)
+        assertEquals(0, withTag0.statistics.tagsOkAdkd0)
+    }
 }

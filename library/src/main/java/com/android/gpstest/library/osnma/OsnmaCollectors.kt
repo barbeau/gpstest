@@ -199,6 +199,8 @@ internal class DsmAssembler {
         var lastProcessed: ByteArray? = null
         var lastProcessedPaddingMask: Int = 0
         var verifiedSigned: ByteArray? = null
+        /** Canonical trailing padding bytes (`sigEnd until totalBytes`) for a verified KROOT */
+        var verifiedPadding: ByteArray? = null
     }
 
     private val entries = HashMap<Int, Entry>()
@@ -245,7 +247,8 @@ internal class DsmAssembler {
         value: Byte,
         subframe: Gst? = null,
         inferred: Boolean = false,
-        krootPaddingSkip: Boolean = false
+        krootPaddingSkip: Boolean = false,
+        onLatePaddingMismatch: (() -> Unit)? = null
     ): Completed? {
         if (subframe != null) expireStale(subframe)
         val entry = entries.getOrPut(dsmId) { Entry(nextGeneration++) }
@@ -261,15 +264,28 @@ internal class DsmAssembler {
         }
         val block = entry.blocks[blockId]
             ?: ByteArray(BLOCK_BYTES).also { entry.blocks[blockId] = it }
-        val prefixPos = blockId * BLOCK_BYTES + index
+        val pos = blockId * BLOCK_BYTES + index
         val verified = entry.verifiedSigned
-        if (!inferred && verified != null && prefixPos < verified.size &&
-            verified[prefixPos] != value
+        if (!inferred && verified != null && pos < verified.size &&
+            verified[pos] != value
         ) {
             entry.verifiedSigned = null
+            entry.verifiedPadding = null
             entry.lastProcessed = null
             entry.lastProcessedPaddingMask = 0
             entry.firstSeenSubframe = subframe
+        } else if (verified != null && pos >= verified.size) {
+            val expectedPad = entry.verifiedPadding
+            val padIdx = pos - verified.size
+            if (expectedPad != null && padIdx in expectedPad.indices &&
+                expectedPad[padIdx] != value
+            ) {
+                // Late trailing padding byte arrived after early verification and does not match
+                // the canonical ICD Eq. 7 padding: report mismatch without corrupting stored bytes
+                // or invalidating the already ECDSA-verified prefix.
+                onLatePaddingMismatch?.invoke()
+                return null
+            }
         }
         block[index] = value
         entry.masks[blockId] = entry.masks[blockId] or bit
@@ -386,13 +402,21 @@ internal class DsmAssembler {
 
     /**
      * Records the verified signed prefix so arriving trailing padding does not re-trigger, and
-     * clears inferred flags on the cryptographically verified bytes. Does nothing if the entry
-     * was replaced (different [generation]) or its assembled bytes no longer match [signedBytes].
+     * clears inferred flags on the cryptographically verified bytes. When [expectedPadding] is
+     * provided (DSM-KROOT canonical padding), trailing padding bytes arriving later are checked
+     * against it in [write]. Does nothing if the entry was replaced (different [generation]) or
+     * its assembled bytes no longer match [signedBytes].
      */
-    fun markVerified(dsmId: Int, signedBytes: ByteArray, generation: Long? = null): Boolean {
+    fun markVerified(
+        dsmId: Int,
+        signedBytes: ByteArray,
+        generation: Long? = null,
+        expectedPadding: ByteArray? = null
+    ): Boolean {
         val entry = entries[dsmId] ?: return false
         if (!ownsEntry(entry, generation, signedBytes)) return false
         entry.verifiedSigned = signedBytes.copyOf()
+        entry.verifiedPadding = expectedPadding?.copyOf()
         for (pos in signedBytes.indices) {
             val b = pos / BLOCK_BYTES
             val bit = 1 shl (pos % BLOCK_BYTES)
@@ -426,6 +450,7 @@ internal class DsmAssembler {
             entry.lastProcessed = null
             entry.lastProcessedPaddingMask = 0
             entry.verifiedSigned = null
+            entry.verifiedPadding = null
         }
         return evicted
     }
@@ -488,12 +513,15 @@ internal class DsmAssembler {
         entry.lastProcessed = null
         entry.lastProcessedPaddingMask = 0
         entry.verifiedSigned = null
+        entry.verifiedPadding = null
     }
 
     /**
      * Collected bytes as text, to continue collecting in a later session. Format: entries
-     * separated by ';', each "dsmId:blockId=maskHex/bytesHex,...". Excludes unverified inferred
-     * bytes so they are not persisted across sessions.
+     * separated by ';', each "dsmId[@wn.tow]:blockId=maskHex/bytesHex,..." where the optional
+     * `@wn.tow` records [Entry.firstSeenSubframe] so 1 h (KROOT) / 13 h (PKR) expiry persists
+     * across restarts. Excludes unverified inferred bytes so they are not persisted across
+     * sessions.
      */
     fun export(): String = entries.entries.sortedBy { it.key }.mapNotNull { (id, e) ->
         val blocks = (0 until MAX_BLOCKS).mapNotNull { b ->
@@ -508,7 +536,12 @@ internal class DsmAssembler {
                 "$b=${Integer.toHexString(exportMask)}/${Bits.toHex(bytes)}"
             }
         }.joinToString(",")
-        if (blocks.isEmpty()) null else "$id:$blocks"
+        if (blocks.isEmpty()) {
+            null
+        } else {
+            val header = e.firstSeenSubframe?.let { "$id@${it.wn}.${it.tow}" } ?: "$id"
+            "$header:$blocks"
+        }
     }.joinToString(";")
 
     /** Restores bytes saved with [export]; invalid text is ignored */
@@ -516,9 +549,19 @@ internal class DsmAssembler {
         try {
             for (part in text.split(';')) {
                 if (part.isBlank()) continue
-                val id = part.substringBefore(':').toInt()
+                val header = part.substringBefore(':')
+                val id = header.substringBefore('@').toInt()
                 if (id !in 0 until MAX_BLOCKS) continue
                 val entry = Entry(nextGeneration++)
+                if ('@' in header) {
+                    val gstParts = header.substringAfter('@').split('.')
+                    require(gstParts.size == 2)
+                    val wn = gstParts[0].toInt()
+                    val tow = gstParts[1].toInt()
+                    require(wn >= 0 && tow in 0 until Gst.SECS_IN_WEEK)
+                    entry.firstSeenSubframe = Gst(wn, tow)
+                }
+                var importedAny = false
                 for (block in part.substringAfter(':').split(',')) {
                     if (block.isBlank()) continue
                     val blockId = block.substringBefore('=').toInt()
@@ -528,8 +571,9 @@ internal class DsmAssembler {
                     entry.blocks[blockId] = bytes
                     entry.masks[blockId] = mask and FULL_BLOCK
                     entry.restoredMasks[blockId] = mask and FULL_BLOCK
+                    importedAny = true
                 }
-                entries[id] = entry
+                if (importedAny) entries[id] = entry
             }
         } catch (e: Exception) {
             entries.clear()

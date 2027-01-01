@@ -232,6 +232,7 @@ class OsnmaRepository @Inject constructor(
     private var engineKeys: Set<String> = emptySet()
     private var lastKeySaveMillis = 0L
     private var lastDsmSaveMillis = 0L
+    private var lastSavedDsm: String? = null
     private var lastVerifiedKroot: String? = null
     private var pagesWithoutTime = 0L
     private var pagesWrongSize = 0L
@@ -448,11 +449,19 @@ class OsnmaRepository @Inject constructor(
      */
     private fun saveDsm(e: OsnmaEngine, force: Boolean) {
         val now = SystemClock.elapsedRealtime()
-        if (!force && now - lastDsmSaveMillis < KEY_SAVE_INTERVAL_MILLIS) return
+        if (!force && lastDsmSaveMillis != 0L && now - lastDsmSaveMillis < KEY_SAVE_INTERVAL_MILLIS) {
+            return
+        }
         lastDsmSaveMillis = now
         if (OsnmaKeyStore.isRevoked(context, prefs)) return
         val dsm = e.exportDsm()
-        if (dsm.isNotEmpty()) OsnmaKeyStore.saveDsm(context, prefs, dsm)
+        if (dsm == lastSavedDsm) return
+        if (dsm.isEmpty()) {
+            OsnmaKeyStore.clearDsm(context, prefs)
+        } else {
+            OsnmaKeyStore.saveDsm(context, prefs, dsm)
+        }
+        lastSavedDsm = dsm
     }
 
     /**
@@ -525,12 +534,14 @@ class OsnmaRepository @Inject constructor(
     private fun newEngine(): OsnmaEngine {
         val keys = OsnmaKeyStore.publicKeys(context, prefs)
         engineKeys = keys.map { it.fingerprint() }.toSet()
+        val storedDsm = OsnmaKeyStore.dsm(context, prefs)
+        lastSavedDsm = storedDsm ?: ""
         return OsnmaEngine(
             merkleRoot = OsnmaKeyStore.merkleRoot(context, prefs),
             initialKeys = keys,
             listener = listener,
             storedKey = OsnmaKeyStore.teslaKey(context, prefs),
-            storedDsm = OsnmaKeyStore.dsm(context, prefs),
+            storedDsm = storedDsm,
             builtInKroots = GalileoKeys.builtInKroots(),
             timeSync = TimeSync.forOffset(clockOffsetSeconds)
         )
@@ -547,7 +558,7 @@ class OsnmaRepository @Inject constructor(
         if (root == null || !fingerprints.containsAll(engineKeys)) {
             // Keys were removed or revoked: start over without them. Pages keep coming, so the
             // engine is recreated with the current material on the next one.
-            resetEngine()
+            resetEngine(saveCurrentDsm = false)
         } else {
             e.setMerkleRoot(root)
             keys.forEach { e.addPublicKey(it) }
@@ -558,9 +569,11 @@ class OsnmaRepository @Inject constructor(
     /** Estimates when the first satellite will be authenticated, from the published status */
     private val estimator = OsnmaEstimator()
 
-    private fun resetEngine() {
-        engine?.let { saveDsm(it, force = true) }
+    private fun resetEngine(saveCurrentDsm: Boolean = true) {
+        if (saveCurrentDsm) engine?.let { saveDsm(it, force = true) }
         engine = null
+        lastSavedDsm = null
+        lastDsmSaveMillis = 0L
         estimator.reset()
         timeTracker.reset()
         assembler.reset()

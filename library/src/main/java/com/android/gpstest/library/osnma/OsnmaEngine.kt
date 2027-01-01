@@ -561,7 +561,14 @@ class OsnmaEngine internal constructor(
             value = pages.hkroot[page],
             subframe = if (config.dsmExpiry) gst else null,
             inferred = inferred,
-            krootPaddingSkip = config.krootPaddingSkip
+            krootPaddingSkip = config.krootPaddingSkip,
+            onLatePaddingMismatch = {
+                event(
+                    gst,
+                    OsnmaEvent.Type.WARNING,
+                    "Late DSM-KROOT padding mismatch for DSM $dsmId"
+                )
+            }
         ) ?: return
         if (completed.isPkr) {
             processDsmPkr(DsmPkr(completed.data), gst, completed.id, completed.generation)
@@ -723,8 +730,13 @@ class OsnmaEngine internal constructor(
         stats.krootVerified++
         if (hasMissingPadding) optStats.krootVerifiedWithoutPadding++
         val canonicalData = if (hasMissingPadding) dsm.withFilledPadding(header) else dsm.data.copyOf()
+        val expectedPadding = if (canonicalData.size > signedPrefix.size) {
+            canonicalData.copyOfRange(signedPrefix.size, canonicalData.size)
+        } else {
+            null
+        }
         dsmId?.let { id ->
-            dsmAssembler.markVerified(id, signedPrefix, generation)
+            dsmAssembler.markVerified(id, signedPrefix, generation, expectedPadding)
         }
         makePubKeyCurrent(pkid)
         // The KROOT is the key of the subframe before WN_K / TOWH_K
@@ -1222,9 +1234,11 @@ class OsnmaEngine internal constructor(
             if (!macseqKey.verifyMacseq(mack, prna, gstMack)) {
                 stats.mackFailed++
                 event(gstMack, OsnmaEvent.Type.ERROR, "Wrong MACSEQ from E%02d".format(prna))
-                return
+                if (tag0Received) return
+                false
+            } else {
+                true
             }
-            true
         } else false
 
         val usable = ArrayList<Int>()
