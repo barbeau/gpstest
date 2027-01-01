@@ -25,7 +25,6 @@ import com.android.gpstest.library.util.SatelliteUtil.toSatelliteGroup
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -143,53 +142,34 @@ class NavicSignalTest {
     }
 
     @Test
-    fun irnssSiblingCodeTypeXAlongsideL5OnSameSvidDisambiguatesToL1InEitherOrder() {
-        // Verify both (A then X) and (X then A) orderings, plus standalone "X" staying L5,
-        // plus an SVID that already reports explicit 1575.42 MHz L1 keeping its 1176.45 MHz "X" as L5.
+    fun irnss117645MhzCodeTypeXStaysL5EvenAlongsideSiblingL5Sps() {
+        // Per RINEX v4.01 Table 16 and GnssMeasurement.getCodeType(), "X" at 1176.45 MHz is valid
+        // NavIC L5 (B+C) Restricted Service as well as L1 Data+Pilot at 1575.42 MHz, so without an
+        // L1 frequency or L1-exclusive codeType ("D"/"P"), 1176.45 MHz + "X" must remain "L5".
         val reader = FakeGnssStatusReader(
             listOf(
-                // SVID 10: A then X -> L5, L1
                 RawSignal(svid = 10, constellation = GnssStatus.CONSTELLATION_IRNSS, cfHz = 1176450000f, codeType = "A"),
                 RawSignal(svid = 10, constellation = GnssStatus.CONSTELLATION_IRNSS, cfHz = 1176450000f, codeType = "X"),
-                // SVID 12 (NVS-03): X then A -> L1, L5
-                RawSignal(svid = 12, constellation = GnssStatus.CONSTELLATION_IRNSS, cfHz = 1176450000f, codeType = "X"),
-                RawSignal(svid = 12, constellation = GnssStatus.CONSTELLATION_IRNSS, cfHz = 1176450000f, codeType = "A"),
-                // SVID 2: standalone 1176.45 MHz with "X" (no sibling L5 A/B/C) -> stays L5
-                RawSignal(svid = 2, constellation = GnssStatus.CONSTELLATION_IRNSS, cfHz = 1176450000f, codeType = "X"),
-                // SVID 11: already has explicit 1575.42 MHz L1 ("X"), so 1176.45 MHz "X" is not promoted to L1
-                RawSignal(svid = 11, constellation = GnssStatus.CONSTELLATION_IRNSS, cfHz = 1575420000f, codeType = "X"),
-                RawSignal(svid = 11, constellation = GnssStatus.CONSTELLATION_IRNSS, cfHz = 1176450000f, codeType = "A"),
-                RawSignal(svid = 11, constellation = GnssStatus.CONSTELLATION_IRNSS, cfHz = 1176450000f, codeType = "X"),
+                RawSignal(svid = 10, constellation = GnssStatus.CONSTELLATION_IRNSS, cfHz = 1176450000f, codeType = "D"),
             )
         )
 
         val api37Statuses = SatelliteUtil.toSatelliteStatus(reader, Build.VERSION_CODES.CINNAMON_BUN)
         assertEquals("L5", CarrierFreqUtils.getCarrierFrequencyLabel(api37Statuses[0], Build.VERSION_CODES.CINNAMON_BUN))
-        assertEquals("L1", CarrierFreqUtils.getCarrierFrequencyLabel(api37Statuses[1], Build.VERSION_CODES.CINNAMON_BUN))
+        assertEquals("L5", CarrierFreqUtils.getCarrierFrequencyLabel(api37Statuses[1], Build.VERSION_CODES.CINNAMON_BUN))
         assertEquals("L1", CarrierFreqUtils.getCarrierFrequencyLabel(api37Statuses[2], Build.VERSION_CODES.CINNAMON_BUN))
-        assertEquals("L5", CarrierFreqUtils.getCarrierFrequencyLabel(api37Statuses[3], Build.VERSION_CODES.CINNAMON_BUN))
-        assertEquals("L5", CarrierFreqUtils.getCarrierFrequencyLabel(api37Statuses[4], Build.VERSION_CODES.CINNAMON_BUN))
-        assertEquals("L1", CarrierFreqUtils.getCarrierFrequencyLabel(api37Statuses[5], Build.VERSION_CODES.CINNAMON_BUN))
-        assertEquals("L5", CarrierFreqUtils.getCarrierFrequencyLabel(api37Statuses[6], Build.VERSION_CODES.CINNAMON_BUN))
-        assertEquals("L5", CarrierFreqUtils.getCarrierFrequencyLabel(api37Statuses[7], Build.VERSION_CODES.CINNAMON_BUN))
 
-        // Raw HAL values remain untouched for CSV Status logging
-        assertEquals(1176450000f.toDouble(), api37Statuses[1].carrierFrequencyHz, 0.0)
-        assertEquals("X", api37Statuses[1].codeType)
+        // Duplicate L5 ("X") is recorded in duplicateCarrierStatuses with its codeType for diagnostics
+        val group = api37Statuses.toSatelliteGroup(Build.VERSION_CODES.CINNAMON_BUN)
+        assertEquals(setOf("L1", "L5"), group.satellites["10 IRNSS"]?.status?.keys)
+        assertEquals(1, group.satelliteMetadata.duplicateCarrierStatuses.size)
         assertEquals(
-            1575420000.0,
-            CarrierFreqUtils.getEffectiveCarrierFrequencyHz(
-                api37Statuses[1],
+            "10 IRNSS L5 (1176.450 MHz, code=X)",
+            SatelliteUtil.formatCarrierFrequencyDiagnostics(
+                group.satelliteMetadata.duplicateCarrierStatuses,
                 Build.VERSION_CODES.CINNAMON_BUN,
             ),
-            0.0,
         )
-
-        // SatelliteStatus primary constructor includes isDisambiguatedIrnssL1 in equals/hashCode/copy
-        val notDisambiguatedCopy = api37Statuses[1].copy(isDisambiguatedIrnssL1 = false)
-        assertNotEquals(api37Statuses[1], notDisambiguatedCopy)
-        assertNotEquals(api37Statuses[1].hashCode(), notDisambiguatedCopy.hashCode())
-        assertTrue(api37Statuses[1].copy().isDisambiguatedIrnssL1)
     }
 
     @Test

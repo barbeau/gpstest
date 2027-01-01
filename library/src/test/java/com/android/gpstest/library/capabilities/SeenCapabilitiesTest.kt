@@ -91,23 +91,28 @@ class SeenCapabilitiesTest {
 
     @Test
     fun navicDisambiguatedL1SignalsResolveInSeenAndDeclaredCapabilities() {
-        // Misreported 1176.45 MHz NavIC L1 Data ("D") / Pilot ("P") and sibling Data+Pilot ("X")
+        // Misreported 1176.45 MHz NavIC L1 Data ("D") / Pilot ("P") resolve to L1, while L5 SPS ("A")
+        // and L5 RS B+C ("X") at 1176.45 MHz remain L5 per RINEX v4.01 Table 16
         val navicL1Data = sat(GnssType.IRNSS, 10, 1176.45).apply {
             hasCodeType = true
             codeType = "D"
         }
-        val navicSiblingL1 = sat(GnssType.IRNSS, 10, 1176.45).apply {
+        val navicL1Pilot = sat(GnssType.IRNSS, 10, 1176.45).apply {
             hasCodeType = true
-            codeType = "X"
-            isDisambiguatedIrnssL1 = true
+            codeType = "P"
         }
-        val navicL5 = sat(GnssType.IRNSS, 10, 1176.45).apply {
+        val navicL5Sps = sat(GnssType.IRNSS, 10, 1176.45).apply {
             hasCodeType = true
             codeType = "A"
         }
+        val navicL5RsBc = sat(GnssType.IRNSS, 10, 1176.45).apply {
+            hasCodeType = true
+            codeType = "X"
+        }
         assertEquals("L1", SeenCapabilities.seenBand(navicL1Data))
-        assertEquals("L1", SeenCapabilities.seenBand(navicSiblingL1))
-        assertEquals("L5", SeenCapabilities.seenBand(navicL5))
+        assertEquals("L1", SeenCapabilities.seenBand(navicL1Pilot))
+        assertEquals("L5", SeenCapabilities.seenBand(navicL5Sps))
+        assertEquals("L5", SeenCapabilities.seenBand(navicL5RsBc))
 
         assertEquals(
             GnssType.IRNSS to "L1",
@@ -117,13 +122,10 @@ class SeenCapabilitiesTest {
             GnssType.IRNSS to "L1",
             SeenCapabilities.declaredSignal(GnssStatus.CONSTELLATION_IRNSS, 1176.45e6, "P")
         )
-        val declared = SeenCapabilities.declaredBands(
-            listOf(
-                Triple(GnssStatus.CONSTELLATION_IRNSS, 1176.45e6, "A"),
-                Triple(GnssStatus.CONSTELLATION_IRNSS, 1176.45e6, "X"),
-            )
+        assertEquals(
+            GnssType.IRNSS to "L5",
+            SeenCapabilities.declaredSignal(GnssStatus.CONSTELLATION_IRNSS, 1176.45e6, "X")
         )
-        assertEquals(setOf("L1", "L5"), declared[GnssType.IRNSS])
     }
 
     @Test

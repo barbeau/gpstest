@@ -92,10 +92,6 @@ public class CarrierFreqUtils {
             case GALILEO:
                 return getGalileoCf(cfMhz);
             case IRNSS:
-                if (SatelliteUtils.isCodeTypeSupported(sdkInt)
-                        && status.isDisambiguatedIrnssL1()) {
-                    return "L1";
-                }
                 return getIrnssCf(cfMhz, codeType);
             case SBAS:
                 return getSbasCf(svid, cfMhz);
@@ -287,7 +283,7 @@ public class CarrierFreqUtils {
      * exists exclusively on NavIC L1 ("D" for NavIC L1 Data or "P" for NavIC L1 Pilot, neither of
      * which exists on NavIC L5 or S-band), false otherwise
      */
-    static boolean isIrnssL1OnlyCodeType(@Nullable String codeType) {
+    private static boolean isIrnssL1OnlyCodeType(@Nullable String codeType) {
         return "D".equals(codeType) || "P".equals(codeType);
     }
 

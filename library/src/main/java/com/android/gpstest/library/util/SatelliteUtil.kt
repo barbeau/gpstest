@@ -96,68 +96,7 @@ object SatelliteUtil {
             }
             satStatuses.add(satStatus)
         }
-        if (SatelliteUtils.isCodeTypeSupported(sdkInt)) {
-            disambiguateIrnssSiblingCodeTypes(satStatuses)
-        }
         return satStatuses
-    }
-
-    /**
-     * On Android 17+ (API 37+), some GNSS HALs (e.g., MediaTek MT6686, #889) hardcode the legacy
-     * 1176.45 MHz (L5) frequency for all NavIC (IRNSS) entries even when tracking both L5 and L1
-     * from second-generation NVS satellites (such as NVS-01 / ID 10). Per ISRO NavIC L1 SPS ICD
-     * v1.0 and RINEX 4.01 Table 16, code types "D" and "P" are exclusive to NavIC L1 and handled
-     * directly in [CarrierFreqUtils.getIrnssCf], whereas "X" is used for NavIC L1 Data+Pilot
-     * (civilian SPS) as well as L5/S Restricted Service (B+C). When the same NavIC SVID reports an
-     * L5 signal ("A", "B", or "C") at ~1176.45 MHz alongside a sibling signal at ~1176.45 MHz with
-     * codeType "X" (and does not already report an explicit L1 signal), mark the "X" signal as
-     * NavIC L1 without mutating its raw [SatelliteStatus.carrierFrequencyHz] or
-     * [SatelliteStatus.codeType].
-     */
-    private fun disambiguateIrnssSiblingCodeTypes(statuses: List<SatelliteStatus>) {
-        val irnssSvidsWithL5Code = HashSet<Int>()
-        val irnssSvidsWithExplicitL1 = HashSet<Int>()
-        for (s in statuses) {
-            if (s.gnssType != GnssType.IRNSS || !s.hasCarrierFrequency) {
-                continue
-            }
-            val cfMhz = MathUtils.toMhz(s.carrierFrequencyHz)
-            if (MathUtils.fuzzyEquals(cfMhz, 1575.42, CarrierFreqUtils.CF_TOLERANCE_MHZ)) {
-                irnssSvidsWithExplicitL1.add(s.svid)
-            } else if (s.hasCodeType &&
-                MathUtils.fuzzyEquals(cfMhz, 1176.45, CarrierFreqUtils.CF_TOLERANCE_MHZ)
-            ) {
-                if (CarrierFreqUtils.isIrnssL1OnlyCodeType(s.codeType)) {
-                    irnssSvidsWithExplicitL1.add(s.svid)
-                } else if (isIrnssL5CodeType(s.codeType)) {
-                    irnssSvidsWithL5Code.add(s.svid)
-                }
-            }
-        }
-        if (irnssSvidsWithL5Code.isEmpty()) {
-            return
-        }
-        for (s in statuses) {
-            if (s.gnssType == GnssType.IRNSS &&
-                irnssSvidsWithL5Code.contains(s.svid) &&
-                !irnssSvidsWithExplicitL1.contains(s.svid) &&
-                s.hasCarrierFrequency &&
-                s.hasCodeType &&
-                "X" == s.codeType &&
-                MathUtils.fuzzyEquals(
-                    MathUtils.toMhz(s.carrierFrequencyHz),
-                    1176.45,
-                    CarrierFreqUtils.CF_TOLERANCE_MHZ
-                )
-            ) {
-                s.isDisambiguatedIrnssL1 = true
-                irnssSvidsWithExplicitL1.add(s.svid)
-            }
-        }
-    }
-
-    private fun isIrnssL5CodeType(codeType: String?): Boolean {
-        return "A" == codeType || "B" == codeType || "C" == codeType
     }
 
     /**

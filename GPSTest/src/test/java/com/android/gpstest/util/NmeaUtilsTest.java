@@ -49,15 +49,6 @@ public class NmeaUtilsTest {
         altitude = NmeaUtils.getAltitudeMeanSeaLevel(gnGga2);
         assertEquals(-19.7d, altitude);
 
-        // NavIC (NMEA 0183 v4.11 talker ID GI) GGA and GNS sentences (#889)
-        final String navicGga
-                = "$GIGGA,114926.00,1258.341435,N,07735.092448,E,1,06,1.1,912.4,M,-84.2,M,,*6A";
-        final String navicGns
-                = "$GIGNS,015002.0,1258.733672,N,07735.631117,E,A,05,1.2,915.6,-84.2,,*51";
-        assertEquals(912.4d, NmeaUtils.getAltitudeMeanSeaLevel(navicGga));
-        assertEquals(915.6d, NmeaUtils.getAltitudeMeanSeaLevel(navicGns));
-        assertNull(NmeaUtils.getAltitudeMeanSeaLevel(null));
-
         final String badGnssSentence
                 = "$GNGNS,015002.0,2804.733672,N,08224.631117,W,AAN,09,1.1,BAD,-24.0,,*23";
         altitude = NmeaUtils.getAltitudeMeanSeaLevel(badGnssSentence);
@@ -120,13 +111,5 @@ public class NmeaUtilsTest {
         assertEquals(2.5d, dop.getPositionDop());
         assertEquals(1.3d, dop.getHorizontalDop());
         assertEquals(2.1d, dop.getVerticalDop());
-
-        // NavIC (NMEA 0183 v4.11 talker ID GI) GSA sentence with NVS-01 (10) & NVS-03 (12) (#889)
-        final String navicGsa = "$GIGSA,A,3,02,03,06,09,10,12,,,,,,,1.9,1.1,1.5,6*34";
-        dop = NmeaUtils.getDop(navicGsa);
-        assertEquals(1.9d, dop.getPositionDop());
-        assertEquals(1.1d, dop.getHorizontalDop());
-        assertEquals(1.5d, dop.getVerticalDop());
-        assertNull(NmeaUtils.getDop(null));
     }
 }

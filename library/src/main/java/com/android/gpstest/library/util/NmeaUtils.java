@@ -39,15 +39,15 @@ public class NmeaUtils {
      * 78.9
      * -19.7
      *
-     * @param nmeaSentence a $GPGGA, $GNGNS, $GNGGA, $GIGGA, or $GIGNS NMEA sentence
+     * @param nmeaSentence a $GPGGA, $GNGNS, or $GNGGA NMEA sentence
      * @return the altitude above mean sea level (geoid altitude), or null if altitude can't be
      * parsed
      */
     public static Double getAltitudeMeanSeaLevel(String nmeaSentence) {
         final int ALTITUDE_INDEX = 9;
+        String[] tokens = nmeaSentence.split(",");
 
-        if (isGgaOrGnsSentence(nmeaSentence)) {
-            String[] tokens = nmeaSentence.split(",");
+        if (nmeaSentence.startsWith("$GPGGA") || nmeaSentence.startsWith("$GNGNS") || nmeaSentence.startsWith("$GNGGA")) {
             String altitude;
             try {
                 altitude = tokens[ALTITUDE_INDEX];
@@ -68,27 +68,14 @@ public class NmeaUtils {
                 return null;
             }
         } else {
-            Log.w(TAG, "Input must be $GPGGA, $GNGNS, $GNGGA, $GIGGA, or $GIGNS NMEA: " + nmeaSentence);
+            Log.w(TAG, "Input must be $GPGGA, $GNGNS, or $GNGGA NMEA: " + nmeaSentence);
             return null;
         }
     }
 
     /**
-     * Returns true if the provided sentence is a supported GGA or GNS sentence (including NavIC
-     * NMEA 0183 v4.11 talker ID GI)
-     */
-    public static boolean isGgaOrGnsSentence(String nmeaSentence) {
-        return nmeaSentence != null && (
-                nmeaSentence.startsWith("$GPGGA")
-                        || nmeaSentence.startsWith("$GNGNS")
-                        || nmeaSentence.startsWith("$GNGGA")
-                        || nmeaSentence.startsWith("$GIGGA")
-                        || nmeaSentence.startsWith("$GIGNS"));
-    }
-
-    /**
-     * Given a $GNGSA, $GPGSA, or $GIGSA NMEA sentence, return the dilution of precision, or null if
-     * dilution of precision can't be parsed.
+     * Given a $GNGSA or $GPGSA NMEA sentence, return the dilution of precision, or null if dilution of
+     * precision can't be parsed.
      *
      * Example inputs are:
      * $GPGSA,A,3,03,14,16,22,23,26,,,,,,,3.6,1.8,3.1*38
@@ -97,16 +84,16 @@ public class NmeaUtils {
      * Example output is:
      * PDOP is 3.6, HDOP is 1.8, and VDOP is 3.1
      *
-     * @param nmeaSentence a $GNGSA, $GPGSA, or $GIGSA NMEA sentence
+     * @param nmeaSentence a $GNGSA or $GPGSA NMEA sentence
      * @return the dilution of precision, or null if dilution of precision can't be parsed
      */
     public static DilutionOfPrecision getDop(String nmeaSentence) {
         final int PDOP_INDEX = 15;
         final int HDOP_INDEX = 16;
         final int VDOP_INDEX = 17;
+        String[] tokens = nmeaSentence.split(",");
 
-        if (isGsaSentence(nmeaSentence)) {
-            String[] tokens = nmeaSentence.split(",");
+        if (nmeaSentence.startsWith("$GNGSA") || nmeaSentence.startsWith("$GPGSA")) {
             String pdop, hdop, vdop;
             try {
                 pdop = tokens[PDOP_INDEX];
@@ -137,19 +124,8 @@ public class NmeaUtils {
                 return null;
             }
         } else {
-            Log.w(TAG, "Input must be a $GNGSA, $GPGSA, or $GIGSA NMEA: " + nmeaSentence);
+            Log.w(TAG, "Input must be a $GNGSA NMEA: " + nmeaSentence);
             return null;
         }
-    }
-
-    /**
-     * Returns true if the provided sentence is a supported GSA sentence (including NavIC NMEA
-     * 0183 v4.11 talker ID GI)
-     */
-    public static boolean isGsaSentence(String nmeaSentence) {
-        return nmeaSentence != null && (
-                nmeaSentence.startsWith("$GNGSA")
-                        || nmeaSentence.startsWith("$GPGSA")
-                        || nmeaSentence.startsWith("$GIGSA"));
     }
 }

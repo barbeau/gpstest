@@ -420,13 +420,13 @@ class SignalInfoViewModel @Inject constructor(
     }
 
     private fun onNmeaMessage(message: String, timestamp: Long) {
-        if (NmeaUtils.isGgaOrGnsSentence(message)) {
+        if (message.startsWith("\$GPGGA") || message.startsWith("\$GNGNS") || message.startsWith("\$GNGGA")) {
             val altitudeMsl = NmeaUtils.getAltitudeMeanSeaLevel(message)
             if (altitudeMsl != null && started) {
                 _altitudeMsl.value = altitudeMsl
             }
         }
-        if (NmeaUtils.isGsaSentence(message)) {
+        if (message.startsWith("\$GNGSA") || message.startsWith("\$GPGSA")) {
             val dop = NmeaUtils.getDop(message)
             if (dop != null && started) {
                 _dop.value = dop

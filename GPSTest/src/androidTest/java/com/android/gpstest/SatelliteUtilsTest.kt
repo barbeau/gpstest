@@ -300,8 +300,8 @@ class SatelliteUtilsTest {
 
     /**
      * Test converting a platform [GnssStatus] built via the API 37+ 18-argument Builder for NavIC
-     * ID 10 (NVS-01) when the HAL reports 1176.45 MHz for both L5 SPS ("A") and L1 Data+Pilot ("X")
-     * (#889)
+     * ID 10 (NVS-01) when the HAL reports 1176.45 MHz for both L5 SPS ("A") and L1 Data ("D"),
+     * while preserving genuine L5 (B+C) ("X") at 1176.45 MHz as L5 (#889)
      */
     @Test
     @SdkSuppress(minSdkVersion = Build.VERSION_CODES.CINNAMON_BUN)
@@ -341,6 +341,26 @@ class SatelliteUtilsTest {
                 true,
                 31.0f,
                 true,
+                "D",
+                false,
+                0L,
+                false,
+                0.0
+            )
+            .addSatellite(
+                GnssStatus.CONSTELLATION_IRNSS,
+                10,
+                30.0f,
+                58.0f,
+                150.0f,
+                true,
+                true,
+                false,
+                true,
+                1176450000f,
+                true,
+                27.0f,
+                true,
                 "X",
                 false,
                 0L,
@@ -350,10 +370,10 @@ class SatelliteUtilsTest {
             .build()
 
         val statuses = gnssStatus.toSatelliteStatus()
-        assertEquals(2, statuses.size)
+        assertEquals(3, statuses.size)
         assertEquals("L5", CarrierFreqUtils.getCarrierFrequencyLabel(statuses[0]))
         assertEquals("L1", CarrierFreqUtils.getCarrierFrequencyLabel(statuses[1]))
-        assertTrue(statuses[1].isDisambiguatedIrnssL1)
+        assertEquals("L5", CarrierFreqUtils.getCarrierFrequencyLabel(statuses[2]))
         assertEquals(1176450000f.toDouble(), statuses[1].carrierFrequencyHz, 0.0)
     }
 

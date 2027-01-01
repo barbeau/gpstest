@@ -466,11 +466,16 @@ private fun declaredNone(caps: GnssCapabilities): String =
 /** The bands Android declares, by system (GnssCapabilities.getGnssSignalTypes()) */
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 private fun declaredBands(caps: GnssCapabilities): Map<GnssType, Set<String>> =
-    SeenCapabilities.declaredBands(
-        caps.gnssSignalTypes.map {
-            Triple(it.constellationType, it.carrierFrequencyHz, it.codeType)
+    caps.gnssSignalTypes
+        .mapNotNull {
+            SeenCapabilities.declaredSignal(
+                it.constellationType,
+                it.carrierFrequencyHz,
+                it.codeType
+            )
         }
-    )
+        .groupBy({ it.first }, { it.second })
+        .mapValues { it.value.toSet() }
 
 /** The bands by system, from the [SeenCapabilities.signalKey]s the tracker keeps */
 private fun bandsBySystem(signalKeys: Set<String>): Map<GnssType, Set<String>> =
