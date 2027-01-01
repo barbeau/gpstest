@@ -294,6 +294,13 @@ are missing (24 satellites at 30 % loss, 17 satellites at 70 % loss), where comp
 practically never occur. Pages whose timing is ambiguous aren't used for OSNMA data, so a page
 in the wrong slot can't make a tag fail.
 
+- **Orbit data older than the cut-off point.** The cut-off point (COP) of a tag says since how
+  many subframes the satellite has been sending the data. Data received before that may be older
+  than what the tag is for, so a mismatch then isn't a failure. But if the tag matches, it is the
+  data the tag is for: it was received before the TESLA key that checks the tag was published, so
+  it can't have been made to match. Satellites send the same orbit data for some hours, so this
+  verifies satellites whose newest pages were lost. In the Pixel 10 Pro XL log, it verifies E07.
+
 ## Expected time
 
 While authentication is in progress, the card estimates when the first satellite will be

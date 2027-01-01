@@ -100,7 +100,8 @@ class OsnmaProgressViewTest {
         }
         assertEquals(
             mapOf(
-                3 to listOf(3), 25 to listOf(25), 30 to listOf(30), 32 to listOf(3),
+                // Some tags of E25 and E32 only match data older than their cut-off point
+                3 to listOf(3), 25 to listOf(25, 36), 30 to listOf(30), 32 to listOf(3, 30),
                 36 to listOf(36)
             ),
             authenticated.associate { it.svn to it.cedAuthenticatedBy.toList() }
