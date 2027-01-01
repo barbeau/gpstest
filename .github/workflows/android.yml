@@ -86,12 +86,19 @@ jobs:
             wear/build/outputs/apk/
   
   instrumentation-test:
-    name: Run instrumented tests
+    name: Run instrumented tests (API ${{ matrix.device.api-level }}, ${{ matrix.device.target }}, ${{ matrix.tasks }})
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        api-level: [24, 29, 33]
-        target: [default, google_apis]
+        device:
+          - api-level: '24'
+            target: default
+          - api-level: '29'
+            target: default
+          - api-level: '35'
+            target: aosp_atd
+          - api-level: '37.0'
+            target: google_atd
         tasks: [connectedGoogleDebugAndroidTest, connectedOsmdroidDebugAndroidTest]
     steps:
       - name: Harden the runner (audit mode)
@@ -131,10 +138,10 @@ jobs:
       - name: Run instrumentation tests
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: ${{ matrix.api-level }}
-          target: ${{ matrix.target }}
+          api-level: ${{ matrix.device.api-level }}
+          target: ${{ matrix.device.target }}
           force-avd-creation: false
-          ram-size: 1024M
+          ram-size: 2048M
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-metrics
           disable-animations: true
           script: |
