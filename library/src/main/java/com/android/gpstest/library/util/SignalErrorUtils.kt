@@ -151,7 +151,7 @@ object SignalErrorUtils {
                             .map { it.displayWithFreq }
                         byIdentity.getOrPut(status) { ArrayList(2) }.add(
                             SignalError.CodeTypeFrequencyMismatch(
-                                carrierLabel = label,
+                                carrierLabel = effectiveLabel,
                                 reportedFrequencyMhz = mhz,
                                 reportedCodeType = code,
                                 validCodeTypesForBand = bandSpec.validCodeTypes.sorted(),

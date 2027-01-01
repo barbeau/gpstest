@@ -171,6 +171,19 @@ class NavicSignalTest {
                 .errorsFor(glonassFdmaBadCode)
                 .any { it is SignalError.CodeTypeFrequencyMismatch }
         )
+        // Invalid code "A" on GLONASS G3 (1202.025 MHz) identifies the resolved "G3" band
+        val glonassG3BadCode = SatelliteStatus(21, GnssType.GLONASS, 29f, true, true, true, 47f, 88f).apply {
+            hasCarrierFrequency = true
+            carrierFrequencyHz = 1202025000.0
+            hasCodeType = true
+            codeType = "A"
+        }
+        val g3Mismatch = SignalErrorUtils.detectErrors(
+            listOf(glonassG3BadCode),
+            Build.VERSION_CODES.CINNAMON_BUN,
+        ).errorsFor(glonassG3BadCode).single() as SignalError.CodeTypeFrequencyMismatch
+        assertEquals("G3", g3Mismatch.carrierLabel)
+        assertEquals(listOf("I", "Q", "X"), g3Mismatch.validCodeTypesForBand)
 
         // 2. GLONASS reporting GPS L1 1575.42 MHz (#659 OEM bug) -> UnknownCarrierFrequency
         val glonassWrongFreq = SatelliteStatus(5, GnssType.GLONASS, 30f, true, true, false, 45f, 90f).apply {

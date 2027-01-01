@@ -52,12 +52,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.gpstest.R
-import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.SatelliteStatus
-import com.android.gpstest.library.model.SbasType
 import com.android.gpstest.library.model.SignalError
 import com.android.gpstest.library.util.CarrierFreqUtils
 import com.android.gpstest.library.util.MathUtils
+import com.android.gpstest.library.util.SatelliteUtil.displayNameRes
 import com.android.gpstest.library.util.SatelliteUtils
 import java.util.Locale
 
@@ -76,24 +75,6 @@ data class SelectedSignalError(
     val errors: List<SignalError>,
 )
 
-@Composable
-internal fun constellationDisplayName(status: SatelliteStatus): String {
-    return when (status.gnssType) {
-        GnssType.NAVSTAR -> "GPS"
-        GnssType.GLONASS -> "GLONASS"
-        GnssType.GALILEO -> "Galileo"
-        GnssType.BEIDOU -> "BeiDou"
-        GnssType.QZSS -> "QZSS"
-        GnssType.IRNSS -> "IRNSS (NavIC)"
-        GnssType.SBAS -> if (status.sbasType != SbasType.UNKNOWN) {
-            "SBAS (${status.sbasType.name})"
-        } else {
-            "SBAS"
-        }
-        GnssType.UNKNOWN -> stringResource(R.string.unknown)
-    }
-}
-
 /**
  * Material Design dialog displaying full OEM / GNSS HAL diagnostic information when the user taps a
  * signal flagged with an error icon on the Status screen (#889).
@@ -106,7 +87,7 @@ fun SignalErrorDialog(
     val context = LocalContext.current
     val errorColor = signalErrorColor()
     val status = selected.status
-    val systemName = constellationDisplayName(status)
+    val systemName = stringResource(status.displayNameRes())
     val rawLabel = CarrierFreqUtils.getCarrierFrequencyLabel(status)
     val resolvedLabelDisplay = if (rawLabel == CarrierFreqUtils.CF_UNKNOWN) {
         stringResource(R.string.unknown)

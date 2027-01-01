@@ -85,13 +85,13 @@ import com.android.gpstest.R
 import com.android.gpstest.library.model.Cn0History
 import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.SatelliteStatus
-import com.android.gpstest.library.model.SbasType
 import com.android.gpstest.library.model.SignalError
 import com.android.gpstest.library.model.SignalErrorReport
 import com.android.gpstest.library.osnma.OsnmaMark
 import com.android.gpstest.library.util.CarrierFreqUtils
 import com.android.gpstest.library.util.LibUIUtils
 import com.android.gpstest.library.util.MathUtils
+import com.android.gpstest.library.util.SatelliteUtil.displayNameRes
 import com.android.gpstest.library.util.SignalErrorUtils
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
@@ -371,34 +371,14 @@ private fun GroupHeader(
 private fun groupName(group: ConstellationGroup): String {
     if (group.gnssType == GnssType.SBAS) {
         return stringResource(
-            when (group.sbasType) {
-                SbasType.WAAS -> R.string.waas_content_description
-                SbasType.EGNOS -> R.string.egnos_content_description
-                SbasType.GAGAN -> R.string.gagan_content_description
-                SbasType.MSAS -> R.string.msas_content_description
-                SbasType.SDCM -> R.string.sdcm_content_description
-                SbasType.SNAS -> R.string.snas_content_description
-                SbasType.SACCSA -> R.string.saccsa_content_description
-                SbasType.SOUTHPAN -> R.string.southpan_content_description
-                SbasType.KASS -> R.string.kass_content_description
-                SbasType.PAK_SBAS -> R.string.pak_sbas_content_description
-                SbasType.ANGA -> R.string.anga_content_description
-                SbasType.A_SBAS -> R.string.a_sbas_content_description
-                SbasType.UK_SBAS -> R.string.uk_sbas_content_description
-                SbasType.UNKNOWN -> R.string.status_group_sbas_unknown
-            }
+            group.sbasType.displayNameRes(unknownRes = R.string.status_group_sbas_unknown)
         )
     }
     return stringResource(
-        when (group.gnssType) {
-            GnssType.NAVSTAR -> R.string.gps_content_description
-            GnssType.GLONASS -> R.string.glonass_content_description
-            GnssType.GALILEO -> R.string.galileo_content_description
-            GnssType.BEIDOU -> R.string.beidou_content_description
-            GnssType.QZSS -> R.string.qzss_content_description
-            GnssType.IRNSS -> R.string.irnss_content_description
-            GnssType.SBAS, GnssType.UNKNOWN -> R.string.status_group_unknown
-        }
+        group.gnssType.displayNameRes(
+            sbasRes = R.string.status_group_unknown,
+            unknownRes = R.string.status_group_unknown,
+        )
     )
 }
 

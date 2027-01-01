@@ -21,6 +21,8 @@ import android.location.Location
 import android.os.Build
 import androidx.annotation.DoNotInline
 import androidx.annotation.RequiresApi
+import androidx.annotation.StringRes
+import com.android.gpstest.library.R
 import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.Satellite
 import com.android.gpstest.library.model.SatelliteGroup
@@ -479,5 +481,66 @@ object SatelliteUtil {
         148 -> SbasType.A_SBAS
         158 -> SbasType.UK_SBAS
         else -> SbasType.UNKNOWN
+    }
+
+    /**
+     * Returns the localized string resource ID for the user-facing display name of this [GnssType],
+     * using [sbasRes] for [GnssType.SBAS] and [unknownRes] for [GnssType.UNKNOWN].
+     */
+    @JvmStatic
+    @JvmOverloads
+    @StringRes
+    fun GnssType.displayNameRes(
+        @StringRes sbasRes: Int = R.string.capabilities_sbas,
+        @StringRes unknownRes: Int = R.string.unknown,
+    ): Int = when (this) {
+        GnssType.NAVSTAR -> R.string.gps_content_description
+        GnssType.GLONASS -> R.string.glonass_content_description
+        GnssType.GALILEO -> R.string.galileo_content_description
+        GnssType.BEIDOU -> R.string.beidou_content_description
+        GnssType.QZSS -> R.string.qzss_content_description
+        GnssType.IRNSS -> R.string.irnss_content_description
+        GnssType.SBAS -> sbasRes
+        GnssType.UNKNOWN -> unknownRes
+    }
+
+    /**
+     * Returns the localized string resource ID for the user-facing display name of this [SbasType],
+     * using [unknownRes] for [SbasType.UNKNOWN].
+     */
+    @JvmStatic
+    @JvmOverloads
+    @StringRes
+    fun SbasType.displayNameRes(
+        @StringRes unknownRes: Int = R.string.capabilities_sbas,
+    ): Int = when (this) {
+        SbasType.WAAS -> R.string.waas_content_description
+        SbasType.EGNOS -> R.string.egnos_content_description
+        SbasType.GAGAN -> R.string.gagan_content_description
+        SbasType.MSAS -> R.string.msas_content_description
+        SbasType.SDCM -> R.string.sdcm_content_description
+        SbasType.SNAS -> R.string.snas_content_description
+        SbasType.SACCSA -> R.string.saccsa_content_description
+        SbasType.SOUTHPAN -> R.string.southpan_content_description
+        SbasType.KASS -> R.string.kass_content_description
+        SbasType.PAK_SBAS -> R.string.pak_sbas_content_description
+        SbasType.ANGA -> R.string.anga_content_description
+        SbasType.A_SBAS -> R.string.a_sbas_content_description
+        SbasType.UK_SBAS -> R.string.uk_sbas_content_description
+        SbasType.UNKNOWN -> unknownRes
+    }
+
+    /**
+     * Returns the localized string resource ID for the constellation or SBAS system of this
+     * [SatelliteStatus] (e.g., `"GPS"`, `"IRNSS"`, `"WAAS"`, or `"SBAS"` when [sbasType] is unknown).
+     */
+    @JvmStatic
+    @StringRes
+    fun SatelliteStatus.displayNameRes(): Int {
+        return if (gnssType == GnssType.SBAS) {
+            sbasType.displayNameRes(unknownRes = R.string.capabilities_sbas)
+        } else {
+            gnssType.displayNameRes()
+        }
     }
 }
