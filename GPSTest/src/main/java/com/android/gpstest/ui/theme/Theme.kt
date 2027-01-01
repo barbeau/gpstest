@@ -21,7 +21,9 @@ import androidx.compose.material.darkColors
 import androidx.compose.material.lightColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import com.android.gpstest.library.util.ColorTheme
 import com.android.gpstest.util.ThemeUtils
 
@@ -54,10 +56,18 @@ private val blackColors = darkColors(
     surface = Color.Black
 )
 
+/**
+ * Read once per screen, not with every recomposition: another choice in Settings creates the
+ * activity again. The configuration says whether the phone's own dark theme is on.
+ */
+@Composable
+private fun rememberColorTheme(): ColorTheme =
+    remember(LocalConfiguration.current) { ThemeUtils.current() }
+
 /** The theme chosen in Settings. The red of the night theme comes from NightFilter */
 @Composable
 fun AppTheme(
-    theme: ColorTheme = ThemeUtils.current(),
+    theme: ColorTheme = rememberColorTheme(),
     content: @Composable () -> Unit,
 ) {
     val colors = when {

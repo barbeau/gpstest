@@ -163,8 +163,12 @@ class MapFragment : Fragment(), MapInterface {
 
     /** Makes the street map dark in the dark themes (see [MapTint]) */
     private fun applyMapTint() {
-        val matrix = MapTint.matrix(ThemeUtils.current()) ?: return
+        val matrix = MapTint.matrix(ThemeUtils.current())
         map?.overlayManager?.tilesOverlay?.apply {
+            if (matrix == null) {
+                setColorFilter(null)
+                return
+            }
             setColorFilter(ColorMatrixColorFilter(matrix))
             // Shown until a tile is loaded. The filter applies to it too: dark, with gray lines
             loadingBackgroundColor = Color.rgb(0xF2, 0xEF, 0xE9)
