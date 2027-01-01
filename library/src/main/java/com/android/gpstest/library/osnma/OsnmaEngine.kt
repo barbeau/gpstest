@@ -519,6 +519,9 @@ class OsnmaEngine internal constructor(
             if (reason != null) discardStoredKey(subframe, reason)
         }
         if (headerUnseen && !config.isBaseline) {
+            if (config.dsmExpiry) {
+                dsmAssembler.expireStale(subframe)
+            }
             for (dsmId in 0 until 12) {
                 if (alertReceived) return
                 dsmAssembler.clearLastProcessed(dsmId)

@@ -2598,4 +2598,50 @@ class DsmOptimizationTest {
         assertEquals("", session2b.exportDsm())
         assertNull(session2b.status().krootProgress)
     }
+
+    @Test
+    fun engine_dsmExpiry_restoredCompleteSignedPrefixExpiresBeforeFirstPage0Recovery() {
+        val real = captureRealKroot()
+        val krootBytes = real.dsmKroot
+        val nmaHeader = real.nmaHeader.toByte()
+        val dsmId = 1
+        val t0 = Gst(1400, 0)
+        val sigEnd = DsmKroot.signatureEndByte(krootBytes)!!
+        assertTrue(sigEnd < krootBytes.size)
+
+        // Export an unverified KROOT with all signed-prefix bytes present (missing trailing padding)
+        val assembler = DsmAssembler()
+        for (pos in 0 until sigEnd) {
+            assembler.write(dsmId, pos / DsmAssembler.BLOCK_BYTES, pos % DsmAssembler.BLOCK_BYTES, krootBytes[pos], subframe = t0)
+        }
+        val saved = assembler.export()
+        assertTrue(saved.startsWith("1@1400.0:"))
+
+        // Expired (> 1 h): very first page 0 must expire the restored KROOT before recheck()
+        val expiredSession = OsnmaEngine(
+            Bits.fromHex(TestVectors.MERKLE_ROOT_1),
+            listOf(TestVectors.publicKey1()),
+            storedDsm = saved,
+            config = OsnmaConfig()
+        )
+        val t61m = t0.addSeconds(DsmAssembler.KROOT_EXPIRY_SECONDS + 60)
+        expiredSession.feedPage(1, t61m.addSeconds(1), buildDsmPage(nmaHeader))
+        assertEquals(0, expiredSession.statistics.krootVerified)
+        assertEquals(0, expiredSession.statistics.krootFailed)
+        assertEquals("", expiredSession.exportDsm())
+        assertNull(expiredSession.status().teslaKey)
+
+        // Control (within 1 h): very first page 0 still recovers and verifies the restored KROOT
+        val freshSession = OsnmaEngine(
+            Bits.fromHex(TestVectors.MERKLE_ROOT_1),
+            listOf(TestVectors.publicKey1()),
+            storedDsm = saved,
+            config = OsnmaConfig()
+        )
+        val t30m = t0.addSeconds(1800)
+        freshSession.feedPage(1, t30m.addSeconds(1), buildDsmPage(nmaHeader))
+        assertEquals(1, freshSession.statistics.krootVerified)
+        assertEquals(0, freshSession.statistics.krootFailed)
+        assertNotNull(freshSession.status().teslaKey)
+    }
 }
