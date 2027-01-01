@@ -333,6 +333,16 @@ class SkyFragment : Fragment() {
             legend.skyLegendShapeLine16b,
             legend.skyLegendShapeLine17a,
             legend.skyLegendShapeLine17b,
+            legend.skyLegendShapeLine18a,
+            legend.skyLegendShapeLine18b,
+            legend.skyLegendShapeLine19a,
+            legend.skyLegendShapeLine19b,
+            legend.skyLegendShapeLine20a,
+            legend.skyLegendShapeLine20b,
+            legend.skyLegendShapeLine21a,
+            legend.skyLegendShapeLine21b,
+            legend.skyLegendShapeLine22a,
+            legend.skyLegendShapeLine22b,
             legend.skyLegendShapeLineOsnmaAuthenticated,
             legend.skyLegendShapeLineOsnmaFailed
         )
@@ -352,7 +362,12 @@ class SkyFragment : Fragment() {
             legend.skyLegendDiamond5,
             legend.skyLegendDiamond6,
             legend.skyLegendDiamond7,
-            legend.skyLegendDiamond8
+            legend.skyLegendDiamond8,
+            legend.skyLegendDiamond9,
+            legend.skyLegendDiamond10,
+            legend.skyLegendDiamond11,
+            legend.skyLegendDiamond12,
+            legend.skyLegendDiamond13
         )
     }
 

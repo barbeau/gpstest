@@ -338,6 +338,11 @@ private fun groupName(group: ConstellationGroup): String {
                 SbasType.SNAS -> R.string.snas_content_description
                 SbasType.SACCSA -> R.string.saccsa_content_description
                 SbasType.SOUTHPAN -> R.string.southpan_content_description
+                SbasType.KASS -> R.string.kass_content_description
+                SbasType.PAK_SBAS -> R.string.pak_sbas_content_description
+                SbasType.ANGA -> R.string.anga_content_description
+                SbasType.A_SBAS -> R.string.a_sbas_content_description
+                SbasType.UK_SBAS -> R.string.uk_sbas_content_description
                 SbasType.UNKNOWN -> R.string.status_group_sbas_unknown
             }
         )

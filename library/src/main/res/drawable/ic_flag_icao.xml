@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (C) 2026 Sean J. Barbeau
+  ~
+  ~ Licensed under the Apache License, Version 2.0 (the "License");
+  ~ you may not use this file except in compliance with the License.
+  ~ You may obtain a copy of the License at
+  ~
+  ~      http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing, software
+  ~ distributed under the License is distributed on an "AS IS" BASIS,
+  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  ~ See the License for the specific language governing permissions and
+  ~ limitations under the License.
+  -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="13dp"
+    android:viewportWidth="240"
+    android:viewportHeight="130">
+    <path
+        android:fillColor="#5B92E5"
+        android:pathData="M0,0h240v130H0z" />
+    <!-- Paired aviation wings -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M40,49h55v3.4H43.5zM45.5,55h49.5v3.4H49zM51,61h44v3.4H54.5zM56.5,67h38.5v3.4H60zM91,49h5.5L94,71h-4.5zM200,49h-55v3.4h51.5zM194.5,55h-49.5v3.4h46zM189,61h-44v3.4h40.5zM183.5,67h-38.5v3.4h35zM149,49h-5.5l2.5,22h4.5z" />
+    <!-- Azimuthal globe rings and meridians -->
+    <path
+        android:pathData="M120,42a23,23 0,1 1,0 46a23,23 0,1 1,0 -46zM120,49.5a15.5,15.5 0,1 1,0 31a15.5,15.5 0,1 1,0 -31zM120,57a8,8 0,1 1,0 16a8,8 0,1 1,0 -16zM97,65L143,65M120,42L120,88M103.7,48.7L136.3,81.3M136.3,48.7L103.7,81.3"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.7" />
+    <!-- Olive wreath branches and crossed stems -->
+    <path
+        android:pathData="M98,35C86,44 82,58 85,73C88,88 102,99 130,104M142,35C154,44 158,58 155,73C152,88 138,99 110,104"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.4" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M95,33c-4,1 -7,5 -6,9 4,-1 7,-5 6,-9zM88,42c-4,2 -6,6 -4,10 4,-2 6,-6 4,-10zM86,76c-1,4 2,8 6,10 1,-4 -2,-8 -6,-10zM94,88c1,4 5,7 9,7 -1,-4 -5,-7 -9,-7zM105,96c2,3 6,5 10,4 -2,-3 -6,-5 -10,-4zM145,33c4,1 7,5 6,9 -4,-1 -7,-5 -6,-9zM152,42c4,2 6,6 4,10 -4,-2 -6,-6 -4,-10zM154,76c1,4 -2,8 -6,10 -1,-4 2,-8 6,-10zM146,88c-1,4 -5,7 -9,7 1,-4 5,-7 9,-7zM135,96c-2,3 -6,5 -10,4 2,-3 6,-5 10,-4z" />
+</vector>

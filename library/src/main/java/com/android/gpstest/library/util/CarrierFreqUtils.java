@@ -264,49 +264,16 @@ public class CarrierFreqUtils {
      * @return carrier frequency label
      */
     public static String getSbasCf(int svid, double carrierFrequencyMhz) {
-        if (svid == 121 || svid == 123 || svid == 126 || svid == 136 || svid == 150) {
-            // EGNOS - https://gssc.esa.int/navipedia/index.php/EGNOS_Space_Segment
-            if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1575.42, CF_TOLERANCE_MHZ)) {
-                return "L1";
-            } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1176.45, CF_TOLERANCE_MHZ)) {
-                return "L5";
-            }
-        } else if (svid == 122) {
-            // SouthPAN (Australia/New Zealand)
-            if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1575.42, CF_TOLERANCE_MHZ)) {
-                return "L1";
-            } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1176.45, CF_TOLERANCE_MHZ)) {
-                return "L5";
-            }
-        } else if (svid == 129 || svid == 137 || svid == 139) {
-            // MSAS (Japan) - https://gssc.esa.int/navipedia/index.php/MSAS_Space_Segment
-            if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1575.42, CF_TOLERANCE_MHZ)) {
-                return "L1";
-            } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1176.45, CF_TOLERANCE_MHZ)) {
-                return "L5";
-            }
-        } else if (svid == 127 || svid == 128 || svid == 132) {
-            // GAGAN (India)
-            if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1575.42, CF_TOLERANCE_MHZ)) {
-                return "L1";
-            }
-        } else if (svid == 131 || svid == 133 || svid == 135 || svid == 138) {
-            // WAAS (US)
-            if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1575.42, CF_TOLERANCE_MHZ)) {
-                return "L1";
-            } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1176.45, CF_TOLERANCE_MHZ)) {
-                return "L5";
-            }
-        } else if (svid == 125 || svid == 140 || svid == 141) {
-            // SDCM (Russia) - broadcasts SBAS on L1 (1575.42 MHz) and L5 (1176.45 MHz) - #585
-            if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1575.42, CF_TOLERANCE_MHZ)) {
-                return "L1";
-            } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1176.45, CF_TOLERANCE_MHZ)) {
-                return "L5";
-            }
-        } else if (svid == 130 || svid == 143 || svid == 144) {
+        if (svid == 130 || svid == 143 || svid == 144) {
             // BDSBAS (China)
             return getBeidoucCf(carrierFrequencyMhz);
+        }
+        // All other systems use the same two bands, so this doesn't depend on which PRNs are
+        // assigned (see SatelliteUtil.toSbasType())
+        if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1575.42, CF_TOLERANCE_MHZ)) {
+            return "L1";
+        } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1176.45, CF_TOLERANCE_MHZ)) {
+            return "L5";
         }
         return CF_UNKNOWN;
     }
