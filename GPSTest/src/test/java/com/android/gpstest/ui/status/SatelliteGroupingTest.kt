@@ -363,9 +363,14 @@ class SatelliteGroupingTest {
         assertEquals(listOf(GnssType.GALILEO), before.map { it.gnssType })
         assertEquals(listOf(GnssType.NAVSTAR), after.map { it.gnssType })
 
-        // Default order: SBAS after all GNSS
-        val (allBefore, noneAfter) = splitAroundSbas(groups, DEFAULT_GNSS_ORDER)
-        assertEquals(2, allBefore.size)
+        // Default order: SBAS after all GNSS, also after one the app doesn't know
+        val withUnknown = groupSatellites(
+            listOf(signal(GnssType.NAVSTAR, 1), signal(GnssType.UNKNOWN, 1)), true
+        )
+        val (allBefore, noneAfter) = splitAroundSbas(withUnknown, DEFAULT_GNSS_ORDER)
+        assertEquals(
+            listOf(GnssType.NAVSTAR, GnssType.UNKNOWN), allBefore.map { it.gnssType }
+        )
         assertTrue(noneAfter.isEmpty())
     }
 

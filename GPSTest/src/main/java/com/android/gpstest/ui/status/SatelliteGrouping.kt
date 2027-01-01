@@ -152,8 +152,8 @@ val DEFAULT_GNSS_ORDER = listOf(
     GnssType.BEIDOU,
     GnssType.QZSS,
     GnssType.IRNSS,
-    GnssType.SBAS,
     GnssType.UNKNOWN,
+    GnssType.SBAS,
 )
 
 /**
