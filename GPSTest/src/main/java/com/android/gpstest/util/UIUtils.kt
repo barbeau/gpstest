@@ -39,7 +39,6 @@ import com.android.gpstest.R
 import com.android.gpstest.io.CsvFileLogger
 import com.android.gpstest.io.GpxTrackRecorder
 import com.android.gpstest.io.JsonFileLogger
-import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.util.IOUtils
 import com.android.gpstest.library.util.LibUIUtils
 import com.android.gpstest.library.util.LocationUtils
@@ -269,28 +268,8 @@ internal object UIUtils {
     }
 
     fun showFilterDialog(activity: FragmentActivity) {
-        val gnssTypes = GnssType.values()
-        val len = gnssTypes.size
-        val filter = PreferenceUtils.gnssFilter(app, prefs)
-        val items = arrayOfNulls<String>(len)
-        val checks = BooleanArray(len)
-
-        // For each GnssType, if it is in the enabled list, mark it as checked.
-        for (i in 0 until len) {
-            val gnssType = gnssTypes[i]
-            items[i] = LibUIUtils.getGnssDisplayName(app, gnssType)
-            if (filter.contains(gnssType)) {
-                checks[i] = true
-            }
-        }
-
-        // Arguments
-        val args = Bundle()
-        args.putStringArray(GnssFilterDialog.ITEMS, items)
-        args.putBooleanArray(GnssFilterDialog.CHECKS, checks)
-        val frag = GnssFilterDialog()
-        frag.arguments = args
-        frag.show(activity.supportFragmentManager, ".GnssFilterDialog")
+        // The dialog reads the filter and the order from the preferences itself
+        GnssFilterDialog().show(activity.supportFragmentManager, ".GnssFilterDialog")
     }
 
     /** True until the user opened the Status sort dialog with the layout choice once */

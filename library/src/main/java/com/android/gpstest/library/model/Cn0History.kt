@@ -145,6 +145,24 @@ class Cn0History(
         version++
     }
 
+    /**
+     * Average C/N0 of the signal of [status] over the window before [nowMillis], or null
+     * without samples in it
+     */
+    @Synchronized
+    fun average(status: SatelliteStatus, nowMillis: Long): Float? {
+        val buffer = signals[key(status)] ?: return null
+        var sum = 0.0
+        var count = 0
+        for (i in 0 until buffer.size) {
+            if (nowMillis - buffer.timeAt(i) in 0..windowMillis) {
+                sum += buffer.valueAt(i)
+                count++
+            }
+        }
+        return if (count > 0) (sum / count).toFloat() else null
+    }
+
     /** Growable ring buffer of (time, C/N0) pairs, oldest first */
     private class SignalBuffer {
         private var times = LongArray(INITIAL_CAPACITY)

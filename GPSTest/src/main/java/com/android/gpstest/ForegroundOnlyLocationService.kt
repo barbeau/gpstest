@@ -125,7 +125,9 @@ class ForegroundOnlyLocationService : LifecycleService() {
 
     private val localBinder = LocalBinder()
     private var isBound = false
-    private var isStarted = false
+    /** True from the start of tracking until it stops */
+    var isStarted = false
+        private set
     private var isForeground = false
     private lateinit var notificationManager: NotificationManager
 
@@ -975,7 +977,7 @@ class ForegroundOnlyLocationService : LifecycleService() {
         private const val REQUEST_CODE_STOP_GPX_RECORDING = 4711
 
         /**
-         * True while the main screen, or the Known issues screen on top of it, is in the foreground.
+         * True while the main screen, or the Known issues screen on top of it, is visible.
          * Set by these screens; here, so it doesn't matter whether they are bound to the service yet
          */
         @Volatile

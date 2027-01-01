@@ -64,18 +64,24 @@ object SignalErrorUtils {
 
     private val BEIDOU_BANDS = listOf(
         BandSpec("B1I", "B1I (1561.098 MHz)", setOf("I", "Q", "X")),
-        BandSpec("B1C", "B1C/B1A (1575.42 MHz)", setOf("D", "P", "X", "S", "L", "Z"), multiSignalPreApi37 = true),
+        BandSpec("B1C", "B1C (1575.42 MHz)", setOf("D", "P", "X"), multiSignalPreApi37 = true),
+        BandSpec("B1A", "B1A (1575.42 MHz)", setOf("S", "L", "Z")),
         BandSpec("B2a", "B2a (1176.45 MHz)", setOf("D", "P", "X")),
         BandSpec("B2", "B2 (1191.795 MHz)", setOf("D", "P", "X")),
-        BandSpec("B2b", "B2b/B2I (1207.14 MHz)", setOf("I", "Q", "X", "D", "P", "Z"), multiSignalPreApi37 = true),
-        BandSpec("B3I", "B3I/B3A (1268.52 MHz)", setOf("I", "Q", "X", "D", "P", "Z"), multiSignalPreApi37 = true),
+        BandSpec("B2b", "B2b (1207.14 MHz)", setOf("D", "P", "Z"), multiSignalPreApi37 = true),
+        BandSpec("B2I", "B2I (1207.14 MHz)", setOf("I", "Q", "X")),
+        BandSpec("B3I", "B3I (1268.52 MHz)", setOf("I", "Q", "X"), multiSignalPreApi37 = true),
+        BandSpec("B3A", "B3A (1268.52 MHz)", setOf("D", "P", "Z")),
     )
 
     private val QZSS_BANDS = listOf(
-        BandSpec("L1", "L1 (1575.42 MHz)", setOf("C", "E", "Z", "B"), multiSignalPreApi37 = true),
+        BandSpec("L1", "L1 (1575.42 MHz)", setOf("C", "E"), multiSignalPreApi37 = true),
         BandSpec("L1C", "L1C (1575.42 MHz)", setOf("S", "L", "X")),
+        BandSpec("L1S", "L1S (1575.42 MHz)", setOf("Z")),
+        BandSpec("L1Sb", "L1Sb (1575.42 MHz)", setOf("B")),
         BandSpec("L2", "L2 (1227.60 MHz)", setOf("S", "L", "X")),
-        BandSpec("L5", "L5/L5S (1176.45 MHz)", setOf("I", "Q", "X", "D", "P", "Z"), multiSignalPreApi37 = true),
+        BandSpec("L5", "L5 (1176.45 MHz)", setOf("I", "Q", "X"), multiSignalPreApi37 = true),
+        BandSpec("L5S", "L5S (1176.45 MHz)", setOf("D", "P", "Z")),
         BandSpec("L6", "L6 (1278.75 MHz)", setOf("S", "L", "X", "E", "Z"), multiSignalPreApi37 = true),
     )
 

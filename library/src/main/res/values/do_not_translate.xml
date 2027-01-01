@@ -101,6 +101,8 @@
     <string name="pref_key_grouped_sat_sort">grouped_sat_sort</string>
     <!-- Set once the user opened the Status sort dialog with the layout choice: hides the dot on the sort icon -->
     <string name="pref_key_status_layout_seen">status_layout_seen</string>
+    <!-- Order of the constellations in the "By satellite" layout, as names of GnssType with commas -->
+    <string name="pref_key_gnss_order">gnss_order</string>
 
     <string name="pref_key_as_android_monitor_category">android_monitor_category</string>
     <string name="pref_key_as_nmea_output">nmea_output</string>

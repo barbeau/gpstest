@@ -51,4 +51,6 @@ public class MapConstants {
     public static final String GROUND_TRUTH = "ground_truth";
 
     public static final String ALLOW_GROUND_TRUTH_CHANGE = "allow_ground_truth_change";
+
+    public static final String MOVED_BY_USER = "moved_by_user";
 }

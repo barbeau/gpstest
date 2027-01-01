@@ -183,9 +183,17 @@ object OsnmaKeyStore {
         dsm: String,
         nowUtcMillis: Long = System.currentTimeMillis()
     ) {
+        if (dsm.isEmpty()) {
+            clearDsm(context, prefs)
+            return
+        }
         prefs.edit()
             .putString(context.getString(R.string.pref_key_osnma_dsm), "$nowUtcMillis|$dsm")
             .apply()
+    }
+
+    fun clearDsm(context: Context, prefs: SharedPreferences) {
+        prefs.edit().remove(context.getString(R.string.pref_key_osnma_dsm)).apply()
     }
 
     /** The TESLA root key is renewed rarely, but old pieces are of little use after a few days */
