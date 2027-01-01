@@ -90,45 +90,6 @@ class SeenCapabilitiesTest {
     }
 
     @Test
-    fun navicDisambiguatedL1SignalsResolveInSeenAndDeclaredCapabilities() {
-        // Misreported 1176.45 MHz NavIC L1 Data ("D") / Pilot ("P") resolve to L1, while L5 SPS ("A")
-        // and L5 RS B+C ("X") at 1176.45 MHz remain L5 per RINEX v4.01 Table 16
-        val navicL1Data = sat(GnssType.IRNSS, 10, 1176.45).apply {
-            hasCodeType = true
-            codeType = "D"
-        }
-        val navicL1Pilot = sat(GnssType.IRNSS, 10, 1176.45).apply {
-            hasCodeType = true
-            codeType = "P"
-        }
-        val navicL5Sps = sat(GnssType.IRNSS, 10, 1176.45).apply {
-            hasCodeType = true
-            codeType = "A"
-        }
-        val navicL5RsBc = sat(GnssType.IRNSS, 10, 1176.45).apply {
-            hasCodeType = true
-            codeType = "X"
-        }
-        assertEquals("L1", SeenCapabilities.seenBand(navicL1Data))
-        assertEquals("L1", SeenCapabilities.seenBand(navicL1Pilot))
-        assertEquals("L5", SeenCapabilities.seenBand(navicL5Sps))
-        assertEquals("L5", SeenCapabilities.seenBand(navicL5RsBc))
-
-        assertEquals(
-            GnssType.IRNSS to "L1",
-            SeenCapabilities.declaredSignal(GnssStatus.CONSTELLATION_IRNSS, 1176.45e6, "D")
-        )
-        assertEquals(
-            GnssType.IRNSS to "L1",
-            SeenCapabilities.declaredSignal(GnssStatus.CONSTELLATION_IRNSS, 1176.45e6, "P")
-        )
-        assertEquals(
-            GnssType.IRNSS to "L5",
-            SeenCapabilities.declaredSignal(GnssStatus.CONSTELLATION_IRNSS, 1176.45e6, "X")
-        )
-    }
-
-    @Test
     fun navigationMessageNames() {
         assertEquals("Galileo I/NAV", SeenCapabilities.navTypeName(GnssNavigationMessage.TYPE_GAL_I))
         assertEquals("IRNSS L5", SeenCapabilities.navTypeName(GnssNavigationMessage.TYPE_IRN_L5))

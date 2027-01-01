@@ -37,7 +37,6 @@ import com.android.gpstest.library.model.Cn0History
 import com.android.gpstest.library.model.SatelliteStatus
 import com.android.gpstest.library.model.SbasType
 import com.android.gpstest.library.util.CarrierFreqUtils.getCarrierFrequencyLabel
-import com.android.gpstest.library.util.CarrierFreqUtils.getEffectiveCarrierFrequencyHz
 import com.android.gpstest.library.util.FormatUtils.formatTtff
 import com.android.gpstest.library.util.NmeaUtils
 import com.android.gpstest.library.util.PreferenceUtil
@@ -276,10 +275,10 @@ class SignalInfoViewModel @Inject constructor(
                 }
             }
             1 -> {
-                // Sort by Carrier Frequency (effective/nominal CF, then label to group L5s, E5a, etc.)
+                // Sort by Carrier Frequency (raw CF, then label to group L5s, E5a, etc.)
                 status.sortedWith(
                     compareBy<SatelliteStatus> {
-                        getEffectiveCarrierFrequencyHz(it)
+                        it.carrierFrequencyHz
                     }.thenBy {
                         getCarrierFrequencyLabel(it)
                     }.thenBy {
@@ -306,7 +305,7 @@ class SignalInfoViewModel @Inject constructor(
                         compareBy<SatelliteStatus> {
                             it.gnssType
                         }.thenBy {
-                            getEffectiveCarrierFrequencyHz(it)
+                            it.carrierFrequencyHz
                         }.thenBy {
                             getCarrierFrequencyLabel(it)
                         }.thenBy {
@@ -318,7 +317,7 @@ class SignalInfoViewModel @Inject constructor(
                         compareBy<SatelliteStatus> {
                             it.sbasType
                         }.thenBy {
-                            getEffectiveCarrierFrequencyHz(it)
+                            it.carrierFrequencyHz
                         }.thenBy {
                             getCarrierFrequencyLabel(it)
                         }.thenBy {

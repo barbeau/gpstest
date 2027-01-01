@@ -21,7 +21,6 @@ import android.os.Build;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
 
-import com.android.gpstest.library.model.GnssType;
 import com.android.gpstest.library.model.SatelliteStatus;
 
 public class CarrierFreqUtils {
@@ -43,11 +42,6 @@ public class CarrierFreqUtils {
      * (1600.875 MHz) and 0.4425 MHz below FDMA channel k = -1 (1601.4375 MHz).
      */
     static final double CF_TOLERANCE_GLONASS_G1A_MHZ = 0.05d;
-
-    /**
-     * Nominal NavIC / GPS L1 center frequency in Hz (1575.42 MHz)
-     */
-    static final double IRNSS_L1_NOMINAL_HZ = 1575420000.0d;
 
     /**
      * Returns the label that should be displayed for a given GNSS constellation, svid, and carrier
@@ -92,7 +86,7 @@ public class CarrierFreqUtils {
             case GALILEO:
                 return getGalileoCf(cfMhz);
             case IRNSS:
-                return getIrnssCf(cfMhz, codeType);
+                return getIrnssCf(cfMhz);
             case SBAS:
                 return getSbasCf(svid, cfMhz);
             case UNKNOWN:
@@ -247,74 +241,20 @@ public class CarrierFreqUtils {
     }
 
     /**
-     * Returns carrier frequency labels for the Indian IRNSS/NavIC carrier frequencies
+     * Returns carrier frequency labels for the Indian IRNSS carrier frequencies
      * @param carrierFrequencyMhz carrier frequency in MHz
      * @return carrier frequency label
      */
     public static String getIrnssCf(double carrierFrequencyMhz) {
-        return getIrnssCf(carrierFrequencyMhz, null);
-    }
-
-    /**
-     * Returns carrier frequency labels for the Indian IRNSS/NavIC carrier frequencies, using the
-     * optional RINEX 4.01 / {@code GnssStatus.getCodeType(int)} {@code codeType} to identify
-     * NavIC L1 signals ("D" for NavIC L1 Data, "P" for NavIC L1 Pilot per ISRO NavIC L1 SPS ICD
-     * v1.0 and RINEX 4.01 Table 16) when a device GNSS HAL hardcodes the legacy 1176.45 MHz (L5)
-     * frequency for all IRNSS entries (#889)
-     *
-     * @param carrierFrequencyMhz carrier frequency in MHz
-     * @param codeType optional RINEX 4.01 signal code type
-     * @return carrier frequency label
-     */
-    public static String getIrnssCf(double carrierFrequencyMhz, @Nullable String codeType) {
         if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1575.42, CF_TOLERANCE_MHZ)) {
             return "L1";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 1176.45, CF_TOLERANCE_MHZ)) {
-            return isIrnssL1OnlyCodeType(codeType) ? "L1" : "L5";
+            return "L5";
         } else if (MathUtils.fuzzyEquals(carrierFrequencyMhz, 2492.028, CF_TOLERANCE_MHZ)) {
             return "S";
         } else {
             return CF_UNKNOWN;
         }
-    }
-
-    /**
-     * Returns true if the provided RINEX 4.01 / {@code GnssStatus.getCodeType(int)} code type
-     * exists exclusively on NavIC L1 ("D" for NavIC L1 Data or "P" for NavIC L1 Pilot, neither of
-     * which exists on NavIC L5 or S-band), false otherwise
-     */
-    private static boolean isIrnssL1OnlyCodeType(@Nullable String codeType) {
-        return "D".equals(codeType) || "P".equals(codeType);
-    }
-
-    /**
-     * Returns the carrier frequency in Hz to use when ordering signals by carrier frequency:
-     * {@code 1575420000.0} (1575.42 MHz) when an IRNSS/NavIC signal resolves to {@code "L1"} via
-     * {@code codeType} disambiguation while its raw HAL frequency is misreported (e.g., 1176.45
-     * MHz, #889), {@code 0.0} when {@code !status.getHasCarrierFrequency()}, or the reported
-     * {@code status.getCarrierFrequencyHz()} otherwise.
-     */
-    public static double getEffectiveCarrierFrequencyHz(SatelliteStatus status) {
-        return getEffectiveCarrierFrequencyHz(status, Build.VERSION.SDK_INT);
-    }
-
-    /**
-     * Returns the carrier frequency in Hz to use when ordering signals by carrier frequency at the
-     * given Android API level {@code sdkInt}
-     */
-    public static double getEffectiveCarrierFrequencyHz(SatelliteStatus status, int sdkInt) {
-        if (!status.getHasCarrierFrequency()) {
-            return 0.0d;
-        }
-        if (status.getGnssType() == GnssType.IRNSS
-                && "L1".equals(getCarrierFrequencyLabel(status, sdkInt))
-                && !MathUtils.fuzzyEquals(
-                        MathUtils.toMhz(status.getCarrierFrequencyHz()),
-                        1575.42,
-                        CF_TOLERANCE_MHZ)) {
-            return IRNSS_L1_NOMINAL_HZ;
-        }
-        return status.getCarrierFrequencyHz();
     }
 
     /**

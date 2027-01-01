@@ -159,14 +159,14 @@ data class SeenCapabilities(
          * (e.g. B1C for the BeiDou SBAS GEO at 1575.42 MHz, nothing for GEOs it doesn't list).
          * Null if the band isn't known.
          */
-        private fun bandOf(system: GnssType, mhz: Double, codeType: String? = null): String? {
+        private fun bandOf(system: GnssType, mhz: Double): String? {
             val band = when (system) {
                 GnssType.NAVSTAR, GnssType.SBAS -> CarrierFreqUtils.getNavstarCF(mhz)
                 GnssType.GLONASS -> CarrierFreqUtils.getGlonassCf(mhz)
                 GnssType.BEIDOU -> CarrierFreqUtils.getBeidoucCf(mhz)
                 GnssType.QZSS -> CarrierFreqUtils.getQzssCf(mhz)
                 GnssType.GALILEO -> CarrierFreqUtils.getGalileoCf(mhz)
-                GnssType.IRNSS -> CarrierFreqUtils.getIrnssCf(mhz, codeType)
+                GnssType.IRNSS -> CarrierFreqUtils.getIrnssCf(mhz)
                 else -> return null
             }
             return band.takeUnless {
@@ -175,23 +175,15 @@ data class SeenCapabilities(
         }
 
         /** The band of a tracked signal (see [bandOf]); null without a carrier frequency */
-        fun seenBand(s: SatelliteStatus): String? {
-            if (!s.hasCarrierFrequency) return null
-            val codeType = if (s.hasCodeType) s.codeType else null
-            return bandOf(s.gnssType, s.carrierFrequencyHz / 1e6, codeType)
-        }
+        fun seenBand(s: SatelliteStatus): String? =
+            if (s.hasCarrierFrequency) bandOf(s.gnssType, s.carrierFrequencyHz / 1e6) else null
 
         /**
          * The band of a signal Android declares (GnssSignalType): its constellation
-         * (GnssStatus.CONSTELLATION_*), carrier frequency, and optional RINEX 4.01 code type (see
-         * [bandOf]). Null if the band isn't known.
+         * (GnssStatus.CONSTELLATION_*) and carrier frequency (see [bandOf]). Null if the band
+         * isn't known.
          */
-        @JvmOverloads
-        fun declaredSignal(
-            constellation: Int,
-            carrierFrequencyHz: Double,
-            codeType: String? = null,
-        ): Pair<GnssType, String>? {
+        fun declaredSignal(constellation: Int, carrierFrequencyHz: Double): Pair<GnssType, String>? {
             val system = when (constellation) {
                 GnssStatus.CONSTELLATION_GPS -> GnssType.NAVSTAR
                 GnssStatus.CONSTELLATION_GLONASS -> GnssType.GLONASS
@@ -202,7 +194,7 @@ data class SeenCapabilities(
                 GnssStatus.CONSTELLATION_SBAS -> GnssType.SBAS
                 else -> return null
             }
-            val band = bandOf(system, carrierFrequencyHz / 1e6, codeType) ?: return null
+            val band = bandOf(system, carrierFrequencyHz / 1e6) ?: return null
             return system to band
         }
     }

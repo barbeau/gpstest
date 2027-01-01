@@ -15,7 +15,6 @@
  */
 package com.android.gpstest.ui.status
 
-import android.os.Build
 import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.SatelliteStatus
 import com.android.gpstest.library.model.SbasType
@@ -169,7 +168,6 @@ fun groupSatellites(
     satStatuses: List<SatelliteStatus>,
     isGnss: Boolean,
     sortOrder: GroupedSortOrder = GroupedSortOrder.ID,
-    sdkInt: Int = Build.VERSION.SDK_INT,
 ): List<ConstellationGroup> {
     val byGroup = LinkedHashMap<String, MutableList<SatelliteStatus>>()
     satStatuses.forEach { status ->
@@ -187,9 +185,9 @@ fun groupSatellites(
                 gnssType = id.first,
                 signals = signals.sortedWith(
                     compareByDescending<SatelliteStatus> {
-                        CarrierFreqUtils.getEffectiveCarrierFrequencyHz(it, sdkInt)
+                        if (it.hasCarrierFrequency) it.carrierFrequencyHz else 0.0
                     }.thenBy {
-                        CarrierFreqUtils.getCarrierFrequencyLabel(it, sdkInt)
+                        CarrierFreqUtils.getCarrierFrequencyLabel(it)
                     }.thenBy {
                         if (it.hasCodeType) it.codeType.orEmpty() else ""
                     }

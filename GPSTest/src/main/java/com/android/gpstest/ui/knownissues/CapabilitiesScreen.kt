@@ -467,13 +467,7 @@ private fun declaredNone(caps: GnssCapabilities): String =
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 private fun declaredBands(caps: GnssCapabilities): Map<GnssType, Set<String>> =
     caps.gnssSignalTypes
-        .mapNotNull {
-            SeenCapabilities.declaredSignal(
-                it.constellationType,
-                it.carrierFrequencyHz,
-                it.codeType
-            )
-        }
+        .mapNotNull { SeenCapabilities.declaredSignal(it.constellationType, it.carrierFrequencyHz) }
         .groupBy({ it.first }, { it.second })
         .mapValues { it.value.toSet() }
 

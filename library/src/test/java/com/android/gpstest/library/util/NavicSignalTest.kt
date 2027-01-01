@@ -15,11 +15,10 @@
  */
 package com.android.gpstest.library.util
 
-import android.location.GnssStatus
 import android.os.Build
 import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.SatelliteStatus
-import com.android.gpstest.library.util.CarrierFreqUtils.CF_UNKNOWN
+import com.android.gpstest.library.model.SignalError
 import com.android.gpstest.library.util.FormatUtils.toLog
 import com.android.gpstest.library.util.SatelliteUtil.toSatelliteGroup
 import java.util.Locale
@@ -29,17 +28,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Unit tests for NavIC (IRNSS) L1/L5/S signal detection per ISRO NavIC L1 SPS ICD v1.0, ISRO IRNSS
- * SPS ICD v1.1, and RINEX v4.01 Table 16: MediaTek HAL L5/L1 codeType disambiguation (#889), new
- * NVS-series satellite SVIDs (including NVS-01..NVS-03 and extended L1 PRNs 1..64), effective
- * carrier frequency sorting, duplicate-CF satellite counting, and diagnostic formatting.
+ * Unit tests for NavIC (IRNSS) signal tracking and OEM / GNSS HAL signal error detection (#889)
+ * against ISRO NavIC L1 SPS ICD v1.0, ISRO IRNSS SPS ICD v1.1, and RINEX v4.01 Tables 10–16.
  */
 class NavicSignalTest {
 
     @Test
-    fun irnssStandardFrequenciesAndExpandedIcdPrnsTrackWithoutHardcodedSvidLimit() {
+    fun irnssValidFrequenciesAndExpandedIcdPrnsHaveNoSignalErrors() {
         // Verify 1st-gen IRNSS (1..9), 2nd-gen NVS (10 = NVS-01, 11 = NVS-02, 12 = NVS-03..14),
-        // and expanded ISRO NavIC L1 SPS ICD v1.0 PRNs (15..64) all resolve L1, L5, and S cleanly.
+        // and expanded ISRO NavIC L1 SPS ICD v1.0 PRNs (15..64) resolve L1, L5, and S with zero
+        // false-positive signal errors.
         val svids = listOf(1, 9, 10, 11, 12, 14, 15, 32, 63, 64)
         for (svid in svids) {
             val l1 = irnssStatus(svid = svid, cfHz = 1575420000.0, codeType = "X")
@@ -54,141 +52,121 @@ class NavicSignalTest {
                 assertEquals("L1", CarrierFreqUtils.getCarrierFrequencyLabel(l1, sdkInt))
                 assertEquals("L5", CarrierFreqUtils.getCarrierFrequencyLabel(l5, sdkInt))
                 assertEquals("S", CarrierFreqUtils.getCarrierFrequencyLabel(sBand, sdkInt))
+
+                val report = SignalErrorUtils.detectErrors(listOf(l1, l5, sBand), sdkInt)
+                assertFalse("Expected no errors for valid NavIC SVID $svid on API $sdkInt", report.hasErrors)
             }
-
-            val group = listOf(l1, l5, sBand).toSatelliteGroup(Build.VERSION_CODES.CINNAMON_BUN)
-            assertEquals(1, group.satellites.size)
-            assertEquals(setOf("L1", "L5", "S"), group.satellites["$svid IRNSS"]?.status?.keys)
-            assertTrue(group.satelliteMetadata.duplicateCarrierStatuses.isEmpty())
-            assertTrue(group.satelliteMetadata.isDualFrequencyPerSatInView)
-            assertTrue(group.satelliteMetadata.isNonPrimaryCarrierFreqInView)
         }
     }
 
     @Test
-    fun irnssRinex401Table16L1OnlyCodeTypesDisambiguateHalMisreported1176MhzOnApi37Plus() {
+    fun oemMisreportedNavic1176MhzPreservesRawOemL5LabelAndFlagsSignalErrors() {
         // MediaTek MT6686 HAL (#889) reports 1176.45 MHz for both L5 and L1 channels of NavIC ID 10.
-        // Per RINEX v4.01 Table 16 & ISRO NavIC L1 SPS ICD v1.0, code types "D" (L1 Data) and "P"
-        // (L1 Pilot) exist exclusively on NavIC L1 (1575.42 MHz).
-        val floatConverted1176Mhz = MathUtils.toMhz(1176450000f.toDouble())
-        for (l1Code in listOf("D", "P")) {
-            assertEquals("L1", CarrierFreqUtils.getIrnssCf(1176.45, l1Code))
-            assertEquals("L1", CarrierFreqUtils.getIrnssCf(floatConverted1176Mhz, l1Code))
-            // Out-of-band and S-band frequencies are not falsely mapped to L1
-            assertEquals("S", CarrierFreqUtils.getIrnssCf(2492.028, l1Code))
-            assertEquals(CF_UNKNOWN, CarrierFreqUtils.getIrnssCf(999.0, l1Code))
+        // GPSTest must NOT hide the OEM output (both signals remain labeled "L5" with raw
+        // 1176450000 Hz preserved), and must flag the signals with structured SignalErrors.
+        val id10L5Sps = irnssStatus(svid = 10, cfHz = 1176450000.0, cn0DbHz = 31.4f, codeType = "A")
+        val id10MisreportedL1Data =
+            irnssStatus(svid = 10, cfHz = 1176450000.0, cn0DbHz = 34.2f, codeType = "D")
 
-            val id10L5 = irnssStatus(svid = 10, cfHz = 1176450000.0, codeType = "A")
-            val id10MisreportedL1 = irnssStatus(svid = 10, cfHz = 1176450000.0, codeType = l1Code)
+        // Raw OEM carrier label ("L5") and raw CSV log Hz are preserved unmodified
+        assertEquals(
+            "L5",
+            CarrierFreqUtils.getCarrierFrequencyLabel(
+                id10MisreportedL1Data,
+                Build.VERSION_CODES.CINNAMON_BUN,
+            ),
+        )
+        assertTrue(id10MisreportedL1Data.toLog(1234L, 2, 1).contains(",7,10,1176450000,"))
 
-            // API 37+: disambiguates L1 from L5 without mutating raw carrierFrequencyHz or CSV log
-            assertEquals(
-                "L5",
-                CarrierFreqUtils.getCarrierFrequencyLabel(id10L5, Build.VERSION_CODES.CINNAMON_BUN),
-            )
-            assertEquals(
-                "L1",
-                CarrierFreqUtils.getCarrierFrequencyLabel(
-                    id10MisreportedL1,
-                    Build.VERSION_CODES.CINNAMON_BUN,
-                ),
-            )
-            assertEquals(1176450000.0, id10MisreportedL1.carrierFrequencyHz, 0.0)
-            assertTrue(id10MisreportedL1.toLog(1234L, 2, 1).contains(",7,10,1176450000,"))
+        // API 37+: first signal gets DuplicateCarrierFrequency; second gets BOTH
+        // CodeTypeFrequencyMismatch ("D" belongs to L1 1575.42 MHz) and DuplicateCarrierFrequency
+        val api37Report = SignalErrorUtils.detectErrors(
+            listOf(id10L5Sps, id10MisreportedL1Data),
+            Build.VERSION_CODES.CINNAMON_BUN,
+        )
+        assertTrue(api37Report.hasErrors)
 
-            // Effective carrier frequency returns nominal 1575.42 MHz on API 37+, raw Hz pre-API-37
-            assertEquals(
-                1575420000.0,
-                CarrierFreqUtils.getEffectiveCarrierFrequencyHz(
-                    id10MisreportedL1,
-                    Build.VERSION_CODES.CINNAMON_BUN,
-                ),
-                0.0,
-            )
-            assertEquals(
-                1176450000.0,
-                CarrierFreqUtils.getEffectiveCarrierFrequencyHz(
-                    id10MisreportedL1,
-                    Build.VERSION_CODES.BAKLAVA,
-                ),
-                0.0,
-            )
+        val firstErrors = api37Report.errorsFor(id10L5Sps)
+        assertEquals(1, firstErrors.size)
+        val dupErr = firstErrors[0] as SignalError.DuplicateCarrierFrequency
+        assertEquals("L5", dupErr.carrierLabel)
+        assertEquals(2, dupErr.duplicateCount)
+        assertEquals("1176.450 MHz (code=A), 1176.450 MHz (code=D)", dupErr.siblingSignalsSummary)
 
-            val api37Group =
-                listOf(id10L5, id10MisreportedL1).toSatelliteGroup(Build.VERSION_CODES.CINNAMON_BUN)
-            assertEquals(1, api37Group.satellites.size)
-            assertEquals(setOf("L1", "L5"), api37Group.satellites["10 IRNSS"]?.status?.keys)
-            assertEquals(setOf("L1", "L5"), api37Group.satelliteMetadata.supportedGnssCfs)
-            assertTrue(api37Group.satelliteMetadata.duplicateCarrierStatuses.isEmpty())
-            assertTrue(api37Group.satelliteMetadata.isDualFrequencyPerSatInView)
-            assertTrue(api37Group.satelliteMetadata.isDualFrequencyPerSatInUse)
+        val secondErrors = api37Report.errorsFor(id10MisreportedL1Data)
+        assertEquals(2, secondErrors.size)
+        val mismatch = secondErrors.filterIsInstance<SignalError.CodeTypeFrequencyMismatch>().single()
+        assertEquals("L5", mismatch.carrierLabel)
+        assertEquals("D", mismatch.reportedCodeType)
+        assertEquals(listOf("A", "B", "C", "X"), mismatch.validCodeTypesForBand)
+        assertEquals(listOf("L1 (1575.42 MHz)"), mismatch.expectedBandsForCodeType)
+        assertTrue(secondErrors.any { it is SignalError.DuplicateCarrierFrequency })
 
-            // Pre-API-37: GnssStatus has no codeType, so both remain L5 and second is duplicate
-            val api36Group =
-                listOf(id10L5, id10MisreportedL1).toSatelliteGroup(Build.VERSION_CODES.BAKLAVA)
-            assertEquals(setOf("L5"), api36Group.satelliteMetadata.supportedGnssCfs)
-            assertEquals(1, api36Group.satelliteMetadata.duplicateCarrierStatuses.size)
-            assertTrue(api36Group.satelliteMetadata.duplicateCarrierStatuses.containsKey("10 IRNSS L5"))
-        }
-
-        // RINEX v4.01 Table 16 L5 codes ("A", "B", "C", standalone "X") and unknown codes stay L5
-        for (nonL1OnlyCode in listOf(null, "", "UNKNOWN", "A", "B", "C", "X")) {
-            assertEquals(
-                "Expected L5 for standalone 1176.45 MHz with codeType=$nonL1OnlyCode",
-                "L5",
-                CarrierFreqUtils.getIrnssCf(1176.45, nonL1OnlyCode),
-            )
+        // Pre-API-37 (or when HAL reports "X"/"A"/"UNKNOWN"): both duplicate L5 rows are still flagged!
+        val id10MisreportedCodeX =
+            irnssStatus(svid = 10, cfHz = 1176450000.0, cn0DbHz = 34.2f, codeType = "X")
+        for (sdkInt in listOf(Build.VERSION_CODES.O, Build.VERSION_CODES.BAKLAVA, Build.VERSION_CODES.CINNAMON_BUN)) {
+            val report = SignalErrorUtils.detectErrors(listOf(id10L5Sps, id10MisreportedCodeX), sdkInt)
+            assertTrue("Expected duplicate L5 error on API $sdkInt", report.hasErrors)
+            assertTrue(report.errorsFor(id10L5Sps).any { it is SignalError.DuplicateCarrierFrequency })
+            assertTrue(report.errorsFor(id10MisreportedCodeX).any { it is SignalError.DuplicateCarrierFrequency })
         }
     }
 
     @Test
-    fun irnss117645MhzCodeTypeXStaysL5EvenAlongsideSiblingL5Sps() {
-        // Per RINEX v4.01 Table 16 and GnssMeasurement.getCodeType(), "X" at 1176.45 MHz is valid
-        // NavIC L5 (B+C) Restricted Service as well as L1 Data+Pilot at 1575.42 MHz, so without an
-        // L1 frequency or L1-exclusive codeType ("D"/"P"), 1176.45 MHz + "X" must remain "L5".
-        val reader = FakeGnssStatusReader(
-            listOf(
-                RawSignal(svid = 10, constellation = GnssStatus.CONSTELLATION_IRNSS, cfHz = 1176450000f, codeType = "A"),
-                RawSignal(svid = 10, constellation = GnssStatus.CONSTELLATION_IRNSS, cfHz = 1176450000f, codeType = "X"),
-                RawSignal(svid = 10, constellation = GnssStatus.CONSTELLATION_IRNSS, cfHz = 1176450000f, codeType = "D"),
-            )
-        )
-
-        val api37Statuses = SatelliteUtil.toSatelliteStatus(reader, Build.VERSION_CODES.CINNAMON_BUN)
-        assertEquals("L5", CarrierFreqUtils.getCarrierFrequencyLabel(api37Statuses[0], Build.VERSION_CODES.CINNAMON_BUN))
-        assertEquals("L5", CarrierFreqUtils.getCarrierFrequencyLabel(api37Statuses[1], Build.VERSION_CODES.CINNAMON_BUN))
-        assertEquals("L1", CarrierFreqUtils.getCarrierFrequencyLabel(api37Statuses[2], Build.VERSION_CODES.CINNAMON_BUN))
-
-        // Duplicate L5 ("X") is recorded in duplicateCarrierStatuses with its codeType for diagnostics
-        val group = api37Statuses.toSatelliteGroup(Build.VERSION_CODES.CINNAMON_BUN)
-        assertEquals(setOf("L1", "L5"), group.satellites["10 IRNSS"]?.status?.keys)
-        assertEquals(1, group.satelliteMetadata.duplicateCarrierStatuses.size)
-        assertEquals(
-            "10 IRNSS L5 (1176.450 MHz, code=X)",
-            SatelliteUtil.formatCarrierFrequencyDiagnostics(
-                group.satelliteMetadata.duplicateCarrierStatuses,
-                Build.VERSION_CODES.CINNAMON_BUN,
-            ),
-        )
-    }
-
-    @Test
-    fun effectiveCarrierFrequencyHandlesNoCfAndPreservesTrue157542MhzOffset() {
-        val noCf = irnssStatus(svid = 10, cfHz = 1176450000.0, codeType = "D").apply {
-            hasCarrierFrequency = false
+    fun otherConstellationsDetectOemBugsWithoutFalsePositivesOnPreApi37SharedBands() {
+        // 1. Pre-API-37 GPS L1 + L1C sharing 1575.42 MHz without getCodeType() is an Android < 17
+        // API limitation, NOT an OEM bug -> must NOT be false-flagged on API 36.
+        val gpsL1Ca = SatelliteStatus(1, GnssType.NAVSTAR, 35f, true, true, true, 60f, 120f).apply {
+            hasCarrierFrequency = true
+            carrierFrequencyHz = 1575420000.0
+            hasCodeType = true
+            codeType = "C"
         }
-        assertEquals(0.0, CarrierFreqUtils.getEffectiveCarrierFrequencyHz(noCf, Build.VERSION_CODES.CINNAMON_BUN), 0.0)
-
-        // Real 1575.42 MHz signal with small float/Doppler offset keeps its exact reported Hz
-        val realL1WithOffset = irnssStatus(svid = 10, cfHz = 1575420032.0, codeType = "X")
-        assertEquals(
-            1575420032.0,
-            CarrierFreqUtils.getEffectiveCarrierFrequencyHz(
-                realL1WithOffset,
-                Build.VERSION_CODES.CINNAMON_BUN,
-            ),
-            0.0,
+        val gpsL1c = SatelliteStatus(1, GnssType.NAVSTAR, 34f, true, true, true, 60f, 120f).apply {
+            hasCarrierFrequency = true
+            carrierFrequencyHz = 1575420000.0
+            hasCodeType = true
+            codeType = "L"
+        }
+        assertFalse(
+            SignalErrorUtils.detectErrors(listOf(gpsL1Ca, gpsL1c), Build.VERSION_CODES.BAKLAVA).hasErrors
         )
+        assertFalse(
+            SignalErrorUtils.detectErrors(listOf(gpsL1Ca, gpsL1c), Build.VERSION_CODES.CINNAMON_BUN).hasErrors
+        )
+
+        // 2. GLONASS reporting GPS L1 1575.42 MHz (#659 OEM bug) -> UnknownCarrierFrequency
+        val glonassWrongFreq = SatelliteStatus(5, GnssType.GLONASS, 30f, true, true, false, 45f, 90f).apply {
+            hasCarrierFrequency = true
+            carrierFrequencyHz = 1575420000.0
+        }
+        val glonassReport = SignalErrorUtils.detectErrors(
+            listOf(glonassWrongFreq),
+            Build.VERSION_CODES.BAKLAVA,
+        )
+        assertEquals(
+            1575.42,
+            (glonassReport.errorsFor(glonassWrongFreq).single() as SignalError.UnknownCarrierFrequency)
+                .reportedFrequencyMhz,
+            0.001,
+        )
+
+        // 3. BeiDou B2a (1176.45 MHz) reporting GPS/Galileo "Q" instead of RINEX Table 15 D/P/X (#658 OEM bug)
+        val beidouB2aWrongCode = SatelliteStatus(25, GnssType.BEIDOU, 32f, true, true, true, 55f, 180f).apply {
+            hasCarrierFrequency = true
+            carrierFrequencyHz = 1176450000.0
+            hasCodeType = true
+            codeType = "Q"
+        }
+        val bdsReport = SignalErrorUtils.detectErrors(
+            listOf(beidouB2aWrongCode),
+            Build.VERSION_CODES.CINNAMON_BUN,
+        )
+        val bdsMismatch = bdsReport.errorsFor(beidouB2aWrongCode).single() as SignalError.CodeTypeFrequencyMismatch
+        assertEquals("B2a", bdsMismatch.carrierLabel)
+        assertEquals("Q", bdsMismatch.reportedCodeType)
+        assertEquals(listOf("D", "P", "X"), bdsMismatch.validCodeTypesForBand)
     }
 
     @Test
@@ -298,30 +276,5 @@ class NavicSignalTest {
             hasCodeType = codeType != null,
             codeType = codeType,
         )
-    }
-
-    private data class RawSignal(
-        val svid: Int,
-        val constellation: Int,
-        val cfHz: Float,
-        val codeType: String?,
-    )
-
-    private class FakeGnssStatusReader(private val signals: List<RawSignal>) : GnssStatusReader {
-        override val satelliteCount: Int get() = signals.size
-        override fun getSvid(index: Int): Int = signals[index].svid
-        override fun getConstellationType(index: Int): Int = signals[index].constellation
-        override fun getCn0DbHz(index: Int): Float = 32f
-        override fun hasAlmanacData(index: Int): Boolean = true
-        override fun hasEphemerisData(index: Int): Boolean = true
-        override fun usedInFix(index: Int): Boolean = true
-        override fun getElevationDegrees(index: Int): Float = 45f
-        override fun getAzimuthDegrees(index: Int): Float = 180f
-        override fun hasCarrierFrequencyHz(index: Int): Boolean = true
-        override fun getCarrierFrequencyHz(index: Int): Float = signals[index].cfHz
-        override fun hasBasebandCn0DbHz(index: Int): Boolean = false
-        override fun getBasebandCn0DbHz(index: Int): Float = 0f
-        override fun hasCodeType(index: Int): Boolean = signals[index].codeType != null
-        override fun getCodeType(index: Int): String = signals[index].codeType!!
     }
 }
