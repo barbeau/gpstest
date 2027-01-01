@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (C) 2026 Sean J. Barbeau
+  ~
+  ~ Licensed under the Apache License, Version 2.0 (the "License");
+  ~ you may not use this file except in compliance with the License.
+  ~ You may obtain a copy of the License at
+  ~
+  ~      http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing, software
+  ~ distributed under the License is distributed on an "AS IS" BASIS,
+  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  ~ See the License for the specific language governing permissions and
+  ~ limitations under the License.
+  -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="13dp"
+    android:viewportWidth="240"
+    android:viewportHeight="130">
+    <path
+        android:fillColor="#003399"
+        android:pathData="M0,0h240v130H0z" />
+    <path
+        android:fillColor="#FFCC00"
+        android:pathData="M120,14.3l1.68,5.18h5.45l-4.41,3.2 1.68,5.18-4.4-3.2-4.41,3.2 1.68-5.18-4.41-3.2h5.45zM141.6,20.09l1.68,5.18h5.45l-4.41,3.2 1.68,5.18-4.4-3.2-4.41,3.2 1.68-5.18-4.41-3.2h5.45zM157.41,35.9l1.68,5.18h5.45l-4.41,3.2 1.68,5.18-4.4-3.2-4.41,3.2 1.68-5.18-4.41-3.2h5.45zM163.2,57.5l1.68,5.18h5.45l-4.41,3.2 1.68,5.18-4.4-3.2-4.41,3.2 1.68-5.18-4.41-3.2h5.45zM157.41,79.1l1.68,5.18h5.45l-4.41,3.2 1.68,5.18-4.4-3.2-4.41,3.2 1.68-5.18-4.41-3.2h5.45zM141.6,94.91l1.68,5.18h5.45l-4.41,3.2 1.68,5.18-4.4-3.2-4.41,3.2 1.68-5.18-4.41-3.2h5.45z" />
+    <path
+        android:fillColor="#FFCC00"
+        android:pathData="M120,100.7l1.68,5.18h5.45l-4.41,3.2 1.68,5.18-4.4-3.2-4.41,3.2 1.68-5.18-4.41-3.2h5.45zM98.4,94.91l1.68,5.18h5.45l-4.41,3.2 1.68,5.18-4.4-3.2-4.41,3.2 1.68-5.18-4.41-3.2h5.45zM82.59,79.1l1.68,5.18h5.45l-4.41,3.2 1.68,5.18-4.4-3.2-4.41,3.2 1.68-5.18-4.41-3.2h5.45zM76.8,57.5l1.68,5.18h5.45l-4.41,3.2 1.68,5.18-4.4-3.2-4.41,3.2 1.68-5.18-4.41-3.2h5.45zM82.59,35.9l1.68,5.18h5.45l-4.41,3.2 1.68,5.18-4.4-3.2-4.41,3.2 1.68-5.18-4.41-3.2h5.45zM98.4,20.09l1.68,5.18h5.45l-4.41,3.2 1.68,5.18-4.4-3.2-4.41,3.2 1.68-5.18-4.41-3.2h5.45z" />
+</vector>

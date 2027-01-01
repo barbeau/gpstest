@@ -21,13 +21,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -43,6 +50,7 @@ import com.android.gpstest.library.data.LocationRepository
 import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.SatelliteStatus
 import com.android.gpstest.library.model.SbasType
+import com.android.gpstest.library.util.FlagBitmapCache
 import com.android.gpstest.library.ui.SignalInfoViewModel
 import com.android.gpstest.library.util.CarrierFreqUtils
 import com.android.gpstest.library.util.LibUIUtils
@@ -353,6 +361,20 @@ fun SbasFlag(status: SatelliteStatus, modifier: Modifier = Modifier) {
     }
 }
 
+private val FLAG_WIDTH = FlagBitmapCache.FLAG_WIDTH_DP.dp
+private val FLAG_HEIGHT = FlagBitmapCache.FLAG_HEIGHT_DP.dp
+
+@Composable
+private fun rememberFlagPainter(@DrawableRes flagId: Int): Painter {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val widthPx = with(density) { FLAG_WIDTH.roundToPx().coerceAtLeast(1) }
+    val heightPx = with(density) { FLAG_HEIGHT.roundToPx().coerceAtLeast(1) }
+    return remember(flagId, widthPx, heightPx) {
+        BitmapPainter(FlagBitmapCache.getBitmap(context, flagId, widthPx, heightPx).asImageBitmap())
+    }
+}
+
 @Composable
 fun FlagImage(@DrawableRes flagId: Int, @StringRes contentDescriptionId: Int, modifier: Modifier) {
     Box(
@@ -363,9 +385,12 @@ fun FlagImage(@DrawableRes flagId: Int, @StringRes contentDescriptionId: Int, mo
                 .border(BorderStroke(1.dp, Color.Black))
         ) {
             Image(
-                painter = painterResource(id = flagId),
+                painter = rememberFlagPainter(flagId),
                 contentDescription = stringResource(id = contentDescriptionId),
-                Modifier.padding(1.dp)
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier
+                    .padding(1.dp)
+                    .size(FLAG_WIDTH, FLAG_HEIGHT)
             )
         }
     }
@@ -379,3 +404,4 @@ fun AEU(satelliteStatus: SatelliteStatus, modifier: Modifier) {
     flags[2] = if (satelliteStatus.usedInFix) 'U' else ' '
     StatusValue(String(flags), modifier)
 }
+
