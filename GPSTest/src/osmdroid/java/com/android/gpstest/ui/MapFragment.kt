@@ -109,6 +109,7 @@ class MapFragment : Fragment(), MapInterface {
         map.setMultiTouchControls(true)
         map.setBuiltInZoomControls(false)
         map.controller.setZoom(3.0)
+        restorePosition(map, savedInstanceState)
         rotationGestureOverlay = RotationGestureOverlay(map)
         rotationGestureOverlay!!.isEnabled = true
         map.overlays.apply {
@@ -168,7 +169,23 @@ class MapFragment : Fragment(), MapInterface {
         if (mapController!!.groundTruthLocation != null) {
             bundle.putParcelable(MapConstants.GROUND_TRUTH, mapController!!.groundTruthLocation)
         }
+        bundle.putBoolean(MapConstants.MOVED_BY_USER, initialCameraMove.movedByUser)
+        map?.let {
+            bundle.putDouble(LATITUDE, it.mapCenter.latitude)
+            bundle.putDouble(LONGITUDE, it.mapCenter.longitude)
+            bundle.putDouble(ZOOM, it.zoomLevelDouble)
+            bundle.putFloat(ORIENTATION, it.mapOrientation)
+        }
         super.onSaveInstanceState(bundle)
+    }
+
+    /** Puts the map back where the user moved it, as osmdroid doesn't save its position itself */
+    private fun restorePosition(map: MapView, bundle: Bundle?) {
+        initialCameraMove.restore(bundle?.getBoolean(MapConstants.MOVED_BY_USER) == true)
+        if (bundle == null || !initialCameraMove.movedByUser || !bundle.containsKey(ZOOM)) return
+        map.controller.setZoom(bundle.getDouble(ZOOM))
+        map.controller.setCenter(GeoPoint(bundle.getDouble(LATITUDE), bundle.getDouble(LONGITUDE)))
+        map.mapOrientation = bundle.getFloat(ORIENTATION)
     }
 
     override fun onPause() {
@@ -470,6 +487,13 @@ class MapFragment : Fragment(), MapInterface {
 
     companion object {
         private const val TAG = "GpsMapFragment"
+
+        // The position of the map, saved for a rotation
+        private const val LATITUDE = "map_latitude"
+        private const val LONGITUDE = "map_longitude"
+        private const val ZOOM = "map_zoom"
+        private const val ORIENTATION = "map_orientation"
+
         private const val MAP_TYPE_SATELLITE = "mapbox.satellite"
         private const val MAP_TYPE_STREETS = "barbeau/cju1g27421a0w1fmvsy13tjfv"
     }

@@ -22,11 +22,19 @@ package com.android.gpstest.map
  */
 class InitialCameraMove {
     private var gotFix = false
-    private var movedByUser = false
+
+    /** To be saved with the map, and given back to [restore], e.g. when the screen rotates */
+    var movedByUser = false
+        private set
 
     /** GNSS started, or started again */
     fun onGnssStarted() {
         gotFix = false
+    }
+
+    /** The map is created again after a rotation: it's still where the user moved it */
+    fun restore(movedByUser: Boolean) {
+        this.movedByUser = movedByUser
     }
 
     /** The user moved, zoomed or rotated the map with a gesture */

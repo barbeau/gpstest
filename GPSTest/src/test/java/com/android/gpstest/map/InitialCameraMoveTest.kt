@@ -53,4 +53,20 @@ class InitialCameraMoveTest {
         camera.onMovedByUser()
         assertFalse(camera.onFix())
     }
+
+    /** A rotation creates the map and this class again, and GNSS counts as started again */
+    @Test
+    fun staysWhereTheUserMovedItAfterARotation() {
+        camera.onGnssStarted()
+        camera.onFix()
+        camera.onMovedByUser()
+
+        val moved = InitialCameraMove().apply { restore(camera.movedByUser) }
+        moved.onGnssStarted()
+        assertFalse(moved.onFix())
+
+        val untouched = InitialCameraMove().apply { restore(InitialCameraMove().movedByUser) }
+        untouched.onGnssStarted()
+        assertTrue(untouched.onFix())
+    }
 }
