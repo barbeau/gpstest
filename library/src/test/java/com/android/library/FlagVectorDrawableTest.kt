@@ -44,6 +44,11 @@ class FlagVectorDrawableTest {
             "ic_flag_india",
             "ic_flag_icao",
             "ic_flag_southpan",
+            "ic_flag_south_korea",
+            "ic_flag_pakistan",
+            "ic_flag_african_union",
+            "ic_flag_algeria",
+            "ic_flag_united_kingdom",
         )
 
         private val DENSITY_DIRS = listOf(

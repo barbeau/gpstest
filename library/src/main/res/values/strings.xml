@@ -201,6 +201,11 @@
     <string name="sky_legend_shape_snas">BDSBAS/SNAS (China)</string>
     <string name="sky_legend_shape_saccsa">SACCSA (ICAO)</string>
     <string name="sky_legend_shape_southpan">SouthPAN (Australia / New Zealand)</string>
+    <string name="sky_legend_shape_kass">KASS (South Korea)</string>
+    <string name="sky_legend_shape_pak_sbas">Pak-SBAS (Pakistan)</string>
+    <string name="sky_legend_shape_anga">ANGA (African Union / ASECNA)</string>
+    <string name="sky_legend_shape_a_sbas">A-SBAS (Algeria)</string>
+    <string name="sky_legend_shape_uk_sbas">UK SBAS (United Kingdom)</string>
 
     <string name="sky_legend_shape_availability_title">Signal Availability</string>
     <string name="sky_legend_shape_not_in_view">Not in view of device</string>
@@ -217,6 +222,11 @@
     <string name="india_flag">India flag</string>
     <string name="icao_flag">ICAO flag</string>
     <string name="southpan_flag">SouthPAN flag</string>
+    <string name="south_korea_flag">South Korea flag</string>
+    <string name="pakistan_flag">Pakistan flag</string>
+    <string name="african_union_flag">African Union flag</string>
+    <string name="algeria_flag">Algeria flag</string>
+    <string name="united_kingdom_flag">United Kingdom flag</string>
 
     <string name="circle">circle</string>
     <string name="square">square</string>
@@ -502,7 +512,7 @@
         - Pentagons\n&#8226;\u0020
         <b>IRNSS/NavIC (India)</b>
         - Ovals\n&#8226;\u0020
-        <b>SBAS (WAAS, EGNOS, GAGAN, MSAS, SDCM, BDSBAS/SNAS, SACCSA, SouthPAN)</b>
+        <b>SBAS (WAAS, EGNOS, GAGAN, MSAS, SDCM, BDSBAS/SNAS, SACCSA, SouthPAN, KASS, Pak-SBAS, ANGA, A-SBAS, UK SBAS)</b>
         - Diamonds\n\n
 
         &#8226;\u0020 Transparent satellites - Not in view\n
