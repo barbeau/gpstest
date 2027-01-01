@@ -428,8 +428,21 @@ fun SbasFlag(status: SatelliteStatus, modifier: Modifier = Modifier) {
         SbasType.SOUTHPAN -> {
             FlagImage(R.drawable.ic_flag_southpan, R.string.southpan_content_description, modifier)
         }
-        // No flag images for these yet
-        SbasType.KASS, SbasType.PAK_SBAS, SbasType.ANGA, SbasType.A_SBAS, SbasType.UK_SBAS,
+        SbasType.KASS -> {
+            FlagImage(R.drawable.ic_flag_south_korea, R.string.kass_content_description, modifier)
+        }
+        SbasType.PAK_SBAS -> {
+            FlagImage(R.drawable.ic_flag_pakistan, R.string.pak_sbas_content_description, modifier)
+        }
+        SbasType.ANGA -> {
+            FlagImage(R.drawable.ic_flag_african_union, R.string.anga_content_description, modifier)
+        }
+        SbasType.A_SBAS -> {
+            FlagImage(R.drawable.ic_flag_algeria, R.string.a_sbas_content_description, modifier)
+        }
+        SbasType.UK_SBAS -> {
+            FlagImage(R.drawable.ic_flag_united_kingdom, R.string.uk_sbas_content_description, modifier)
+        }
         SbasType.UNKNOWN -> {
             Box(
                 modifier = modifier

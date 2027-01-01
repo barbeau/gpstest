@@ -24,3 +24,8 @@ Master SVG sources (`viewBox="0 0 240 130"`, matching the `24dp x 13dp` aspect r
 - `ic_flag_india.svg` (IRNSS / NavIC / GAGAN)
 - `ic_flag_icao.svg` (SACCSA)
 - `ic_flag_southpan.svg` (SouthPAN; high-resolution approved reference artwork in `SouthPANLogo-Cropped-Positive-CMYK.jpg`)
+- `ic_flag_south_korea.svg` (KASS)
+- `ic_flag_pakistan.svg` (Pak-SBAS)
+- `ic_flag_african_union.svg` (ANGA)
+- `ic_flag_algeria.svg` (A-SBAS)
+- `ic_flag_united_kingdom.svg` (UK SBAS)
