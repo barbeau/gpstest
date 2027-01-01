@@ -303,15 +303,14 @@ class SignalErrorUiTest {
         heightPx: Int,
         density: Float,
     ) {
-        // Flush scheduled Choreographer recomposition frame in Robolectric so AlertDialog.show() runs
-        hostView.draw(Canvas(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)))
-        ShadowLooper.idleMainLooper()
+        // Advance main looper past Choreographer's 16 ms vsync delay so recomposition runs
+        ShadowLooper.idleMainLooper(32, java.util.concurrent.TimeUnit.MILLISECONDS)
         hostView.measure(
             View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY),
         )
         hostView.layout(0, 0, widthPx, heightPx)
-        ShadowLooper.idleMainLooper()
+        ShadowLooper.idleMainLooper(32, java.util.concurrent.TimeUnit.MILLISECONDS)
 
         val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
         assertNotNull("Expected SignalErrorDialog window to open", dialog)
@@ -332,17 +331,18 @@ class SignalErrorUiTest {
         }
         findRoots(dialogDecor)
         assertTrue(viewRoots.isNotEmpty())
-        val dialogText = viewRoots
+        val dialogTexts = viewRoots
             .flatMap { collectNodes(it.semanticsOwner.unmergedRootSemanticsNode) { n ->
                 n.config.contains(SemanticsProperties.Text)
             } }
             .flatMap { it.config[SemanticsProperties.Text] }
-            .joinToString("\n") { it.text }
+            .map { it.text }
 
-        assertTrue(dialogText.contains(activity.getString(R.string.signal_error_dialog_title)))
-        assertTrue(dialogText.contains("ID 10"))
-        assertTrue(dialogText.contains("1176450000 Hz"))
-        assertTrue(dialogText.contains("\"D\""))
+        assertTrue(dialogTexts.contains(activity.getString(R.string.signal_error_dialog_title)))
+        assertTrue(dialogTexts.contains("IRNSS \u00B7 ID 10"))
+        assertTrue(dialogTexts.any { it.startsWith("1176450000 Hz") })
+        assertTrue(dialogTexts.contains(activity.getString(R.string.signal_error_field_code_type)))
+        assertTrue(dialogTexts.contains("\"D\""))
         dialog.dismiss()
     }
 
