@@ -186,6 +186,8 @@ private fun ClearButton(onClear: () -> Unit) {
         AlertDialog(
             onDismissRequest = { asking = false },
             backgroundColor = dialogColor,
+            // dialogColor is no color of the black theme, so Material knows no text color for it
+            contentColor = MaterialTheme.colors.onSurface,
             title = { Text(stringResource(R.string.capabilities_clear_title)) },
             text = { Text(stringResource(R.string.capabilities_clear_message)) },
             confirmButton = {

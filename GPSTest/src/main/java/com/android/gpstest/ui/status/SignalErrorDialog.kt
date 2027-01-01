@@ -122,6 +122,8 @@ fun SignalErrorDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         backgroundColor = dialogColor,
+        // dialogColor is no color of the black theme, so Material knows no text color for it
+        contentColor = MaterialTheme.colors.onSurface,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
