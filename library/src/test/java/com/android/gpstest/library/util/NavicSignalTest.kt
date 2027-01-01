@@ -122,6 +122,21 @@ class NavicSignalTest {
                 Build.VERSION_CODES.CINNAMON_BUN,
             ).hasErrors
         )
+        // Separate NavIC L1 data & pilot rows without codeType also retain the shared-band exemption
+        val navicL1NoCode1 = irnssStatus(svid = 10, cfHz = 1575420000.0, cn0DbHz = 34.0f, codeType = null)
+        val navicL1NoCode2 = irnssStatus(svid = 10, cfHz = 1575420000.0, cn0DbHz = 34.5f, codeType = null)
+        assertFalse(
+            SignalErrorUtils.detectErrors(
+                listOf(navicL1NoCode1, navicL1NoCode2),
+                Build.VERSION_CODES.BAKLAVA,
+            ).hasErrors
+        )
+        assertFalse(
+            SignalErrorUtils.detectErrors(
+                listOf(navicL1NoCode1, navicL1NoCode2),
+                Build.VERSION_CODES.CINNAMON_BUN,
+            ).hasErrors
+        )
     }
 
     @Test

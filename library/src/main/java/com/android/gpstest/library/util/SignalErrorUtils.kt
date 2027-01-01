@@ -80,7 +80,7 @@ object SignalErrorUtils {
     )
 
     private val IRNSS_BANDS = listOf(
-        BandSpec("L1", "L1 (1575.42 MHz)", setOf("D", "P", "X")),
+        BandSpec("L1", "L1 (1575.42 MHz)", setOf("D", "P", "X"), multiSignalPreApi37 = true),
         BandSpec("L5", "L5 (1176.45 MHz)", setOf("A", "B", "C", "X")),
         BandSpec("S", "S (2492.028 MHz)", setOf("A", "B", "C", "X")),
     )
