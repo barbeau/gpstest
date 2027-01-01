@@ -414,6 +414,20 @@ class MapFragment : Fragment(), MapInterface {
         }
     }
 
+    override fun removeGroundTruthMarker() {
+        if (map != null) {
+            if (groundTruthMarker != null) {
+                map!!.overlays.remove(groundTruthMarker)
+                groundTruthMarker = null
+            }
+            if (errorLine != null) {
+                map!!.overlayManager.remove(errorLine)
+                errorLine = null
+            }
+            map!!.invalidate()
+        }
+    }
+
     /**
      * Draws a line on the map between the two locations if its greater than a threshold value defined
      * by DRAW_LINE_THRESHOLD_METERS

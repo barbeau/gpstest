@@ -15,20 +15,20 @@
     <TextView
         android:id="@+id/set_ground_truth1"
         style="@style/TextAppearance.MaterialComponents.Headline5"
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:text="@string/set_ground_truth_title" />
 
     <TextView
         android:id="@+id/set_ground_truth2"
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:text="@string/set_ground_truth_subtitle" />
 
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/ground_truth_lat"
         style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.Dense"
-        android:layout_width="100dp"
+        android:layout_width="0dp"
         android:layout_height="wrap_content">
 
         <com.google.android.material.textfield.TextInputEditText
@@ -40,13 +40,15 @@
             android:digits="0123456789,.-"
             android:singleLine="true"
             android:ellipsize="end"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp"
             android:textSize="@dimen/ground_truth_text_size_expanded" />
     </com.google.android.material.textfield.TextInputLayout>
 
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/ground_truth_long"
         style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.Dense"
-        android:layout_width="100dp"
+        android:layout_width="0dp"
         android:layout_height="wrap_content">
 
         <com.google.android.material.textfield.TextInputEditText
@@ -58,13 +60,15 @@
             android:digits="0123456789,.-"
             android:singleLine="true"
             android:ellipsize="end"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp"
             android:textSize="@dimen/ground_truth_text_size_expanded" />
     </com.google.android.material.textfield.TextInputLayout>
 
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/ground_truth_alt"
         style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.Dense"
-        android:layout_width="100dp"
+        android:layout_width="0dp"
         android:layout_height="wrap_content">
 
         <com.google.android.material.textfield.TextInputEditText
@@ -76,6 +80,8 @@
             android:inputType="numberDecimal|numberSigned"
             android:digits="0123456789,.-"
             android:singleLine="true"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp"
             android:textSize="@dimen/ground_truth_text_size_expanded" />
     </com.google.android.material.textfield.TextInputLayout>
 
@@ -86,12 +92,29 @@
         android:text="@string/save" />
 
     <com.google.android.material.button.MaterialButton
+        android:id="@+id/clear"
+        style="@style/Widget.MaterialComponents.Button.TextButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:text="@string/clear"
+        android:visibility="gone" />
+
+    <com.google.android.material.button.MaterialButton
         android:id="@+id/qr_code"
         style="@style/Widget.MaterialComponents.Button.TextButton"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:minWidth="0dp"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:insetLeft="0dp"
+        android:insetRight="0dp"
         android:layout_marginEnd="4dp"
         app:icon="@drawable/ic_qrcode_black_36dp"
+        app:iconGravity="textStart"
+        app:iconPadding="0dp"
+        app:iconTint="?android:attr/textColorPrimary"
         app:layout_constraintBottom_toBottomOf="@+id/save"
         app:layout_constraintEnd_toEndOf="@+id/ground_truth_alt"
         app:layout_constraintTop_toTopOf="@+id/save"

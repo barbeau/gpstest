@@ -307,4 +307,9 @@
     <!-- Help -->
     <string name="title_help">帮助</string>
 
-    </resources>
+        <string name="clear">清除</string>
+    <string name="clear_ground_truth_title">清除真实位置？</string>
+    <string name="clear_ground_truth_message">确定要删除已保存的真实位置并重置精度测量数据吗？</string>
+    <string name="collapse_ground_truth_inputs">收起真实位置输入面板</string>
+    <string name="expand_ground_truth_inputs">展开真实位置输入面板</string>
+</resources>
