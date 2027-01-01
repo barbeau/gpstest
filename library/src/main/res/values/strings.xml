@@ -128,6 +128,10 @@
     <string name="menu_option_filter">Filter</string>
     <string name="menu_option_filter_content_description">Filter signals</string>
     <string name="filter_dialog_title">Show only these GNSS</string>
+    <string name="filter_dialog_order_hint">Drag the handles to change the order of the constellations in the \"By satellite\" layout of the Status screen</string>
+    <string name="filter_dialog_drag_handle">Drag to reorder</string>
+    <string name="filter_dialog_move_up">Move up</string>
+    <string name="filter_dialog_move_down">Move down</string>
     <string name="filter_signal_text">Showing %1$d of %2$d signals</string>
     <string name="filter_showall">(show all)</string>
     <string name="error_time_title">Your GNSS time is wrong</string>
@@ -151,6 +155,11 @@
     <string name="snas_content_description">SNAS</string>
     <string name="saccsa_content_description">SACCSA</string>
     <string name="southpan_content_description">SouthPAN</string>
+    <string name="kass_content_description">KASS</string>
+    <string name="pak_sbas_content_description">Pak-SBAS</string>
+    <string name="anga_content_description">ANGA (ASECNA)</string>
+    <string name="a_sbas_content_description">A-SBAS (Algeria)</string>
+    <string name="uk_sbas_content_description">UK SBAS</string>
 
     <!-- Map view -->
     <string name="ground_truth_latitude">Your latitude</string>
@@ -196,6 +205,11 @@
     <string name="sky_legend_shape_snas">BDSBAS/SNAS (China)</string>
     <string name="sky_legend_shape_saccsa">SACCSA (ICAO)</string>
     <string name="sky_legend_shape_southpan">SouthPAN (Australia / New Zealand)</string>
+    <string name="sky_legend_shape_kass">KASS (South Korea)</string>
+    <string name="sky_legend_shape_pak_sbas">Pak-SBAS (Pakistan)</string>
+    <string name="sky_legend_shape_anga">ANGA (African Union / ASECNA)</string>
+    <string name="sky_legend_shape_a_sbas">A-SBAS (Algeria)</string>
+    <string name="sky_legend_shape_uk_sbas">UK SBAS (United Kingdom)</string>
 
     <string name="sky_legend_shape_availability_title">Signal Availability</string>
     <string name="sky_legend_shape_not_in_view">Not in view of device</string>
@@ -212,6 +226,11 @@
     <string name="india_flag">India flag</string>
     <string name="icao_flag">ICAO flag</string>
     <string name="southpan_flag">SouthPAN flag</string>
+    <string name="south_korea_flag">South Korea flag</string>
+    <string name="pakistan_flag">Pakistan flag</string>
+    <string name="african_union_flag">African Union flag</string>
+    <string name="algeria_flag">Algeria flag</string>
+    <string name="united_kingdom_flag">United Kingdom flag</string>
 
     <string name="circle">circle</string>
     <string name="square">square</string>
@@ -472,7 +491,7 @@
         <b>ID or PRN</b>
         - identifier of this satellite (pseudorandom noise for GPS)\n&#8226;\u0020
         <b>CF</b>
-        - Label (e.g., "L1") for carrier frequency of signal being tracked. If an unknown frequency, it shows the raw frequency in MHz (available on Android 8.0+, but not supported on all devices). The new GLONASS CDMA signal for L1 is shown as "G1a".\n&#8226;\u0020
+        - Label (e.g., "L1") for carrier frequency of signal being tracked. If an unknown frequency, it shows the raw frequency in MHz (available on Android 8.0+, but not supported on all devices). The GLONASS CDMA signals are shown as "G1a" (L1), "G2a" (L2), and "G3" (L3).\n&#8226;\u0020
         <b>SNR</b>
         - Signal-to-noise ratio (Android M and lower) (https://bit.ly/SNR-CN0)\n&#8226;\u0020
         <b>C/N0</b>
@@ -497,7 +516,7 @@
         - Pentagons\n&#8226;\u0020
         <b>IRNSS/NavIC (India)</b>
         - Ovals\n&#8226;\u0020
-        <b>SBAS (WAAS, EGNOS, GAGAN, MSAS, SDCM, BDSBAS/SNAS, SACCSA, SouthPAN)</b>
+        <b>SBAS (WAAS, EGNOS, GAGAN, MSAS, SDCM, BDSBAS/SNAS, SACCSA, SouthPAN, KASS, Pak-SBAS, ANGA, A-SBAS, UK SBAS)</b>
         - Diamonds\n\n
 
         &#8226;\u0020 Transparent satellites - Not in view\n
@@ -756,7 +775,7 @@
     <string name="capabilities_clear_confirm">Clear</string>
     <string name="capabilities_footer">\"Seen\" is kept per Android build and starts again after a system update. Some things only show up in certain situations, e.g. carrier phase outdoors with a clear sky, so \"not seen\" doesn\'t always mean the phone can\'t. GNSS keeps running while this screen is open.</string>
     <string name="known_issues_title">Known Android issues</string>
-    <string name="known_issues_intro">Bugs in how Android delivers GNSS data that were found with GPSTest. Each card links to the report, most of them at Google. GPSTest works around the bugs, and checks for them in the data it receives, so the result is for this phone and this software version.</string>
+    <string name="known_issues_intro">Bugs in how Android delivers GNSS data that were found with GPSTest. Each card links to the report, most of them at Google. GPSTest works around those in Galileo messages, which it reads for OSNMA, and checks for all of them in the data it receives, so the result is for this phone and this software version.</string>
     <string name="known_issues_osnma_off">Galileo OSNMA is turned off in Settings. It runs these checks, so nothing new is checked while it\'s off.</string>
     <string name="known_issues_open_settings">Open Settings ›</string>
     <string name="known_issues_phone">Phone</string>
@@ -766,7 +785,8 @@
     <!-- Since when the results for this build are collected (the day it was first seen), e.g. "5 Nov 2026" -->
     <string name="known_issues_checked_since">Results since</string>
     <string name="known_issues_section_galileo">Galileo navigation messages</string>
-    <string name="known_issues_footer">\"Not checked yet\" until the phone has delivered enough Galileo pages. GNSS keeps running while this screen is open, so the checks continue and the results update here. Results are kept for each Android build: after a system update, issues found before show as \"Seen before update\" until they show up again, so you can see whether an update fixed them.</string>
+    <string name="known_issues_section_other">GPS, BeiDou and GLONASS messages</string>
+    <string name="known_issues_footer">\"Not checked yet\" until the phone has delivered enough messages. GNSS keeps running while this screen is open, so the checks continue and the results update here. Results are kept for each Android build: after a system update, issues found before show as \"Seen before update\" until they show up again, so you can see whether an update fixed them.</string>
     <!-- Link to the issue in Google's issue tracker, e.g. "Google issue 580675649" -->
     <string name="known_issues_no_browser">No app found to open the link</string>
     <string name="known_issues_google_issue">Google issue %1$d ↗</string>
@@ -787,6 +807,14 @@
     <string name="known_issue_last_page_description">The last page of a subframe carries the number of the next subframe. GPSTest allows for it.</string>
     <string name="known_issue_ids_title">Message IDs aren\'t subframe numbers</string>
     <string name="known_issue_ids_description">The message IDs don\'t match the Galileo subframes, so GPSTest ignores them and places the pages by their time.</string>
+    <string name="known_issue_filler_title">Missing data marked as correct</string>
+    <string name="known_issue_filler_description">Some GPS or BeiDou messages contain the placeholder 0x0BADC0DE (\"bad code\") in place of words the phone didn\'t receive, but are marked as free of errors. Apps that trust the mark read wrong values.</string>
+    <string name="known_issue_gps_words_title">GPS words with bits turned over</string>
+    <string name="known_issue_gps_words_description">The phone delivers GPS words not as the satellite sent them, but with some bits turned over. Android\'s documentation doesn\'t say which form is right, and phones differ, so apps have to try all forms.</string>
+    <string name="known_issue_gps_ids_title">GPS message IDs out of range</string>
+    <string name="known_issue_gps_ids_description">The message ID of GPS subframes 4 and 5 should be the page number, 1 to 25. The phone also delivers higher ones.</string>
+    <string name="known_issue_repeated_other_title">Messages delivered twice</string>
+    <string name="known_issue_repeated_other_description">Some GPS, BeiDou or GLONASS messages arrive twice in a row, like the Galileo pages.</string>
     <!-- What a result is based on -->
     <string name="known_issues_evidence_shifted">This session: all %1$d pages shifted</string>
     <string name="known_issues_evidence_repacked">This session: all %1$d pages affected</string>
@@ -802,6 +830,7 @@
     <string name="known_issues_evidence_last_pages_ok">Checked: %1$d last pages of a subframe</string>
     <string name="known_issues_evidence_ids_wrong">This session: %1$d of %2$d message IDs didn\'t match</string>
     <string name="known_issues_evidence_ids_ok">Checked: %1$d message IDs</string>
+    <string name="known_issues_evidence_messages">This session: %1$d of %2$d messages</string>
     <string name="known_issues_evidence_earlier_session">From an earlier session on this Android build</string>
     <string name="known_issues_evidence_before_update">Seen before the last system update, not checked on this build yet</string>
     <string name="known_issues_evidence_not_checked">Not enough data yet</string>
@@ -821,6 +850,7 @@
     <string name="status_details_no_frequency">frequency unknown</string>
     <string name="status_details_cn0">C/N0 %1$.1f dB-Hz</string>
     <string name="status_details_no_cn0">no C/N0</string>
+    <string name="status_details_cn0_average">avg %1$.1f</string>
     <string name="status_details_baseband_cn0">baseband %1$.1f dB-Hz</string>
     <string name="status_details_history_caption">C/N0 over the last %1$d minutes, from 10 to 50 dB-Hz</string>
     <string name="status_used">used in fix</string>
@@ -839,4 +869,53 @@
     <!-- The values with their unit, e.g. "45.0°", or "–" if unknown -->
     <string name="status_details_position">Elevation %1$s, azimuth %2$s</string>
     <string name="status_group_sbas_unknown">Other SBAS</string>
+
+    <!-- OEM / GNSS HAL signal error annotation & details dialog (#889) -->
+    <string name="signal_error_content_description">Signal data error</string>
+    <string name="signal_error_tap_for_details">Show signal error details</string>
+    <string name="signal_error_details_inline">API data error — tap for details</string>
+    <string name="signal_error_dialog_title">Signal API data error</string>
+    <string name="signal_error_api_section_title">Reported by Android GnssStatus</string>
+    <string name="signal_error_field_satellite">Satellite</string>
+    <string name="signal_error_field_satellite_value">%1$s \u00B7 ID %2$d</string>
+    <string name="signal_error_field_carrier_frequency">Carrier frequency</string>
+    <string name="signal_error_field_carrier_frequency_value">%1$.0f Hz (%2$.3f MHz \u2192 %3$s)</string>
+    <string name="signal_error_field_code_type">Code type</string>
+    <string name="signal_error_code_type_not_reported">Not reported</string>
+    <string name="signal_error_unknown_cf_title">Unrecognized carrier frequency</string>
+    <string name="signal_error_unknown_cf_body">%1$.3f MHz does not match any valid %2$s frequency band in RINEX v4.01.</string>
+    <string name="signal_error_code_mismatch_title">Carrier frequency / code type mismatch</string>
+    <string name="signal_error_code_mismatch_body">Code type \"%1$s\" is not valid for %2$s %3$s (%4$.3f MHz) in RINEX v4.01 (valid %3$s code types: %5$s).</string>
+    <string name="signal_error_code_mismatch_expected_band">In RINEX v4.01, %1$s code type \"%2$s\" belongs to %3$s, indicating the GNSS HAL likely misreported the carrier frequency or code type.</string>
+    <string name="signal_error_duplicate_cf_title">Duplicate %1$s carrier frequency</string>
+    <string name="signal_error_duplicate_cf_body">Android reported %1$d signals for %2$s ID %3$d in the %4$s band (%5$s). Each tracked signal should report its own distinct carrier frequency or RINEX code type.</string>
+    <string name="signal_error_oem_note">GPSTest displays the unmodified values returned by the device\'s Android GNSS hardware abstraction layer (HAL) so platform and OEM bugs remain visible.</string>
+    <string name="signal_error_copy">Copy</string>
+    <string name="signal_error_copied">Copied signal error details to clipboard</string>
+
+    <!-- One-tap OEM bug reporting in SignalErrorDialog -->
+    <string name="signal_error_oem_section_title">Report this bug to %1$s</string>
+    <string name="signal_error_report_to_oem">Report to %1$s</string>
+    <string name="signal_error_oem_copied_paste_toast">Copied report — paste into %1$s bug report</string>
+    <string name="signal_error_oem_issue_subject">%1$s: GnssStatus signal error on %2$s ID %3$d (%4$s)</string>
+    <string name="signal_error_oem_guidance_google">Google tracks Android GNSS platform bugs on the Android Issue Tracker. Tap below to copy this report and open a pre-filled issue (or send device logs via Settings &gt; Tips &amp; support &gt; Send feedback).</string>
+    <string name="signal_error_oem_guidance_samsung">Samsung tracks GNSS bugs via Samsung Members (Support &gt; Send feedback &gt; Error reports) with system logs attached. Tap below to copy this report and open Samsung Members or Samsung Community.</string>
+    <string name="signal_error_oem_guidance_xiaomi">Xiaomi tracks GNSS bugs via the built-in Services &amp; feedback app (Settings &gt; Services &amp; feedback, enable Generate logs) or Xiaomi Community. Tap below to copy this report and open Xiaomi feedback.</string>
+    <string name="signal_error_oem_guidance_vivo">vivo tracks GNSS bugs via the built-in Feedback app (or dial *#*#112#*#* in Phone to capture logs) and vivo Support. Tap below to copy this report and open vivo Support.</string>
+    <string name="signal_error_oem_guidance_oneplus">OnePlus tracks GNSS bugs via OnePlus Community (or dial *#800# in Phone to capture GNSS logs). Tap below to copy this report and open OnePlus Community.</string>
+    <string name="signal_error_oem_guidance_oppo">OPPO tracks GNSS bugs via OPPO Community (or dial *#800# in Phone to open Feedback log capture). Tap below to copy this report and open OPPO Community.</string>
+    <string name="signal_error_oem_guidance_realme">realme tracks GNSS bugs via realme Community (or dial *#800# in Phone to open Feedback log capture). Tap below to copy this report and open realme Community.</string>
+    <string name="signal_error_oem_guidance_motorola">Motorola tracks GNSS bugs via Settings &gt; Ratings &amp; Feedback (to attach diagnostic data) and the official Motorola Support Forums. Tap below to copy this report and open Motorola Forums.</string>
+    <string name="signal_error_oem_guidance_lenovo">Lenovo tracks GNSS bugs via Settings &gt; Feedback and the official Lenovo Support Forums. Tap below to copy this report and open Lenovo Forums.</string>
+    <string name="signal_error_oem_guidance_nothing">Nothing tracks Nothing OS GNSS bugs via Settings &gt; System &gt; Feedback (with system logs attached) and Nothing Support. Tap below to copy this report and open Nothing Support.</string>
+    <string name="signal_error_oem_guidance_asus">ASUS tracks Zenfone and ROG Phone bugs under Bug Report on ASUS ZenTalk (or Settings &gt; Support &gt; Contact ASUS). Tap below to copy this report and open ZenTalk.</string>
+    <string name="signal_error_oem_guidance_sony">Sony tracks Xperia software issues via the pre-installed Support app and Sony Xperia Support. Tap below to copy this report and open Sony Support.</string>
+    <string name="signal_error_oem_guidance_honor">HONOR tracks MagicOS bugs via the pre-installed My HONOR app and HONOR Support. Tap below to copy this report and open HONOR Support.</string>
+    <string name="signal_error_oem_guidance_huawei">Huawei tracks device bugs via the pre-installed My HUAWEI app and Huawei Support. Tap below to copy this report and open Huawei Support.</string>
+    <string name="signal_error_oem_guidance_fairphone">Fairphone accepts bug reports via Fairphone Support tickets. Tap below to copy this report and open Fairphone\'s ticket form.</string>
+    <string name="signal_error_oem_guidance_hmd">HMD tracks Nokia and HMD smartphone bugs via the pre-installed My Device app and HMD Support. Tap below to copy this report and open HMD Support.</string>
+    <string name="signal_error_oem_guidance_zte">ZTE tracks ZTE, nubia, and REDMAGIC software issues via ZTE Global Support. Tap below to copy this report and open ZTE Support.</string>
+    <string name="signal_error_oem_guidance_sharp">Sharp tracks AQUOS smartphone issues via Sharp AQUOS Support. Tap below to copy this report and open Sharp Support.</string>
+    <string name="signal_error_oem_guidance_carlcare">%1$s tracks device software issues via Carlcare and official brand support. Tap below to copy this report and open Carlcare Support.</string>
+    <string name="signal_error_oem_guidance_generic">Submit this GNSS HAL report to %1$s via Settings &gt; System / About phone &gt; Send feedback or %1$s customer support. Tap below to copy and share this report.</string>
 </resources>

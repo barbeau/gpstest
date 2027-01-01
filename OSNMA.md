@@ -255,15 +255,30 @@ Galileo messages recorded on a Pixel 8 Pro, a Pixel 10 Pro XL, a Pixel 11 Pro an
 OSNMA was designed for receivers that see every page. Phones often don't, so GPSTest uses the
 OSNMA messages page by page instead of waiting for complete 30 s subframes:
 
-- **TESLA root key assembled across satellites.** All satellites broadcast the same DSM-KROOT
-  message. Each of its bytes needs to arrive only once, from any satellite and any repetition.
-  The result is accepted only if its ECDSA signature is valid.
-- **TESLA keys from several satellites.** All satellites transmit the same TESLA key in a
-  subframe, so it's put together from the pages of any of them. When keys of some subframes
-  are missing, they're derived from the next verified key, so those subframes' tags aren't lost.
+- **TESLA root key assembled across satellites, with header inference and early verification.**
+  All satellites broadcast the same DSM-KROOT message. Each of its bytes needs to arrive only once,
+  from any satellite and any repetition. If a satellite's DSM header (page 1) is missing, GPSTest
+  infers its block ID from the same satellite's adjacent subframe (up to 30 s back or ahead) once
+  the other satellites agree on the DSM ID. Unverified inferred bytes are never saved between
+  sessions and are dropped if verification fails. Verification starts as soon as all bytes through
+  the ECDSA signature have arrived, without waiting for the trailing padding bytes; padding
+  received at verification time is checked before acceptance, and late trailing padding bytes
+  arriving afterward are validated against the expected padding with a warning on mismatch.
+  Incomplete DSM buffers expire after 1 hour for DSM-KROOT and 13 hours for DSM-PKR, with their
+  start time persisted across sessions.
+- **TESLA keys from several satellites, with 16-bit key search.** All satellites transmit the same
+  TESLA key in a subframe, so it's put together from the pages of any of them. When a subframe ends
+  with a single key page missing across all satellites and that page carries at most 16 bits of the
+  key (page 10 or page 14 for a 128-bit key with 40-bit tags), GPSTest exhaustively searches those
+  bits against the latest verified key up to 2 subframes back (up to 65,536 candidates and 1–2
+  hashes each; tens of milliseconds with SHA-256, longer with SHA3-256). When keys of some
+  subframes are missing, they're derived from the next verified key, so those subframes' tags
+  aren't lost.
 - **Tags from partial MACK messages.** Each tag is checked as soon as its own pages have arrived.
-  The MACSEQ, which protects the flexible tags, is checked when its pages are there; without it,
-  flexible tags are skipped. Fixed tags are checked against the MAC look-up table as usual.
+  The MACSEQ, which protects the flexible tags, sits entirely on page 1 for 40-bit tags, so it is
+  verified whenever page 1 and the flexible Tag-Info pages arrive even if page 0 is missing;
+  without it, flexible tags are skipped. Fixed tags are checked against the MAC look-up table as
+  usual.
 - **Last versions of the data side by side.** When a satellite changes to new orbit data, tags for
   the previous data still arrive for more than 5 minutes (Slow MAC). What's verified is kept for
   each of the last 3 versions, so these tags don't undo what's verified of the new one. In a log
@@ -287,11 +302,13 @@ OSNMA messages page by page instead of waiting for complete 30 s subframes:
   DSM-KROOT") and, with OSNMA file logging on, to the CSV file (see [LOGGING.md](LOGGING.md)),
   so it can be built into a later version (`GalileoKeys.kt`).
 - **Root key parts kept between sessions.** The parts of the TESLA root key (DSM-KROOT) and of
-  public key messages received so far are saved every minute and when tracking stops. The next
-  session continues collecting where the last one stopped, which matters on phones that miss
-  most pages. Saved parts older than 3 days are ignored. They can't do harm: a message is only
-  used once its signature or Merkle tree path checks out, and if the check fails, the saved
-  parts are dropped and the message is collected again from the signal.
+  public key messages received so far are saved every minute and when tracking stops (and cleared
+  when stale entries expire). The next session continues collecting where the last one stopped,
+  which matters on phones that miss most pages. Saved incomplete entries carry their first-seen
+  time so the 1-hour (DSM-KROOT) and 13-hour (DSM-PKR) expiry limits span sessions, with a 3-day
+  fallback limit on the stored snapshot. They can't do harm: a message is only used once its
+  signature or Merkle tree path checks out, and if the check fails, the saved parts are dropped
+  and the message is collected again from the signal.
 
 On the GSC test data with pages dropped at random, authentication still works when most pages
 are missing (24 satellites at 30 % loss, 17 satellites at 70 % loss), where complete subframes
@@ -333,7 +350,7 @@ The unit tests replay logs from four phones (Galileo I/NAV messages only):
 | Bit layout | Shifted by 4 bits | As documented | As documented | Repacked bytes 3, 7, 11, 13, 15, 28 (CRC-recovered) |
 | Message ID | Subframe number, -1 for a third of the pages | 1 to 30, not the subframe number | Subframe number, by the page's end | Subframe number, incremented at slot 13 |
 | Pages delivered twice | No | No | Every third page, others at times | No |
-| Result | TESLA root key still incomplete, nothing fails | Root key from the signal, 5 satellites authenticated | 4 satellites authenticated with the built-in root key | All 449 pages recovered; TESLA keys verified with built-in root key, nothing fails |
+| Result | TESLA root key still incomplete, nothing fails | Root key from the signal, 5 satellites authenticated | Root key from the signal, 4 satellites authenticated | All 449 pages recovered; TESLA keys verified with built-in root key, nothing fails |
 
 In all four logs, no tag fails and every page passes the CRC.
 
@@ -435,8 +452,8 @@ The IDs are used while no more than 1 in 10 of the matching ones is wrong.
 
 ### Known Android issues screen
 
-**Known Android issues** (in the navigation drawer, Help → Known Android issues) shows which of
-these bugs the phone has. The checks run on the Galileo pages GPSTest receives anyway, so the
+**Known Android issues** (in the Help list) shows which of
+these bugs the phone has. The checks run on the messages the phone delivers while GPSTest runs, so the
 result is for this phone and this Android build, not from a list of devices:
 
 | Issue | Detected when | Ruled out after |
@@ -447,6 +464,15 @@ result is for this phone and this Android build, not from a list of devices:
 | [583449761](https://issuetracker.google.com/issues/583449761) Pages delivered twice | 3 or more repeats were dropped | 300 pages with fewer than 3 repeats (fewer are shown with their count, as chance) |
 | [583431466](https://issuetracker.google.com/issues/583431466) Last page with the next subframe's number | 3 or more last pages of a subframe carried the next one: pages with their own time (word types 0 and 5 can be the last page) and pages placed with certainty by their number; an estimate of a page that has its own time doesn't count | 10 last pages without. Not possible on phones whose message IDs aren't subframe numbers (the issue below), which the screen says |
 | [583449762](https://issuetracker.google.com/issues/583449762) Message IDs aren't subframe numbers | of at least 10 IDs, more than 1 wrong per 10 that match the page's time (the same rule as for using them); IDs above 24 count as wrong | 10 IDs that match |
+
+A second section covers the messages of GPS, BeiDou and GLONASS (`NavMessageChecks`). GPSTest doesn't decode these, but other apps do. Android's documentation: [GnssNavigationMessage](https://developer.android.com/reference/android/location/GnssNavigationMessage).
+
+| Issue | Detected when | Ruled out after | Seen on |
+| --- | --- | --- | --- |
+| [601265741](https://issuetracker.google.com/issues/601265741) Missing data marked as correct | 3 or more GPS or BeiDou messages are marked "parity passed" but contain `0x0BADC0DE` in place of a word | 300 complete GPS or BeiDou messages marked "parity passed" | Pixel 8 Pro: 151 of 665 BeiDou and 12 of 440 GPS messages |
+| [601492757](https://issuetracker.google.com/issues/601492757) GPS words with bits turned over | 3 or more messages pass the parity check only after undoing a change of the phone. The satellite inverts the data bits of a word if the previous one ended with a 1; phones deliver the words as sent (Pixel 10 Pro XL), with the data bits turned back (Pixel 11 Pro), or with the parity bits turned over as well (Pixel 8 Pro). The documentation doesn't say which form is right | 10 messages that show the difference (those that pass in every form, or in none, don't count) | Pixel 8 Pro, Pixel 11 Pro |
+| [601492758](https://issuetracker.google.com/issues/601492758) GPS message IDs out of range | 3 or more IDs of subframes 4 and 5 are outside of 1 to 25 | 10 IDs | Pixel 10 Pro XL: 439 of 760. All 760 IDs are the first 6 data bits after the two bits of the data ID in word 3 (the satellite ID, e.g. 57 for page 6 of subframe 4), also when the word arrives inverted: then the ID is 63 minus it |
+| [583449761](https://issuetracker.google.com/issues/583449761) (reported for Galileo) Messages delivered twice | 3 or more messages are the same as the satellite's previous one, with the same IDs and less than 15 s after it (a GLONASS satellite sends the same string again every 30 s) | 300 messages | Pixel 11 Pro: GPS 47 of 370, BeiDou 44 of 353, GLONASS 476 of 1,344 |
 
 Until there's enough data an issue shows "Not checked yet". The layout issues need pages in the
 current session: after tracking stopped, the layout is kept but isn't a new result, so the screen
@@ -480,6 +506,8 @@ main screen to open it.
 
 The unit tests (`KnownIssuesTest`) replay the logs recorded on the Pixel 8 Pro, 10 Pro XL, 11
 Pro and POCO M4 Pro 5G (in `library/src/test/resources/osnma`), and each shows the issues it was reported for.
+`NavMessageChecksTest` does the same with GPS, BeiDou and GLONASS messages of the three Pixels (in
+`library/src/test/resources/nav`).
 
 ## Logging
 

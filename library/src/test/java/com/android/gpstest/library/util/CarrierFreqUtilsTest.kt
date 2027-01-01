@@ -72,20 +72,61 @@ class CarrierFreqUtilsTest {
     }
 
     @Test
+    fun glonassG2aCdmaReturnsG2aWithoutSwallowingAdjacentL2FdmaChannels() {
+        // Exact G2a CDMA frequency per RINEX v4.01 Table 11 (1248.06 MHz, #715)
+        assertEquals("G2a", CarrierFreqUtils.getGlonassCf(1248.06))
+
+        // 32-bit float Hz -> double -> MHz path used by GnssStatus.getCarrierFrequencyHz()
+        val floatConvertedMhz = MathUtils.toMhz(1248060000f.toDouble())
+        assertEquals("G2a", CarrierFreqUtils.getGlonassCf(floatConvertedMhz))
+
+        // Minor receiver reporting offsets within 50 kHz tolerance
+        assertEquals("G2a", CarrierFreqUtils.getGlonassCf(1248.03))
+        assertEquals("G2a", CarrierFreqUtils.getGlonassCf(1248.09))
+    }
+
+    @Test
+    fun glonassG3CdmaReturnsG3AndPreservesLegacyL3() {
+        // Exact G3 CDMA frequency per RINEX v4.01 Table 11 (1202.025 MHz, #715)
+        assertEquals("G3", CarrierFreqUtils.getGlonassCf(1202.025))
+
+        val floatConvertedMhz = MathUtils.toMhz(1202025000f.toDouble())
+        assertEquals("G3", CarrierFreqUtils.getGlonassCf(floatConvertedMhz))
+
+        assertEquals("G3", CarrierFreqUtils.getGlonassCf(1201.035))
+        assertEquals("G3", CarrierFreqUtils.getGlonassCf(1203.015))
+        assertEquals(CF_UNKNOWN, CarrierFreqUtils.getGlonassCf(1204.5))
+    }
+
+    @Test
     fun glonassOtherBandsReturnExpectedLabels() {
         // L2 FDMA channels k = -7..+6: f = 1246.0 + k * 0.4375 MHz
+        // Includes k = +4 (1247.75 MHz) and k = +5 (1248.1875 MHz), which bracket G2a (1248.06)
         for (k in -7..6) {
             val channelMhz = 1246.0 + (k * 0.4375)
-            assertEquals("L2", CarrierFreqUtils.getGlonassCf(channelMhz))
+            assertEquals(
+                "Expected L2 for GLONASS FDMA channel k=$k ($channelMhz MHz)",
+                "L2",
+                CarrierFreqUtils.getGlonassCf(channelMhz),
+            )
+
+            val channelHzFloat = (channelMhz * 1_000_000.0).toFloat()
+            assertEquals(
+                "Expected L2 for float-converted GLONASS L2 FDMA channel k=$k",
+                "L2",
+                CarrierFreqUtils.getGlonassCf(MathUtils.toMhz(channelHzFloat.toDouble())),
+            )
         }
 
-        // L3 and L5
+        // Legacy L3 (1207.14 MHz) and L5
         assertEquals("L3", CarrierFreqUtils.getGlonassCf(1207.14))
         assertEquals("L5", CarrierFreqUtils.getGlonassCf(1176.45))
 
         // Out-of-band frequencies
         assertEquals(CF_UNKNOWN, CarrierFreqUtils.getGlonassCf(1597.0))
         assertEquals(CF_UNKNOWN, CarrierFreqUtils.getGlonassCf(1607.0))
+        assertEquals(CF_UNKNOWN, CarrierFreqUtils.getGlonassCf(1241.0))
+        assertEquals(CF_UNKNOWN, CarrierFreqUtils.getGlonassCf(1250.0))
         assertEquals(CF_UNKNOWN, CarrierFreqUtils.getGlonassCf(123.45))
     }
 
@@ -127,6 +168,8 @@ class CarrierFreqUtilsTest {
         assertTrue(CarrierFreqUtils.isPrimaryCarrier("B1C"))
 
         assertFalse(CarrierFreqUtils.isPrimaryCarrier("L1-C"))
+        assertFalse(CarrierFreqUtils.isPrimaryCarrier("G2a"))
+        assertFalse(CarrierFreqUtils.isPrimaryCarrier("G3"))
         assertFalse(CarrierFreqUtils.isPrimaryCarrier("L2"))
         assertFalse(CarrierFreqUtils.isPrimaryCarrier("L3"))
         assertFalse(CarrierFreqUtils.isPrimaryCarrier("L4"))

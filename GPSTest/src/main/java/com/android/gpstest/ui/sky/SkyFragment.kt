@@ -37,7 +37,6 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.Observer
 import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.android.gpstest.Application
@@ -126,6 +125,7 @@ class SkyFragment : Fragment() {
         Application.prefs.registerOnSharedPreferenceChangeListener(trackingListener)
 
         observeLocationUpdateStates()
+        observeGnssStatus()
         observeOsnma()
 
         return v
@@ -183,19 +183,20 @@ class SkyFragment : Fragment() {
             .launchIn(viewLifecycleOwner.lifecycleScope)
     }
 
+    /** Called once per view: every call adds another observer, which stays until the view is gone */
     @ExperimentalCoroutinesApi
     private fun observeGnssStatus() {
-        val gnssStatusObserver = Observer<List<SatelliteStatus>> { statuses ->
+        viewModel.filteredStatuses.observe(viewLifecycleOwner) { statuses ->
             updateGnssStatus(statuses)
         }
-
-        viewModel.filteredStatuses.observe(
-            viewLifecycleOwner, gnssStatusObserver
-        )
     }
 
     private fun observeGnssStates() {
-        repository.fixState
+        if (gnssFlow?.isActive == true) {
+            // If we're already observing updates, don't register again
+            return
+        }
+        gnssFlow = repository.fixState
             .flowWithLifecycle(lifecycle, Lifecycle.State.STARTED)
             .onEach {
                 when (it) {
@@ -240,7 +241,6 @@ class SkyFragment : Fragment() {
     private fun onGnssStarted() {
         binding?.skyView?.setStarted()
         // Activity or service is observing updates, so observe here too
-        observeGnssStatus()
         observeGnssStates()
         observeSensorFlow()
     }
@@ -333,6 +333,16 @@ class SkyFragment : Fragment() {
             legend.skyLegendShapeLine16b,
             legend.skyLegendShapeLine17a,
             legend.skyLegendShapeLine17b,
+            legend.skyLegendShapeLine18a,
+            legend.skyLegendShapeLine18b,
+            legend.skyLegendShapeLine19a,
+            legend.skyLegendShapeLine19b,
+            legend.skyLegendShapeLine20a,
+            legend.skyLegendShapeLine20b,
+            legend.skyLegendShapeLine21a,
+            legend.skyLegendShapeLine21b,
+            legend.skyLegendShapeLine22a,
+            legend.skyLegendShapeLine22b,
             legend.skyLegendShapeLineOsnmaAuthenticated,
             legend.skyLegendShapeLineOsnmaFailed
         )
@@ -352,7 +362,12 @@ class SkyFragment : Fragment() {
             legend.skyLegendDiamond5,
             legend.skyLegendDiamond6,
             legend.skyLegendDiamond7,
-            legend.skyLegendDiamond8
+            legend.skyLegendDiamond8,
+            legend.skyLegendDiamond9,
+            legend.skyLegendDiamond10,
+            legend.skyLegendDiamond11,
+            legend.skyLegendDiamond12,
+            legend.skyLegendDiamond13
         )
     }
 

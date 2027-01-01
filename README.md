@@ -30,6 +30,11 @@ It supports dual-frequency¹ GNSS for:
     * Satellite Navigation Augmentation System (SNAS) (China)
     * Soluciόn de Aumentaciόn para Caribe, Centro y Sudamérica (SACCSA) (ICAO)
     * Southern Positioning Augmentation Network (SouthPAN) (Australia / New Zealand)
+    * Korea Augmentation Satellite System (KASS) (South Korea)
+    * Pakistan Satellite-Based Augmentation System (Pak-SBAS) (Pakistan)
+    * Augmented Navigation for Africa (ANGA) (African Union / ASECNA)
+    * Algerian Satellite-Based Augmentation System (A-SBAS) (Algeria)
+    * United Kingdom Satellite-Based Augmentation System (UK SBAS) (United Kingdom)
     
 ¹*Dual-frequency GNSS requires device hardware support and Android 8.0 Oreo or higher. See [Dual-frequency GNSS on Android](https://medium.com/@sjbarbeau/dual-frequency-gnss-on-android-devices-152b8826e1c) for more details.*
 

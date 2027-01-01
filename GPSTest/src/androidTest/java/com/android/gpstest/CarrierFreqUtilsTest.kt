@@ -77,12 +77,20 @@ class CarrierFreqUtilsTest {
         assertEquals("L2", label)
         label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL2variant2())
         assertEquals("L2", label)
+        label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL2variant3())
+        assertEquals("L2", label)
+        label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL2variant4())
+        assertEquals("L2", label)
         label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL3())
         assertEquals("L3", label)
         label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL5())
         assertEquals("L5", label)
         label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL1Cdma())
         assertEquals("G1a", label)
+        label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL2Cdma())
+        assertEquals("G2a", label)
+        label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassL3Cdma())
+        assertEquals("G3", label)
         label = CarrierFreqUtils.getCarrierFrequencyLabel(glonassInvalidL1())
         assertEquals(CF_UNKNOWN, label)
 
@@ -164,6 +172,35 @@ class CarrierFreqUtilsTest {
 
         label = CarrierFreqUtils.getCarrierFrequencyLabel(qzssL6)
         assertEquals("L6", label)
+
+        // QZSS L1S ("Z"), L1Sb ("B"), and Block II L5S ("Z") per RINEX v4.01 Table 14
+        val qzssL1s = SatelliteStatus(189, GnssType.QZSS, 30f, true, true, false, 72f, 25f).apply {
+            hasCarrierFrequency = true
+            carrierFrequencyHz = 1575420000.0
+            hasCodeType = true
+            codeType = "Z"
+        }
+        val qzssL1Sb = SatelliteStatus(187, GnssType.QZSS, 30f, true, true, false, 72f, 25f).apply {
+            hasCarrierFrequency = true
+            carrierFrequencyHz = 1575420000.0
+            hasCodeType = true
+            codeType = "B"
+        }
+        val qzssL5s = SatelliteStatus(194, GnssType.QZSS, 30f, true, true, false, 72f, 25f).apply {
+            hasCarrierFrequency = true
+            carrierFrequencyHz = 1176450000.0
+            hasCodeType = true
+            codeType = "Z"
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+            assertEquals("L1S", CarrierFreqUtils.getCarrierFrequencyLabel(qzssL1s))
+            assertEquals("L1Sb", CarrierFreqUtils.getCarrierFrequencyLabel(qzssL1Sb))
+            assertEquals("L5S", CarrierFreqUtils.getCarrierFrequencyLabel(qzssL5s))
+        } else {
+            assertEquals("L1", CarrierFreqUtils.getCarrierFrequencyLabel(qzssL1s))
+            assertEquals("L1", CarrierFreqUtils.getCarrierFrequencyLabel(qzssL1Sb))
+            assertEquals("L5", CarrierFreqUtils.getCarrierFrequencyLabel(qzssL5s))
+        }
 
         // Galileo
         label = CarrierFreqUtils.getCarrierFrequencyLabel(galileoE1(1, true))
@@ -269,6 +306,48 @@ class CarrierFreqUtilsTest {
 
         label = CarrierFreqUtils.getCarrierFrequencyLabel(beidouB3)
         assertEquals("B3I", label)
+
+        // Beidou wideband B2 (B2a+B2b, 1191.795 MHz per RINEX v4.01 Table 15)
+        val beidouB2Wideband = SatelliteStatus(25,
+                GnssType.BEIDOU,
+                30f,
+                true,
+                true,
+                true,
+                72f,
+                25f)
+        beidouB2Wideband.hasCarrierFrequency = true
+        beidouB2Wideband.carrierFrequencyHz = 1191795000.0
+        assertEquals("B2", CarrierFreqUtils.getCarrierFrequencyLabel(beidouB2Wideband))
+
+        // Beidou RINEX v4.01 Table 15 codeType disambiguation (B1A, B2I, B3A on API 37+)
+        val beidouB1a = SatelliteStatus(19, GnssType.BEIDOU, 30f, true, true, true, 72f, 25f).apply {
+            hasCarrierFrequency = true
+            carrierFrequencyHz = 1575420000.0
+            hasCodeType = true
+            codeType = "Z"
+        }
+        val beidouB2i = SatelliteStatus(6, GnssType.BEIDOU, 30f, true, true, true, 72f, 25f).apply {
+            hasCarrierFrequency = true
+            carrierFrequencyHz = 1207140000.0
+            hasCodeType = true
+            codeType = "I"
+        }
+        val beidouB3a = SatelliteStatus(20, GnssType.BEIDOU, 30f, true, true, true, 72f, 25f).apply {
+            hasCarrierFrequency = true
+            carrierFrequencyHz = 1268520000.0
+            hasCodeType = true
+            codeType = "Z"
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+            assertEquals("B1A", CarrierFreqUtils.getCarrierFrequencyLabel(beidouB1a))
+            assertEquals("B2I", CarrierFreqUtils.getCarrierFrequencyLabel(beidouB2i))
+            assertEquals("B3A", CarrierFreqUtils.getCarrierFrequencyLabel(beidouB3a))
+        } else {
+            assertEquals("B1C", CarrierFreqUtils.getCarrierFrequencyLabel(beidouB1a))
+            assertEquals("B2b", CarrierFreqUtils.getCarrierFrequencyLabel(beidouB2i))
+            assertEquals("B3I", CarrierFreqUtils.getCarrierFrequencyLabel(beidouB3a))
+        }
 
         // IRNSS
 

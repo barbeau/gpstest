@@ -18,8 +18,23 @@ package com.android.gpstest.library.model;
 /**
  * Types of Satellite Based Augmentation Systems. See
  * https://gssc.esa.int/navipedia/index.php/SBAS_Systems and
- * http://mgex.igs.org/IGS_MGEX_Status_SBAS.php.
+ * http://mgex.igs.org/IGS_MGEX_Status_SBAS.php. Which PRN belongs to which system:
+ * {@link com.android.gpstest.library.util.SatelliteUtil#toSbasType(int)}.
  */
 public enum SbasType {
-    WAAS, EGNOS, GAGAN, MSAS, SDCM, SNAS, SACCSA, SOUTHPAN, UNKNOWN
+    WAAS, EGNOS, GAGAN, MSAS, SDCM,
+    /** BDSBAS, the BeiDou SBAS */
+    SNAS,
+    SACCSA, SOUTHPAN,
+    /** Korea Augmentation Satellite System */
+    KASS,
+    /** Pakistan's SBAS */
+    PAK_SBAS,
+    /** ASECNA's SBAS for Africa and the Indian Ocean */
+    ANGA,
+    /** Algeria's SBAS */
+    A_SBAS,
+    /** The UK's SBAS */
+    UK_SBAS,
+    UNKNOWN
 }

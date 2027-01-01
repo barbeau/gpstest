@@ -40,6 +40,17 @@ data class TeslaChain(
 ) {
     val keySizeBits: Int get() = keySizeBytes * 8
 
+    /** Bit offset of the TESLA key within a 480-bit MACK message */
+    internal val keyOffsetBits: Int
+        get() {
+            val step = tagSizeBits + 16
+            return ((Mack.MACK_BITS - keySizeBits) / step) * step
+        }
+
+    /** First and last subframe page (0-14) carrying bits of the TESLA key */
+    internal val keyFirstPage: Int get() = keyOffsetBits / 32
+    internal val keyLastPage: Int get() = (keyOffsetBits + keySizeBits - 1) / 32
+
     /**
      * Checks the ADKD and PRND of Tag-Info [numTag] against the MAC look-up table (ICD Annex C).
      */
@@ -115,15 +126,22 @@ class TeslaKey internal constructor(
         } else {
             null
         }
-        var key = data
+        val keccakScratch = if (sha256 == null) Keccak.Scratch() else null
+        val digestOut = ByteArray(32)
+        val key = data.copyOf()
         var gst = gstSubframe
         repeat(steps) {
             gst = gst.addSeconds(-30)
             System.arraycopy(key, 0, input, 0, size)
             val time = (gst.wn.toLong() shl 20) or gst.tow.toLong()
             for (i in 0 until 4) input[size + i] = (time ushr (8 * (3 - i))).toByte()
-            val h = sha256?.digest(input) ?: OsnmaCrypto.sha3_256(input)
-            key = h.copyOf(size)
+            if (sha256 != null) {
+                sha256.update(input)
+                sha256.digest(digestOut, 0, 32)
+            } else {
+                Keccak.sha3_256Into(input, input.size, digestOut, keccakScratch!!)
+            }
+            System.arraycopy(digestOut, 0, key, 0, size)
         }
         return TeslaKey(key, chain, gst)
     }
@@ -204,6 +222,122 @@ class TeslaKey internal constructor(
          * limits how often it does that (see OsnmaEngine).
          */
         const val MAX_DERIVATIONS_STORED = 366 * 24 * 120
+
+        /** Maximum number of unknown key bits searched exhaustively (2^16 = 65,536 candidates) */
+        internal const val KEY_SEARCH_MAX_BITS = 16
+
+        /** Maximum number of TESLA chain steps ahead of the last verified key to search */
+        internal const val KEY_SEARCH_MAX_STEPS = 2
+
+        /**
+         * Exhaustively searches up to [KEY_SEARCH_MAX_BITS] missing bits of a TESLA key at
+         * [subframe] and returns the candidate that hashes back in 1..[KEY_SEARCH_MAX_STEPS]
+         * steps to [target], or null if inputs are out of bounds or no candidate matches.
+         *
+         * Handles both byte-aligned 16-bit gaps (pages 10 and 14 of a 128-bit key) and arbitrary
+         * bit-aligned gaps of 1..16 bits.
+         */
+        internal fun completeMissing16Bits(
+            knownKey: ByteArray,
+            gapBitOffset: Int,
+            gapBits: Int,
+            chain: TeslaChain,
+            subframe: Gst,
+            target: TeslaKey
+        ): TeslaKey? {
+            val size = chain.keySizeBytes
+            if (size !in 1..32 || knownKey.size != size) return null
+            if (gapBits !in 1..KEY_SEARCH_MAX_BITS) return null
+            if (gapBitOffset < 0 || gapBitOffset + gapBits > chain.keySizeBits) return null
+            if (!subframe.isSubframe || target.chain != chain || subframe <= target.gstSubframe) {
+                return null
+            }
+            val steps = subframe.subframesSince(target.gstSubframe)
+            if (steps !in 1..KEY_SEARCH_MAX_STEPS) return null
+
+            // Precompute the 10-byte step suffixes (4-byte GST || 6-byte alpha) matching derive()
+            val suffixes = Array(steps) { ByteArray(10) }
+            var gst = subframe
+            for (s in 0 until steps) {
+                gst = gst.addSeconds(-30)
+                val suffix = suffixes[s]
+                val time = (gst.wn.toLong() shl 20) or gst.tow.toLong()
+                suffix[0] = (time ushr 24).toByte()
+                suffix[1] = (time ushr 16).toByte()
+                suffix[2] = (time ushr 8).toByte()
+                suffix[3] = time.toByte()
+                for (i in 0 until 6) {
+                    suffix[4 + i] = (chain.alpha ushr (8 * (5 - i))).toByte()
+                }
+            }
+
+            val candBuf = knownKey.copyOf()
+            for (i in 0 until gapBits) {
+                Bits.set(candBuf, gapBitOffset + i, 0)
+            }
+            val firstByte = gapBitOffset ushr 3
+            val lastByte = (gapBitOffset + gapBits - 1) ushr 3
+            val spanBytes = lastByte - firstByte + 1
+            val rightShift = spanBytes * 8 - (gapBitOffset and 7) - gapBits
+            var base = 0
+            for (i in 0 until spanBytes) {
+                base = (base shl 8) or (candBuf[firstByte + i].toInt() and 0xFF)
+            }
+
+            val input = ByteArray(size + 10)
+            val digestOut = ByteArray(32)
+            val targetData = target.data
+            val sha256 = if (chain.hashFunction == HashFunction.SHA_256) {
+                MessageDigest.getInstance("SHA-256")
+            } else {
+                null
+            }
+            val keccakScratch = if (sha256 == null) Keccak.Scratch() else null
+
+            val candidates = 1 shl gapBits
+            for (candidate in 0 until candidates) {
+                val combined = base or (candidate shl rightShift)
+                when (spanBytes) {
+                    1 -> candBuf[firstByte] = combined.toByte()
+                    2 -> {
+                        candBuf[firstByte] = (combined ushr 8).toByte()
+                        candBuf[firstByte + 1] = combined.toByte()
+                    }
+                    else -> {
+                        candBuf[firstByte] = (combined ushr 16).toByte()
+                        candBuf[firstByte + 1] = (combined ushr 8).toByte()
+                        candBuf[firstByte + 2] = combined.toByte()
+                    }
+                }
+
+                for (s in 0 until steps) {
+                    if (s == 0) {
+                        System.arraycopy(candBuf, 0, input, 0, size)
+                    } else {
+                        System.arraycopy(digestOut, 0, input, 0, size)
+                    }
+                    System.arraycopy(suffixes[s], 0, input, size, 10)
+                    if (sha256 != null) {
+                        sha256.update(input)
+                        sha256.digest(digestOut, 0, 32)
+                    } else {
+                        Keccak.sha3_256Into(input, input.size, digestOut, keccakScratch!!)
+                    }
+                }
+
+                var match = true
+                for (i in 0 until size) {
+                    if (digestOut[i] != targetData[i]) {
+                        match = false
+                        break
+                    }
+                }
+                if (match) {
+                    return TeslaKey(candBuf.copyOf(), chain, subframe)
+                }
+            }
+            return null
+        }
     }
 }
 
