@@ -32,10 +32,14 @@ class MapStylesTest {
 
     @Test
     fun eachThemeHasItsStyle() {
-        assertNull(MapStyles.of(ColorTheme.LIGHT))
-        assertEquals(R.raw.dark_theme, MapStyles.of(ColorTheme.DARK))
-        assertEquals(R.raw.black_theme, MapStyles.of(ColorTheme.BLACK))
-        assertEquals(R.raw.night_theme, MapStyles.of(ColorTheme.NIGHT))
+        for (ownSurface in listOf(false, true)) {
+            assertNull(MapStyles.of(ColorTheme.LIGHT, ownSurface))
+            assertEquals(R.raw.dark_theme, MapStyles.of(ColorTheme.DARK, ownSurface))
+            assertEquals(R.raw.black_theme, MapStyles.of(ColorTheme.BLACK, ownSurface))
+        }
+        // The red filter of the night theme only reaches a map without a surface of its own
+        assertEquals(R.raw.night_theme, MapStyles.of(ColorTheme.NIGHT, ownSurface = true))
+        assertEquals(R.raw.black_theme, MapStyles.of(ColorTheme.NIGHT, ownSurface = false))
     }
 
     /** Any green or blue would spoil the eyes' adaptation to the dark */

@@ -468,7 +468,7 @@ class MapFragment : SupportMapFragment(), View.OnClickListener, LocationSource,
         val context = activity ?: return
         // Null, for the light theme, takes away a style that was set before
         map?.setMapStyle(
-            MapStyles.of(ThemeUtils.current())?.let {
+            MapStyles.of(ThemeUtils.current(), MapStyles.hasOwnSurface(view))?.let {
                 MapStyleOptions.loadRawResourceStyle(context, it)
             }
         )
