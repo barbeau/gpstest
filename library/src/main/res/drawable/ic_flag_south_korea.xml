@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (C) 2026 Sean J. Barbeau
+  ~
+  ~ Licensed under the Apache License, Version 2.0 (the "License");
+  ~ you may not use this file except in compliance with the License.
+  ~ You may obtain a copy of the License at
+  ~
+  ~      http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing, software
+  ~ distributed under the License is distributed on an "AS IS" BASIS,
+  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  ~ See the License for the specific language governing permissions and
+  ~ limitations under the License.
+  -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="13dp"
+    android:viewportWidth="240"
+    android:viewportHeight="130">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M0,0h240v130H0z" />
+    <path
+        android:fillColor="#0047A0"
+        android:pathData="M94.21,47.8A31,31 0 1,1 145.79,82.2A31,31 0 1,1 94.21,47.8z" />
+    <path
+        android:fillColor="#CD2E3A"
+        android:pathData="M94.21,47.8A31,31 0 0,1 145.79,82.2A15.5,15.5 0 0,0 120,65A15.5,15.5 0 0,1 94.21,47.8z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M89.91,26.31L72.71,52.11L68.38,49.22L85.58,23.42z M83.25,21.87L66.05,47.67L61.72,44.78L78.92,18.98z M76.59,17.43L59.39,43.23L55.06,40.34L72.26,14.54z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M167.29,77.89L159.58,89.46L163.91,92.35L171.62,80.78z M157.8,92.12L150.09,103.69L154.42,106.58L162.13,95.01z M173.95,82.33L166.24,93.9L170.57,96.79L178.28,85.22z M164.46,96.56L156.75,108.13L161.08,111.02L168.79,99.45z M180.61,86.77L172.9,98.34L177.23,101.23L184.94,89.66z M171.12,101L163.41,112.57L167.74,115.46L175.45,103.89z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M167.29,52.11L159.58,40.54L163.91,37.65L171.62,49.22z M157.8,37.88L150.09,26.31L154.42,23.42L162.13,34.99z M156.75,21.87L173.95,47.67L178.28,44.78L161.08,18.98z M180.61,43.23L172.9,31.66L177.23,28.77L184.94,40.34z M171.12,29L163.41,17.43L167.74,14.54L175.45,26.11z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M89.91,103.69L72.71,77.89L68.38,80.78L85.58,106.58z M66.05,82.33L73.76,93.9L69.43,96.79L61.72,85.22z M75.54,96.56L83.25,108.13L78.92,111.02L71.21,99.45z M76.59,112.57L59.39,86.77L55.06,89.66L72.26,115.46z" />
+</vector>

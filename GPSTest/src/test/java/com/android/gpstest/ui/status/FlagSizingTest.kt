@@ -117,6 +117,11 @@ class FlagSizingTest {
         "india" to R.drawable.ic_flag_india,
         "icao" to R.drawable.ic_flag_icao,
         "southpan" to R.drawable.ic_flag_southpan,
+        "south_korea" to R.drawable.ic_flag_south_korea,
+        "pakistan" to R.drawable.ic_flag_pakistan,
+        "african_union" to R.drawable.ic_flag_african_union,
+        "algeria" to R.drawable.ic_flag_algeria,
+        "united_kingdom" to R.drawable.ic_flag_united_kingdom,
     )
 
     private fun sampleGnss(): List<SatelliteStatus> = listOf(
@@ -141,6 +146,11 @@ class FlagSizingTest {
         sbas(130, SbasType.SNAS, 26.5f, 44f, 200f),
         sbas(138, SbasType.SACCSA, 25.0f, 33f, 210f),
         sbas(122, SbasType.SOUTHPAN, 32.0f, 55f, 140f),
+        sbas(134, SbasType.KASS, 30.5f, 52f, 175f),
+        sbas(145, SbasType.PAK_SBAS, 28.5f, 41f, 205f),
+        sbas(120, SbasType.ANGA, 29.5f, 47f, 165f),
+        sbas(148, SbasType.A_SBAS, 27.5f, 39f, 185f),
+        sbas(158, SbasType.UK_SBAS, 31.5f, 43f, 195f),
     )
 
     private fun gnss(
@@ -211,13 +221,13 @@ class FlagSizingTest {
                 )
             }
             assertEquals(
-                "All 8 flags must share identical intrinsic pixel dimensions at ${dpi}dpi",
+                "All 13 flags must share identical intrinsic pixel dimensions at ${dpi}dpi",
                 1,
                 intrinsicSizes.size
             )
         }
 
-        // Verify all 14 FlagImageViews in gps_sky_legend_card.xml match Compose's rounded
+        // Verify all 19 FlagImageViews in gps_sky_legend_card.xml match Compose's rounded
         // 24dp x 13dp content dimensions + 1dp border padding across all standard and fractional
         // densities (including 240, 420, and 560 dpi where rounding outer 26dp x 15dp first differs).
         val skyLegendFlagIds = listOf(
@@ -235,6 +245,11 @@ class FlagSizingTest {
             R.id.legend_flag_snas_5,
             R.id.legend_flag_saccsa,
             R.id.legend_flag_southpan,
+            R.id.legend_flag_kass,
+            R.id.legend_flag_pak_sbas,
+            R.id.legend_flag_anga,
+            R.id.legend_flag_a_sbas,
+            R.id.legend_flag_uk_sbas,
         )
         for (dpi in densitiesDpi) {
             val config = Configuration(baseContext.resources.configuration).apply {
@@ -331,8 +346,8 @@ class FlagSizingTest {
                 }
             }
         }
-        // 6 GNSS constellations + 8 SBAS systems = 14 flag entries
-        assertEquals(14, allConstellationStatuses.size)
+        // 6 GNSS constellations + 13 SBAS systems = 19 flag entries
+        assertEquals(19, allConstellationStatuses.size)
 
         for ((label, status) in allConstellationStatuses) {
             val bmp = renderComposeToBitmap(dark = false, bgColor = Color.MAGENTA) {
@@ -395,7 +410,7 @@ class FlagSizingTest {
             val gnssGroups = groupSatellites(sampleGnss(), isGnss = true, GroupedSortOrder.fromIndex(0))
             val sbasGroups = groupSatellites(sampleSbas(), isGnss = false, GroupedSortOrder.fromIndex(0))
             val historyVersion = mutableStateOf(0L)
-            val groupedBmp = renderComposeToBitmap(dark, bgColor, fixedHeightDp = 760) {
+            val groupedBmp = renderComposeToBitmap(dark, bgColor, fixedHeightDp = 980) {
                 val state = rememberGroupedListState(emptyFlow())
                 state.collapsedGroups.addAll(gnssGroups.map { it.key })
                 state.collapsedGroups.addAll(sbasGroups.map { it.key })
@@ -442,7 +457,7 @@ class FlagSizingTest {
         val heightSpec = if (fixedHeightDp != null) {
             View.MeasureSpec.makeMeasureSpec((fixedHeightDp * density).toInt(), View.MeasureSpec.EXACTLY)
         } else {
-            View.MeasureSpec.makeMeasureSpec((1400 * density).toInt(), View.MeasureSpec.AT_MOST)
+            View.MeasureSpec.makeMeasureSpec((1800 * density).toInt(), View.MeasureSpec.AT_MOST)
         }
         composeView.measure(
             View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),

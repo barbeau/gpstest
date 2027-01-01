@@ -41,8 +41,8 @@ object FlagBitmapCache {
         val heightPx: Int,
     )
 
-    // There are 8 distinct GNSS/SBAS flags; 24 entries comfortably hold multiple window densities
-    private val cache = LruCache<CacheKey, Bitmap>(24)
+    // 13 distinct GNSS/SBAS flags; 32 entries comfortably hold multiple window densities
+    private val cache = LruCache<CacheKey, Bitmap>(32)
 
     /**
      * Returns an immutable-semantics [Bitmap] rendered from the vector flag [resId] at
