@@ -67,4 +67,26 @@ class OsnmaDataVersionsTest {
         // Nothing complete received at the moment: the one verified last
         assertEquals(timing.latest, timing.toShow(null))
     }
+
+    /**
+     * The same in the engine's status. A tag for earlier timing data isn't in any recording, so it's
+     * added to the records by hand.
+     */
+    @Test
+    fun statusShowsTheTimingDataSentNow() {
+        val engine = NavLogReplay.replay("/osnma/pixel10proxl_gal_inav.txt").engine
+        val before = engine.status().satellites.first { it.timingAuthBits >= 40 }
+
+        val satellites = OsnmaEngine::class.java.getDeclaredField("satellites")
+            .apply { isAccessible = true }.get(engine) as Map<*, *>
+        val tracking = satellites[before.svn]!!
+        val timing = tracking.javaClass.getDeclaredField("timing")
+            .apply { isAccessible = true }.get(tracking) as AuthRecords
+        timing.add(ByteArray(18) { 1 }, before.timingAuthBits + 40, engine.status().gst!!, by = 11)
+        assertEquals(before.timingAuthBits + 40, timing.latest?.bits)
+
+        val after = engine.status().satellites.first { it.svn == before.svn }
+        assertEquals(before.timingAuthBits, after.timingAuthBits)
+        assertEquals(before.timingAuthGst, after.timingAuthGst)
+    }
 }
