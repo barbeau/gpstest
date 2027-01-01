@@ -73,12 +73,16 @@ class SharedGnssStatusManager constructor(
     @SuppressLint("MissingPermission")
     private val _gnssStatusUpdates = callbackFlow {
         val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val registeredNanos = SystemClock.elapsedRealtimeNanos()
         val callback: GnssStatus.Callback = object : GnssStatus.Callback() {
             override fun onStarted() {
+                _firstFixState.value =
+                    _firstFixState.value.afterStart(SystemClock.elapsedRealtime())
                 _statusState.value = GnssStatusState.Started
             }
 
             override fun onStopped() {
+                _firstFixState.value = _firstFixState.value.afterStop()
                 _statusState.value = GnssStatusState.Stopped
                 // Doesn't end the session: with an update interval of 10 s or more, Android stops
                 // GNSS after each fix. See the receiver below for Location being turned off
@@ -94,6 +98,10 @@ class SharedGnssStatusManager constructor(
                 val location = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
                 if (location != null) {
                     _fixState.value = checkHaveFix(context, location, prefs)
+                    // Not a last known location from before, e.g. right after a quick restart
+                    if (location.elapsedRealtimeNanos >= registeredNanos) {
+                        _firstFixState.value = _firstFixState.value.afterLocation()
+                    }
                 } else {
                     _fixState.value = FixState.NotAcquired
                 }
@@ -117,11 +125,25 @@ class SharedGnssStatusManager constructor(
             IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION)
         )
 
-        if (!context.hasPermission(Manifest.permission.ACCESS_FINE_LOCATION) ||
-            !context.hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
-        ) close()
+        val hasPermission = context.hasPermission(Manifest.permission.ACCESS_FINE_LOCATION) &&
+            context.hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (!hasPermission) close()
 
         Log.d(TAG, "Starting GnssStatus updates")
+
+        // Android doesn't replay onStarted() to a new callback if GNSS is already running (e.g.,
+        // for another app), so start waiting now. Set before registering, so that it can't race
+        // with the callback on the main thread. While Location is off, onStarted() begins the wait.
+        if (hasPermission && locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+            _firstFixState.compareAndSet(
+                FirstFixState.NotAcquired,
+                FirstFixState.Waiting(SystemClock.elapsedRealtime(), sinceRegistration = true)
+            )
+            // Location may have been turned off, and the receiver above run, since the check
+            if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                _firstFixState.value = FirstFixState.NotAcquired
+            }
+        }
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -137,6 +159,7 @@ class SharedGnssStatusManager constructor(
             }
         } catch (e: Exception) {
             Log.e(TAG, "Exception in location flow: $e")
+            _firstFixState.value = FirstFixState.NotAcquired
             close() // in case of exception, close the Flow
         }
 
@@ -205,6 +228,19 @@ sealed class FixState {
 // GNSS first fix state
 sealed class FirstFixState {
     /**
+     * @param startElapsedMillis [android.os.SystemClock.elapsedRealtime] when the wait began
+     * @param sinceRegistration true if the platform didn't report that GNSS started, so it may have
+     * been running, and may even have had a fix, before we registered for updates
+     */
+    data class Waiting(
+        val startElapsedMillis: Long,
+        val sinceRegistration: Boolean = false
+    ) : FirstFixState()
+
+    /** There's a fix, but the first one was before we registered for updates: no TTFF to show */
+    object Unavailable : FirstFixState()
+
+    /**
      * @param ttffMillis time to first fix reported by the platform
      * @param elapsedRealtimeMillis [android.os.SystemClock.elapsedRealtime] when the first fix
      * arrived, kept with the state so that a screen created later (e.g. a reopened Activity while
@@ -212,6 +248,24 @@ sealed class FirstFixState {
      */
     data class Acquired(val ttffMillis: Int, val elapsedRealtimeMillis: Long) : FirstFixState()
     object NotAcquired : FirstFixState()
+
+    /**
+     * The state after GNSS started. Keeps an earlier first fix, as with an update interval of 10 s
+     * or more GNSS starts again for every fix.
+     */
+    fun afterStart(elapsedRealtimeMillis: Long): FirstFixState =
+        this as? Acquired ?: Waiting(elapsedRealtimeMillis)
+
+    /**
+     * The state after a new location arrived. Android doesn't replay onFirstFix() either, so when we
+     * joined a session that already had its first fix, this is all that ends the wait. If the first
+     * fix is still reported after this, [afterFix] takes over.
+     */
+    fun afterLocation(): FirstFixState =
+        if (this is Waiting && sinceRegistration) Unavailable else this
+
+    /** The state after GNSS stopped, which ends a wait but doesn't forget an earlier first fix. */
+    fun afterStop(): FirstFixState = if (this is Waiting) NotAcquired else this
 
     /**
      * The state after the platform reported a "first" fix. With an update interval of 10 s or

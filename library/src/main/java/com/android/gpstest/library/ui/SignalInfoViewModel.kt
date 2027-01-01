@@ -130,6 +130,13 @@ class SignalInfoViewModel @Inject constructor(
     private val _firstFixElapsedMillis = MutableLiveData<Long?>(null)
     val firstFixElapsedMillis: LiveData<Long?> = _firstFixElapsedMillis
 
+    /**
+     * android.os.SystemClock.elapsedRealtime() when the wait for the first fix began, or null when
+     * not waiting for it
+     */
+    private val _waitingSinceElapsedMillis = MutableLiveData<Long?>(null)
+    val waitingSinceElapsedMillis: LiveData<Long?> = _waitingSinceElapsedMillis
+
     private val _altitudeMsl = MutableLiveData<Double>()
     val altitudeMsl: LiveData<Double> = _altitudeMsl
 
@@ -197,7 +204,14 @@ class SignalInfoViewModel @Inject constructor(
     private fun observeGnssStates(prefs: SharedPreferences) {
         repository.firstFixState
             .onEach {
+                _waitingSinceElapsedMillis.value =
+                    (it as? FirstFixState.Waiting)?.startElapsedMillis
                 when (it) {
+                    is FirstFixState.Waiting, is FirstFixState.Unavailable -> {
+                        // Without onGnssFixLost(): there's no fix to lose yet, or it isn't lost
+                        _ttff.value = ""
+                        _firstFixElapsedMillis.value = null
+                    }
                     is FirstFixState.Acquired -> {
                         onGnssFirstFix(it.ttffMillis, it.elapsedRealtimeMillis)
                     }
@@ -572,6 +586,7 @@ class SignalInfoViewModel @Inject constructor(
         _location.value = Location("reset")
         _ttff.value = ""
         _firstFixElapsedMillis.value = null
+        _waitingSinceElapsedMillis.value = null
         _altitudeMsl.value = Double.NaN
         _dop.value = DilutionOfPrecision(Double.NaN, Double.NaN, Double.NaN)
         _filteredSatelliteMetadata.value = SatelliteMetadata()

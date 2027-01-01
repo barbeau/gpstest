@@ -115,6 +115,7 @@ fun StatusScreen(
     val location: Location by viewModel.location.observeAsState(Location("default"))
     val ttff: String by viewModel.ttff.observeAsState("")
     val firstFixElapsedMillis: Long? by viewModel.firstFixElapsedMillis.observeAsState(null)
+    val waitingSinceElapsedMillis: Long? by viewModel.waitingSinceElapsedMillis.observeAsState(null)
     // Changes of the C/N0 history, so open charts in the grouped list redraw on every update. Not
     // read here (no "by"), only by the open signal details: it changes every second, which would
     // recompose the whole screen
@@ -162,7 +163,8 @@ fun StatusScreen(
                     satelliteMetadata,
                     fixState,
                     firstFixElapsedMillis,
-                    visible)
+                    visible,
+                    waitingSinceElapsedMillis)
             }
             item(key = "osnma") {
                 OsnmaCard(osnma)

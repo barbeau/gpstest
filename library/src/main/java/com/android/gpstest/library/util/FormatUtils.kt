@@ -19,6 +19,7 @@ import com.android.gpstest.library.util.SatelliteUtil.isBearingAccuracySupported
 import com.android.gpstest.library.util.SatelliteUtil.isSpeedAccuracySupported
 import com.android.gpstest.library.util.SatelliteUtil.isVerticalAccuracySupported
 import com.android.gpstest.library.util.SatelliteUtil.toGnssStatusConstellationType
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
@@ -148,7 +149,17 @@ object FormatUtils {
      * @return a human-readable description of the time-to-first-fix, such as "38s"
      */
     fun formatTtff(ttff: Int): String {
-        return TimeUnit.MILLISECONDS.toSeconds(ttff.toLong()).toString() + "s"
+        // Some devices report a negative TTFF
+        return TimeUnit.MILLISECONDS.toSeconds(ttff.toLong().coerceAtLeast(0L)).toString() + "s"
+    }
+
+    /**
+     * Formats the time waited for the first fix so far in tenths of a second, e.g. "7.9s", with the
+     * decimal separator of the locale like the other values next to it. Negative is shown as "0.0s".
+     */
+    fun formatWaitingTime(millis: Long, locale: Locale = Locale.getDefault()): String {
+        // Cut off like the TTFF, so that the time never jumps ahead
+        return String.format(locale, "%.1fs", millis.coerceAtLeast(0L) / 100 / 10.0)
     }
 
     /**

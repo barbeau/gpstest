@@ -45,11 +45,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.AlertDialog
 import androidx.compose.material.Card
+import androidx.compose.material.ContentAlpha
 import androidx.compose.material.Icon
+import androidx.compose.material.LocalContentAlpha
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -95,6 +98,7 @@ import com.android.gpstest.library.util.FormatUtils.formatLatOrLon
 import com.android.gpstest.library.util.FormatUtils.formatNumSats
 import com.android.gpstest.library.util.FormatUtils.formatSpeed
 import com.android.gpstest.library.util.FormatUtils.formatSpeedAccuracy
+import com.android.gpstest.library.util.FormatUtils.formatWaitingTime
 import com.android.gpstest.library.util.IOUtils
 import com.android.gpstest.library.util.LibUIUtils
 import com.android.gpstest.library.util.PreferenceUtil.coordinateFormat
@@ -153,6 +157,7 @@ fun LocationCard(
     fixState: FixState,
     firstFixElapsedMillis: Long? = null,
     visible: Boolean = true,
+    waitingSinceElapsedMillis: Long? = null,
 ) {
     val context = LocalContext.current
     Card(
@@ -172,7 +177,10 @@ fun LocationCard(
                 LabelColumn1()
                 ValueColumn1(context, location, altitudeMsl, dop)
                 LabelColumn2(location)
-                ValueColumn2(location, ttff, dop, satelliteMetadata, firstFixElapsedMillis, visible)
+                ValueColumn2(
+                    location, ttff, dop, satelliteMetadata, firstFixElapsedMillis, visible,
+                    waitingSinceElapsedMillis
+                )
             }
             LockIcon(fixState)
         }
@@ -247,6 +255,7 @@ fun ValueColumn2(
     satelliteMetadata: SatelliteMetadata,
     firstFixElapsedMillis: Long? = null,
     visible: Boolean = true,
+    waitingSinceElapsedMillis: Long? = null,
 ) {
     Column(
         modifier = Modifier
@@ -257,7 +266,7 @@ fun ValueColumn2(
         horizontalAlignment = Alignment.Start
     ) {
         Time(location)
-        TTFF(ttff, firstFixElapsedMillis, visible)
+        TTFF(ttff, firstFixElapsedMillis, visible, waitingSinceElapsedMillis)
         Accuracy(location)
         NumSats(satelliteMetadata)
         Bearing(location)
@@ -319,12 +328,22 @@ private fun String.trimZeros(): String {
 
 /**
  * Time to first fix and time since first fix (TSFF), e.g. "12s / 13m 45s". The TSFF counts up every
- * second, but only while it can be seen. Before the first fix the row stays empty as before.
+ * second, but only while it can be seen. While waiting for the first fix, the row shows the time
+ * waited so far, e.g. "7.9s".
  *
  * @param visible false while another screen (e.g. Map) covers the Status screen
  */
 @Composable
-fun TTFF(ttff: String, firstFixElapsedMillis: Long? = null, visible: Boolean = true) {
+fun TTFF(
+    ttff: String,
+    firstFixElapsedMillis: Long? = null,
+    visible: Boolean = true,
+    waitingSinceElapsedMillis: Long? = null,
+) {
+    if (waitingSinceElapsedMillis != null) {
+        WaitingForFirstFix(waitingSinceElapsedMillis, visible)
+        return
+    }
     if (firstFixElapsedMillis == null) {
         LocationValue(ttff)
         return
@@ -345,6 +364,28 @@ fun TTFF(ttff: String, firstFixElapsedMillis: Long? = null, visible: Boolean = t
         }
     }
     LocationValue(ttff + " / " + formatDuration(now - firstFixElapsedMillis))
+}
+
+/**
+ * Time waited for the first fix so far, dimmed as it isn't the TTFF yet. Counts in tenths of a second,
+ * but like the TSFF only while it can be seen.
+ */
+@Composable
+private fun WaitingForFirstFix(startElapsedMillis: Long, visible: Boolean) {
+    var now by remember(startElapsedMillis) { mutableStateOf(SystemClock.elapsedRealtime()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(startElapsedMillis, lifecycleOwner, visible) {
+        if (!visible) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                now = SystemClock.elapsedRealtime()
+                delay(100L)
+            }
+        }
+    }
+    CompositionLocalProvider(LocalContentAlpha provides ContentAlpha.medium) {
+        LocationValue(formatWaitingTime(now - startElapsedMillis))
+    }
 }
 
 /**

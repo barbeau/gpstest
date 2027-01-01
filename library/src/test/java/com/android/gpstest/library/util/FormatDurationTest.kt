@@ -52,6 +52,7 @@ class FormatDurationTest {
     fun ttff() {
         assertEquals("0s", FormatUtils.formatTtff(0))
         assertEquals("0s", FormatUtils.formatTtff(999))
+        assertEquals("0s", FormatUtils.formatTtff(-5_000))
         assertEquals("38s", FormatUtils.formatTtff(38_400))
     }
 }
