@@ -17,6 +17,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
@@ -30,19 +31,29 @@ import com.android.gpstest.ui.theme.AppTheme
  * Shows statistics and charts of the GPX track being recorded, or of the last recorded track.
  */
 class TrackFragment : Fragment() {
+
+    // The screens stay open and are only hidden, so composition and timers go on behind another one
+    private val visible = mutableStateOf(true)
+
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
+        visible.value = !isHidden
         GpxTrackRecorder.loadLastTrack(requireContext().applicationContext)
         return ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 AppTheme(darkTheme = darkTheme(app, prefs)) {
-                    TrackScreen()
+                    TrackScreen(visible.value)
                 }
             }
         }
+    }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        visible.value = !hidden
     }
 
     companion object {

@@ -317,18 +317,22 @@ class GpxTrackRecorder(
 
         /**
          * Loads the summary of the last recorded track (e.g. after an app restart), unless a
-         * track is already known in memory.
+         * track is already known in memory. Reads the file on the recorder's own thread; [stats]
+         * has the summary when it's done.
          */
         fun loadLastTrack(context: Context) {
             if (_stats.value != null) return
-            try {
-                val f = lastTrackFile(context)
-                if (f.exists()) {
-                    val loaded = GpxTrackStats.fromJson(JSONObject(f.readText()))
-                    if (_stats.value == null) _stats.value = loaded
+            val file = lastTrackFile(context.applicationContext)
+            io.execute {
+                try {
+                    if (_stats.value == null && file.exists()) {
+                        val loaded = GpxTrackStats.fromJson(JSONObject(file.readText()))
+                        // Unless a recording started in the meantime
+                        _stats.compareAndSet(null, loaded)
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Unable to load last track summary", e)
                 }
-            } catch (e: Exception) {
-                Log.e(TAG, "Unable to load last track summary", e)
             }
         }
     }

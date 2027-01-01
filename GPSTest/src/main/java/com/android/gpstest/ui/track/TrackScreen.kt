@@ -34,7 +34,7 @@ import androidx.compose.material.Text
 import androidx.compose.material.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +47,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.edit
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.android.gpstest.Application.Companion.app
 import com.android.gpstest.Application.Companion.prefs
 import com.android.gpstest.R
@@ -83,20 +86,17 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 
+/**
+ * @param visible false while another screen (e.g. Map) covers this one. Then, and while the app is
+ * in the background, nothing here is updated: a track can be recorded for hours with the phone in
+ * a pocket
+ */
 @Composable
-fun TrackScreen() {
-    val state by GpxTrackRecorder.state.collectAsState()
-    val stats by GpxTrackRecorder.stats.collectAsState()
-
-    // Tick once a second while recording so the duration keeps counting between fixes
-    var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(state.isRecording) {
-        while (state.isRecording) {
-            now = System.currentTimeMillis()
-            delay(1_000)
-        }
-    }
+fun TrackScreen(visible: Boolean = true) {
+    val state by GpxTrackRecorder.state.collectWhile(visible)
+    val stats by GpxTrackRecorder.stats.collectWhile(visible)
 
     val s = stats
     Column(
@@ -115,9 +115,26 @@ fun TrackScreen() {
                 textAlign = TextAlign.Center
             )
         } else {
-            TrackContent(s, state, if (state.isRecording) now - s.startTime else s.durationMillis)
+            TrackContent(s, state, visible)
         }
     }
+}
+
+/** Runs [block] while the screen is [visible] and the app in the foreground */
+@Composable
+private fun WhileShown(visible: Boolean, key: Any?, block: suspend () -> Unit) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(visible, lifecycle, key) {
+        if (visible) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { block() }
+    }
+}
+
+@Composable
+private fun <T> StateFlow<T>.collectWhile(visible: Boolean): State<T> {
+    val flow = this
+    val shown = remember(flow) { mutableStateOf(flow.value) }
+    WhileShown(visible, flow) { flow.collect { shown.value = it } }
+    return shown
 }
 
 /** The last points of a track couldn't be written, e.g. as there's no space left */
@@ -132,7 +149,7 @@ private fun UnsavedCard(points: Int) {
 }
 
 @Composable
-private fun TrackContent(s: GpxTrackStats, state: GpxTrackRecorder.State, duration: Long) {
+private fun TrackContent(s: GpxTrackStats, state: GpxTrackRecorder.State, visible: Boolean) {
     // The settings TrackUnits reads: the screen stays open behind Settings, so it has to follow them
     val unitSettings = listOf(
         R.string.pref_key_preferred_distance_units_v2,
@@ -153,8 +170,10 @@ private fun TrackContent(s: GpxTrackStats, state: GpxTrackRecorder.State, durati
     val sections = remember(savedCards) {
         parseTrackSections(savedCards).filter { it.shown }.map { it.section }
     }
-    // Charts need at least two points
-    val charted = s.samples.size >= 2
+    // Charts need at least two points. What they show is remembered below, so they're only drawn
+    // again when there are new samples or other units, not with every new value in the other cards
+    val samples = s.samples
+    val charted = samples.size >= 2
     Column {
         sections.forEach { section ->
             // Keyed, so a chart keeps its state (zoom, selected point) when the order changes
@@ -163,10 +182,7 @@ private fun TrackContent(s: GpxTrackStats, state: GpxTrackRecorder.State, durati
                     TrackSection.SUMMARY -> {
                         TrackCard(if (state.isRecording) R.string.track_title_recording else R.string.track_title_last) {
                             StatRow(R.string.track_started, DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(s.startTime)))
-                            StatRow(R.string.track_duration, DateUtils.formatElapsedTime(duration / 1000))
-                            StatRow(R.string.track_moving_time, DateUtils.formatElapsedTime(s.movingTimeMillis / 1000))
-                            // The rest of the duration: stops, and gaps without a fix
-                            StatRow(R.string.track_stopped_time, DateUtils.formatElapsedTime(max(0L, duration - s.movingTimeMillis) / 1000))
+                            TimeRows(s, state.isRecording, visible)
                             StatRow(R.string.track_distance, units.distance(s.distanceMeters))
                         }
                     }
@@ -279,7 +295,9 @@ private fun TrackContent(s: GpxTrackStats, state: GpxTrackRecorder.State, durati
                             ChartCard(
                                 stringResource(R.string.track_chart_distance, units.distanceAxisUnit),
                                 stringResource(R.string.track_chart_axis_minutes),
-                                s.samples.map { Entry(it.seconds / 60f, units.distanceAxis(it.distanceMeters)) },
+                                remember(samples, units) {
+                                    samples.map { Entry(it.seconds / 60f, units.distanceAxis(it.distanceMeters)) }
+                                },
                                 xText = ::elapsed,
                                 yText = { units.distanceAxisValue(it) }
                             )
@@ -287,11 +305,13 @@ private fun TrackContent(s: GpxTrackStats, state: GpxTrackRecorder.State, durati
                     }
                     TrackSection.SPLITS -> {
                         if (charted) {
-                            val splits = TrackSplits.compute(
-                                s.samples.map { it.seconds.toDouble() },
-                                s.samples.map { it.distanceMeters.toDouble() },
-                                units.metersPerDistanceUnit.toDouble()
-                            )
+                            val splits = remember(samples, units) {
+                                TrackSplits.compute(
+                                    samples.map { it.seconds.toDouble() },
+                                    samples.map { it.distanceMeters.toDouble() },
+                                    units.metersPerDistanceUnit.toDouble()
+                                )
+                            }
                             if (splits.isNotEmpty()) {
                                 SplitsCard(splits, units.distanceAxisUnit)
                             }
@@ -299,7 +319,9 @@ private fun TrackContent(s: GpxTrackStats, state: GpxTrackRecorder.State, durati
                     }
                     TrackSection.CHART_ELEVATION -> {
                         if (charted) {
-                            val elevation = s.samples.mapNotNull { p -> p.elevation?.let { Entry(units.distanceAxis(p.distanceMeters), units.heightValue(it)) } }
+                            val elevation = remember(samples, units) {
+                                samples.mapNotNull { p -> p.elevation?.let { Entry(units.distanceAxis(p.distanceMeters), units.heightValue(it)) } }
+                            }
                             if (elevation.size >= 2) {
                                 ChartCard(
                                     stringResource(R.string.track_chart_elevation, units.heightUnit),
@@ -315,7 +337,9 @@ private fun TrackContent(s: GpxTrackStats, state: GpxTrackRecorder.State, durati
                     }
                     TrackSection.CHART_SPEED -> {
                         if (charted) {
-                            val speed = s.samples.mapNotNull { p -> p.speed?.let { Entry(p.seconds / 60f, units.speedValue(it)) } }
+                            val speed = remember(samples, units) {
+                                samples.mapNotNull { p -> p.speed?.let { Entry(p.seconds / 60f, units.speedValue(it)) } }
+                            }
                             if (speed.size >= 2) {
                                 ChartCard(
                                     stringResource(R.string.track_chart_speed, units.speedUnit),
@@ -333,12 +357,14 @@ private fun TrackContent(s: GpxTrackStats, state: GpxTrackRecorder.State, durati
                     }
                     TrackSection.CHART_SPEED_DISTRIBUTION -> {
                         if (charted) {
-                            val distribution = TrackSpeedDistribution.compute(
-                                s.samples.map { it.seconds.toDouble() },
-                                s.samples.map { p -> p.speed?.let { units.speedValue(it).toDouble() } },
-                                units.speedValue(GpxTrackStatsAccumulator.MOVING_SPEED).toDouble(),
-                                speedBars
-                            )
+                            val distribution = remember(samples, units, speedBars) {
+                                TrackSpeedDistribution.compute(
+                                    samples.map { it.seconds.toDouble() },
+                                    samples.map { p -> p.speed?.let { units.speedValue(it).toDouble() } },
+                                    units.speedValue(GpxTrackStatsAccumulator.MOVING_SPEED).toDouble(),
+                                    speedBars
+                                )
+                            }
                             if (distribution != null) {
                                 SpeedDistributionCard(
                                     distribution,
@@ -353,7 +379,9 @@ private fun TrackContent(s: GpxTrackStats, state: GpxTrackRecorder.State, durati
                     }
                     TrackSection.CHART_SATELLITES -> {
                         if (charted) {
-                            val sats = s.samples.filter { it.satellites > 0 }.map { Entry(it.seconds / 60f, it.satellites.toFloat()) }
+                            val sats = remember(samples) {
+                                samples.filter { it.satellites > 0 }.map { Entry(it.seconds / 60f, it.satellites.toFloat()) }
+                            }
                             if (sats.size >= 2) {
                                 ChartCard(
                                     stringResource(R.string.track_chart_satellites),
@@ -369,7 +397,9 @@ private fun TrackContent(s: GpxTrackStats, state: GpxTrackRecorder.State, durati
                     }
                     TrackSection.CHART_BATTERY -> {
                         if (charted) {
-                            val battery = s.samples.mapNotNull { p -> p.battery?.let { Entry(p.seconds / 60f, it.toFloat()) } }
+                            val battery = remember(samples) {
+                                samples.mapNotNull { p -> p.battery?.let { Entry(p.seconds / 60f, it.toFloat()) } }
+                            }
                             if (battery.size >= 2) {
                                 ChartCard(
                                     stringResource(R.string.track_chart_battery),
@@ -385,6 +415,26 @@ private fun TrackContent(s: GpxTrackStats, state: GpxTrackRecorder.State, durati
             }
         }
     }
+}
+
+/**
+ * Duration, moving and stopped time. Only these rows are updated every second while recording, so
+ * the duration keeps counting between fixes
+ */
+@Composable
+private fun TimeRows(s: GpxTrackStats, isRecording: Boolean, visible: Boolean) {
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    WhileShown(visible, isRecording) {
+        while (isRecording) {
+            now = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
+    val duration = if (isRecording) max(0L, now - s.startTime) else s.durationMillis
+    StatRow(R.string.track_duration, DateUtils.formatElapsedTime(duration / 1000))
+    StatRow(R.string.track_moving_time, DateUtils.formatElapsedTime(s.movingTimeMillis / 1000))
+    // The rest of the duration: stops, and gaps without a fix
+    StatRow(R.string.track_stopped_time, DateUtils.formatElapsedTime(max(0L, duration - s.movingTimeMillis) / 1000))
 }
 
 /**
