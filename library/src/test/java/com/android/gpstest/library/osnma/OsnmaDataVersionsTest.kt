@@ -41,4 +41,30 @@ class OsnmaDataVersionsTest {
         val pixel10 = verifiedSum("/osnma/pixel10proxl_gal_inav.txt")
         assertTrue("$pixel10", pixel10 >= 6_767)
     }
+
+    /**
+     * Timing data (ADKD 4) and orbit data use the same records. What's shown belongs to the data
+     * that the satellite sends now, not to the last tag.
+     */
+    @Test
+    fun lateTagForThePreviousTimingDataHidesNothing() {
+        val previous = ByteArray(18) { 1 }
+        val current = ByteArray(18) { 2 }
+        val timing = AuthRecords()
+        timing.add(previous, 40, Gst(1400, 0), by = 5)
+        // The new data is received, but no tag for it yet
+        assertEquals(40, timing.toShow(current)?.bits)
+        assertEquals(Gst(1400, 0), timing.toShow(current)?.lastGst)
+
+        timing.add(current, 40, Gst(1400, 30), by = 5)
+        timing.add(current, 40, Gst(1400, 60), by = 5)
+        timing.add(previous, 40, Gst(1400, 90), by = 11)
+        assertEquals("the last tag was for the previous data", 80, timing.latest?.bits)
+        assertEquals(setOf(5, 11), timing.latest?.by)
+        val shown = timing.toShow(current)
+        assertEquals(Gst(1400, 60), shown?.lastGst)
+        assertEquals(setOf(5), shown?.by)
+        // Nothing complete received at the moment: the one verified last
+        assertEquals(timing.latest, timing.toShow(null))
+    }
 }
