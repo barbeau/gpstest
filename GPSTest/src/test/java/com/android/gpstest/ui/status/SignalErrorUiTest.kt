@@ -30,7 +30,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
@@ -88,16 +90,43 @@ class SignalErrorUiTest {
             "SDK_INT",
             Build.VERSION_CODES.CINNAMON_BUN,
         )
+        resetComposeAndroidUiDispatcherForRobolectric()
     }
 
     @After
     fun tearDown() {
+        resetComposeAndroidUiDispatcherForRobolectric()
         ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", previousSdkInt)
         previousGraphicsTargetSdk?.let { prev ->
             Class.forName("android.graphics.Compatibility")
                 .getDeclaredMethod("setTargetSdkVersion", Int::class.javaPrimitiveType)
                 .invoke(null, prev)
         }
+    }
+
+    /**
+     * Robolectric resets [android.view.Choreographer] between test classes/methods while
+     * [AndroidUiDispatcher.Main] is a process-wide lazy singleton that caches the first test's
+     * choreographer and handler (e.g. from `FlagSizingTest` when Gradle runs tests in a single
+     * worker JVM on 2-core CI runners). Rebinding it to the current test's live choreographer and
+     * main looper ensures recomposition frames execute reliably regardless of test ordering.
+     */
+    private fun resetComposeAndroidUiDispatcherForRobolectric() {
+        val dispatcher = AndroidUiDispatcher.Main[kotlin.coroutines.ContinuationInterceptor]
+            ?: return
+        ReflectionHelpers.setField(dispatcher, "choreographer", android.view.Choreographer.getInstance())
+        ReflectionHelpers.setField(
+            dispatcher,
+            "handler",
+            android.os.Handler(android.os.Looper.getMainLooper()),
+        )
+        ReflectionHelpers.setField(dispatcher, "scheduledTrampolineDispatch", false)
+        ReflectionHelpers.setField(dispatcher, "scheduledFrameDispatch", false)
+        val threadLocal = ReflectionHelpers.getStaticField<ThreadLocal<*>>(
+            AndroidUiDispatcher::class.java,
+            "currentThread",
+        )
+        threadLocal?.remove()
     }
 
     class HostActivity : AppCompatActivity() {
@@ -233,7 +262,8 @@ class SignalErrorUiTest {
         org.robolectric.shadows.ShadowDialog.reset()
         val clicked = errorButtons[1].config[SemanticsActions.OnClick].action?.invoke()
         assertEquals(true, clicked)
-        ShadowLooper.idleMainLooper()
+        Snapshot.sendApplyNotifications()
+        ShadowLooper.idleMainLooper(32, java.util.concurrent.TimeUnit.MILLISECONDS)
 
         val selected = capturedState.selectedSignalError
         assertNotNull("Expected tapping errored signal to populate selectedSignalError", selected)
@@ -248,17 +278,20 @@ class SignalErrorUiTest {
             heightPx,
             density,
         )
+        controller.pause().stop().destroy()
 
         // Verify Classic GnssStatusCard preserves raw "L5" and clicking an errored row opens dialog
+        val classicController = Robolectric.buildActivity(HostActivity::class.java).setup()
+        val classicActivity = classicController.get()
         org.robolectric.shadows.ShadowDialog.reset()
-        val classicView = ComposeView(activity).apply {
+        val classicView = ComposeView(classicActivity).apply {
             setContent {
                 AppTheme(darkTheme = false) {
                     GnssStatusCard(signals)
                 }
             }
         }
-        activity.setContentView(classicView, FrameLayout.LayoutParams(widthPx, heightPx))
+        classicActivity.setContentView(classicView, FrameLayout.LayoutParams(widthPx, heightPx))
         ShadowLooper.idleMainLooper()
         classicView.measure(
             View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
@@ -272,7 +305,7 @@ class SignalErrorUiTest {
             .unmergedRootSemanticsNode
         val classicErrorRows = collectNodes(classicRoot) { node ->
             node.config.getOrNull(SemanticsActions.OnClick)?.label ==
-                activity.getString(R.string.signal_error_tap_for_details)
+                classicActivity.getString(R.string.signal_error_tap_for_details)
         }
         assertEquals(2, classicErrorRows.size)
         val allTexts = collectNodes(classicRoot) {
@@ -284,16 +317,17 @@ class SignalErrorUiTest {
 
         val classicClicked = classicErrorRows[1].config[SemanticsActions.OnClick].action?.invoke()
         assertEquals(true, classicClicked)
-        ShadowLooper.idleMainLooper()
+        Snapshot.sendApplyNotifications()
+        ShadowLooper.idleMainLooper(32, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertOpenedSignalErrorDialogDisplaysDiagnostics(
-            activity,
+            classicActivity,
             classicView,
             widthPx,
             heightPx,
             density,
         )
 
-        controller.pause().stop().destroy()
+        classicController.pause().stop().destroy()
     }
 
     private fun assertOpenedSignalErrorDialogDisplaysDiagnostics(
@@ -303,7 +337,8 @@ class SignalErrorUiTest {
         heightPx: Int,
         density: Float,
     ) {
-        // Advance main looper past Choreographer's 16 ms vsync delay so recomposition runs
+        // Synchronously deliver pending Snapshot notifications and advance past Choreographer 16 ms vsync
+        Snapshot.sendApplyNotifications()
         ShadowLooper.idleMainLooper(32, java.util.concurrent.TimeUnit.MILLISECONDS)
         hostView.measure(
             View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
