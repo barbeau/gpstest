@@ -30,7 +30,6 @@ import androidx.test.rule.GrantPermissionRule
 import com.android.gpstest.library.ui.SignalInfoViewModel
 import com.android.gpstest.ui.MainActivity
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeNotNull
 import org.junit.Before
@@ -81,12 +80,6 @@ class MainActivityObserversTest {
         }
     }
 
-    /** The Toast and the start of the service depend on it: both only when GNSS isn't running yet */
-    private fun recreatedWhileRunning(activity: MainActivity): Boolean =
-        MainActivity::class.java.getDeclaredField("recreatedWhileRunning").apply {
-            isAccessible = true
-        }.getBoolean(activity)
-
     private fun serviceRuns(activity: MainActivity): Boolean =
         (MainActivity::class.java.getDeclaredField("service").apply {
             isAccessible = true
@@ -101,10 +94,7 @@ class MainActivityObserversTest {
 
             scenario.recreate()
             assertTrue("GNSS runs after the rotation", waitUntil(scenario, ::serviceRuns))
-            scenario.onActivity {
-                assertEquals(observers, observersOfFixState(it))
-                assertFalse("only the first start is special", recreatedWhileRunning(it))
-            }
+            scenario.onActivity { assertEquals(observers, observersOfFixState(it)) }
         }
     }
 

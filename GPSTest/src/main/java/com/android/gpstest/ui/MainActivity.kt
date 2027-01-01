@@ -165,10 +165,6 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
     // Get a reference to the Job from the Flow so we can stop it from UI events
     private var locationFlow: Job? = null
 
-    // True if this activity replaces another one (e.g. after a rotation) while GNSS is running: then
-    // gpsStart() only has to observe it, and nothing new started that the user should be told about
-    private var recreatedWhileRunning = false
-
     // Preference listener that will cancel the above flows when the user turns off tracking via service notification
     private val stopTrackingListener: SharedPreferences.OnSharedPreferenceChangeListener =
         PreferenceUtil.newStopTrackingListener ({ gpsStop() }, prefs)
@@ -187,7 +183,6 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
         // Reset the activity title to make sure dynamic locale changes are shown
         LibUIUtils.resetActivityTitle(this)
         saveInstanceState(savedInstanceState)
-        recreatedWhileRunning = savedInstanceState != null && isTrackingStarted(prefs)
 
         // Observe stopping location updates from the service
         prefs.registerOnSharedPreferenceChangeListener(stopTrackingListener)
@@ -856,10 +851,6 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
             service?.isStarted != false
         ) return
 
-        // Only for the first call: GNSS may be stopped and started again later
-        val alreadyRunning = recreatedWhileRunning && isTrackingStarted(prefs)
-        recreatedWhileRunning = false
-
         PreferenceUtils.saveTrackingStarted(true, prefs)
         subscribeUnlessRunning()
         // Not after a rotation with a fix: the observer of the fix state hid the bar already, and
@@ -869,11 +860,24 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
         // Observe flows
         observeLocationFlow()
 
-        // Show Toast only if the user has set minTime or minDistance to something other than default
-        // values, and not again after a rotation
-        if (!alreadyRunning &&
-            (minTimeMillis(app, prefs) != (getString(R.string.pref_gps_min_time_default_sec).toDouble() * SECONDS_TO_MILLISECONDS).toLong() ||
-                minDistance(app, prefs) != getString(R.string.pref_gps_min_distance_default_meters).toFloat())
+        // Reset the options menu to trigger updates to action bar menu items
+        invalidateOptionsMenu()
+    }
+
+    /**
+     * Starts GNSS in the service, if it's connected and GNSS isn't running yet, and tells the user
+     * about their own update settings. After a rotation GNSS usually runs already, so nothing is
+     * started or shown. If Android ended the app in between, it doesn't, although the setting for
+     * the tracking state says so.
+     */
+    private fun subscribeUnlessRunning() {
+        val service = service ?: return
+        if (service.isStarted) return
+        service.subscribeToLocationUpdates()
+
+        // Show Toast only if the user has set minTime or minDistance to something other than default values
+        if (minTimeMillis(app, prefs) != (getString(R.string.pref_gps_min_time_default_sec).toDouble() * SECONDS_TO_MILLISECONDS).toLong() ||
+            minDistance(app, prefs) != getString(R.string.pref_gps_min_distance_default_meters).toFloat()
         ) {
             Toast.makeText(
                 this,
@@ -885,17 +889,6 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks,
                 Toast.LENGTH_SHORT
             ).show()
         }
-
-        // Reset the options menu to trigger updates to action bar menu items
-        invalidateOptionsMenu()
-    }
-
-    /**
-     * Starts GNSS in the service, if it's connected and GNSS isn't running yet. After a rotation it
-     * usually is. If Android ended the app in between, it isn't, although the setting says so
-     */
-    private fun subscribeUnlessRunning() {
-        service?.let { if (!it.isStarted) it.subscribeToLocationUpdates() }
     }
 
     @ExperimentalCoroutinesApi
