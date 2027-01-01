@@ -65,21 +65,33 @@ class MainActivityLifecycleTest {
     @After
     fun resetSetting() = Application.prefs.edit(commit = true) { remove(backgroundKey) }
 
-    private fun waitForTracking(started: Boolean): Boolean {
-        val end = SystemClock.elapsedRealtime() + 10_000
-        while (isTrackingStarted(Application.prefs) != started) {
+    private fun waitUntil(timeoutMillis: Long = 10_000, condition: () -> Boolean): Boolean {
+        val end = SystemClock.elapsedRealtime() + timeoutMillis
+        while (!condition()) {
             if (SystemClock.elapsedRealtime() > end) return false
             SystemClock.sleep(100)
         }
         return true
     }
 
+    private fun waitForTracking(started: Boolean): Boolean =
+        waitUntil { isTrackingStarted(Application.prefs) == started }
+
+    /** The activity can only stop GNSS once it's connected to the service */
+    private fun waitForService(scenario: ActivityScenario<MainActivity>): Boolean = waitUntil {
+        var connected = false
+        scenario.onActivity {
+            connected = MainActivity::class.java.getDeclaredField("service")
+                .apply { isAccessible = true }.get(it) != null
+        }
+        connected
+    }
+
     @Test
     fun gnssStopsWhenHiddenButNotWhenPaused() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             assertTrue("GNSS starts with the activity", waitForTracking(started = true))
-            // The activity can only stop GNSS once it's connected to the service
-            SystemClock.sleep(2_000)
+            assertTrue("Connected to the service", waitForService(scenario))
 
             // Paused but visible, e.g. in split screen
             scenario.moveToState(Lifecycle.State.STARTED)
@@ -92,8 +104,6 @@ class MainActivityLifecycleTest {
     }
 
     /** @return true if GNSS stopped within two seconds */
-    private fun stopsSoon(): Boolean {
-        SystemClock.sleep(2_000)
-        return !isTrackingStarted(Application.prefs)
-    }
+    private fun stopsSoon(): Boolean =
+        waitUntil(timeoutMillis = 2_000) { !isTrackingStarted(Application.prefs) }
 }
