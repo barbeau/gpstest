@@ -27,8 +27,9 @@ enum class IssueTracker(private val baseUrl: String) {
 }
 
 /**
- * Bugs in how Android delivers Galileo I/NAV navigation messages, found while adding OSNMA.
- * GPSTest works around all of them; the "Known Android issues" screen shows which ones this phone
+ * Bugs in how Android delivers navigation messages, found while adding OSNMA (Galileo) and in
+ * logs of the same phones (GPS, BeiDou and GLONASS).
+ * GPSTest works around the Galileo ones, and doesn't decode the other messages; the "Known Android issues" screen shows which ones this phone
  * and its software version have, as detected in the data it delivers (not from a list of
  * devices, which would go stale with every system update).
  *
@@ -63,7 +64,27 @@ enum class KnownIssue(
     LAST_PAGE_NEXT_SUBFRAME(583431466),
 
     /** Message IDs that aren't subframe numbers (Pixel 10 Pro XL) */
-    MESSAGE_IDS_NOT_SUBFRAMES(583449762);
+    MESSAGE_IDS_NOT_SUBFRAMES(583449762),
+
+    /**
+     * GPS and BeiDou messages with 0x0BADC0DE in place of words that weren't received, although
+     * they're marked as "parity passed" (Pixel 8 Pro)
+     */
+    FILLER_WORDS(601265741),
+
+    /** GPS words not as sent, but with bits turned over (Pixel 8 Pro and 11 Pro) */
+    GPS_WORDS_CHANGED(601492757),
+
+    /** Message IDs of GPS subframes 4 and 5 above 25, the last page (Pixel 10 Pro XL) */
+    GPS_MESSAGE_IDS(601492758),
+
+    /** GPS, BeiDou and GLONASS messages delivered twice, as [REPEATED_PAGES] (Pixel 11 Pro) */
+    REPEATED_MESSAGES(583449761);
+
+    /** Whether it's about Galileo messages; the others are about GPS, BeiDou and GLONASS */
+    val galileo: Boolean
+        get() = this != FILLER_WORDS && this != GPS_WORDS_CHANGED && this != GPS_MESSAGE_IDS &&
+            this != REPEATED_MESSAGES
 
     /** Link to the issue in its tracker */
     val url: String get() = tracker.url(issueNumber)
@@ -97,6 +118,7 @@ enum class IssueState {
  * @param subframesStarted OSNMA subframes that started while satellites were tracked and have
  *   ended (the newest subframe's incomplete ones may still be completed, so they aren't counted)
  * @param subframesComplete of those, the ones received completely
+ * @param other what was counted in the messages of GPS, BeiDou and GLONASS
  */
 data class KnownIssueChecks(
     val pages: Long = 0,
@@ -107,7 +129,8 @@ data class KnownIssueChecks(
     val lastPagesChecked: Int = 0,
     val subframeNumbersNext: Int = 0,
     val subframesStarted: Long = 0,
-    val subframesComplete: Long = 0
+    val subframesComplete: Long = 0,
+    val other: NavMessageCounts = NavMessageCounts()
 )
 
 /**
@@ -152,6 +175,12 @@ object KnownIssues {
 
     /** Fewer complete subframes than this share count as many pages missing */
     const val MIN_COMPLETE_SHARE = 0.5
+
+    /** GPS and BeiDou messages needed before filled words can be ruled out */
+    const val MIN_MESSAGES_FOR_FILLER = 300L
+
+    /** Messages needed to judge the IDs or the words of GPS messages */
+    const val MIN_GPS_MESSAGES = 10L
 
     /**
      * The result of every issue for this session. Results that are the same as in [previous] are
@@ -205,6 +234,22 @@ object KnownIssues {
             else -> IssueResult(IssueState.NOT_SEEN, c.subframeNumbersChecked.toLong())
         }
 
+        KnownIssue.FILLER_WORDS -> counted(
+            c.other.parityPassed, c.other.withFiller, MIN_MESSAGES_FOR_FILLER
+        )
+
+        KnownIssue.GPS_WORDS_CHANGED -> counted(
+            c.other.gpsFormatChecked, c.other.gpsFormatChanged, MIN_GPS_MESSAGES
+        )
+
+        KnownIssue.GPS_MESSAGE_IDS -> counted(
+            c.other.gpsIdsChecked, c.other.gpsIdsWrong, MIN_GPS_MESSAGES
+        )
+
+        KnownIssue.REPEATED_MESSAGES -> counted(
+            c.other.messages, c.other.repeated, MIN_PAGES_FOR_REPEATS
+        )
+
         // Poor reception looks the same, so the screen says "likely"
         KnownIssue.MISSING_PAGES -> when {
             c.subframesStarted < MIN_SUBFRAMES ->
@@ -214,6 +259,20 @@ object KnownIssues {
             else -> IssueResult(IssueState.NOT_SEEN, c.subframesStarted, c.subframesComplete)
         }
     }
+
+    /**
+     * The result of an issue that is found by counting: seen from [MIN_REPEATS] cases on, ruled
+     * out after [enough] messages with fewer
+     */
+    private fun counted(checked: Long, found: Long, enough: Long) = IssueResult(
+        state = when {
+            found >= MIN_REPEATS -> IssueState.DETECTED
+            checked >= enough -> IssueState.NOT_SEEN
+            else -> IssueState.NOT_CHECKED
+        },
+        checked = checked,
+        found = found
+    )
 
     /**
      * The result of an issue that is a page layout ([issueLayout]): known as soon as the layout

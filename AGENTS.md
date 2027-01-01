@@ -8,9 +8,9 @@ GPSTest is an open-source Android GNSS (GPS, GLONASS, QZSS, BeiDou, Galileo, IRN
 
 ### Gradle Modules
 
-- **`:GPSTest`** — Main phone/tablet application (`minSdk 24`, `compileSdk`/`targetSdk 36`). Contains `MainActivity`, `ForegroundOnlyLocationService`, Compose screens (`ui/status/`), XML/View screens (`ui/sky/`, `ui/share/`, `Preferences`), file loggers (`io/`), and flavor-specific implementations.
-- **`:library`** — Shared Android library (`com.android.gpstest.library`, `minSdk 24`, `compileSdk`/`targetSdk 36`). Houses GNSS data managers (`data/Shared*Manager`), repositories (`LocationRepository`, `OsnmaRepository`), `SignalInfoViewModel`, Hilt `DataModule`, Galileo OSNMA engine (`osnma/`), models, utilities, and shared resources/strings.
-- **`:wear`** — Wear OS companion app (`com.android.gpstest.wear`, `minSdk 25`, `compileSdk`/`targetSdk 36`) using Wear Compose.
+- **`:GPSTest`** — Main phone/tablet application (`minSdk 24`, `compileSdk`/`targetSdk 37`). Contains `MainActivity`, `ForegroundOnlyLocationService`, Compose screens (`ui/status/`), XML/View screens (`ui/sky/`, `ui/share/`, `Preferences`), file loggers (`io/`), and flavor-specific implementations.
+- **`:library`** — Shared Android library (`com.android.gpstest.library`, `minSdk 24`, `compileSdk`/`targetSdk 37`). Houses GNSS data managers (`data/Shared*Manager`), repositories (`LocationRepository`, `OsnmaRepository`), `SignalInfoViewModel`, Hilt `DataModule`, Galileo OSNMA engine (`osnma/`), models, utilities, and shared resources/strings.
+- **`:wear`** — Wear OS companion app (`com.android.gpstest.wear`, `minSdk 25`, `compileSdk`/`targetSdk 37`) using Wear Compose.
 
 ### Product Flavors (`:GPSTest`)
 
@@ -26,7 +26,7 @@ GPSTest is an open-source Android GNSS (GPS, GLONASS, QZSS, BeiDou, Galileo, IRN
 
 ## Build, Lint, and Test Commands
 
-Requires **JDK 17** (matching `compileOptions` and CI) and Android SDK with API 36. Always verify **both** `google` and `osmdroid` flavors when modifying `:GPSTest` or `:library`.
+Requires **JDK 17** (matching `compileOptions` and CI) and Android SDK with API 37. Always verify **both** `google` and `osmdroid` flavors when modifying `:GPSTest` or `:library`.
 
 ```bash
 # Build all debug APKs (GPSTest google + osmdroid, wear)
@@ -57,7 +57,7 @@ Requires **JDK 17** (matching `compileOptions` and CI) and Android SDK with API 
   - Do not introduce Material 3 (or Wear Material 3) dependencies/APIs unless explicitly requested.
   - XML layouts + ViewBinding/DataBinding + custom Views (`GpsSkyView`) are used for `MainActivity`, `NavigationDrawerFragment`, `SkyFragment`, `MapFragment`, `Preferences`, and share dialogs.
 - **Dark Theme**: Controlled by an explicit user preference (`PreferenceUtil.darkTheme(app, prefs)`) rather than `isSystemInDarkTheme()` directly. Verify UI changes in **both Light and Dark themes**. When changing theme/dialog XML styles, run `DarkThemeDialogStyleTest` in `:library`.
-- **Dependency Injection**: Hilt (`@HiltAndroidApp`, `@AndroidEntryPoint`, `DataModule` in `:library`) using `kapt`.
+- **Dependency Injection**: Hilt (`@HiltAndroidApp`, `@AndroidEntryPoint`, `DataModule` in `:library`) using KSP.
 - **State & Concurrency**: Kotlin Coroutines & `Flow`/`callbackFlow` in `:library`'s `Shared*Manager` classes, surfaced through `LocationRepository`, `OsnmaRepository`, and `SignalInfoViewModel` (`LiveData` / `StateFlow`).
 - **Resources & Translations**:
   - Put new translatable UI strings in `library/src/main/res/values/strings.xml` (and `arrays.xml`). Translations are managed via Transifex (`transifex.yml`); do **not** manually edit `library/src/main/res/values-<lang>/` files unless specifically asked.

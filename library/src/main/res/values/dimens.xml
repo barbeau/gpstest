@@ -53,6 +53,9 @@
     <dimen name="sky_legend_shape_size">14dp</dimen>
     <dimen name="sky_legend_shape_oval_height">10dp</dimen>
     <dimen name="sky_legend_shape_small_line">5dp</dimen>
+    <!-- GNSS / SBAS flag content dimensions (1dp border padding is added afterward) -->
+    <dimen name="flag_width">24dp</dimen>
+    <dimen name="flag_height">13dp</dimen>
 
     <!-- Below values are only included as placeholders to satisfy #221 MissingDefaultResource
     in the case where the other values folders for specific widths (values-w240dp, values-w400dp,

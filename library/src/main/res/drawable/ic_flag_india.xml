@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (C) 2026 Sean J. Barbeau
+  ~
+  ~ Licensed under the Apache License, Version 2.0 (the "License");
+  ~ you may not use this file except in compliance with the License.
+  ~ You may obtain a copy of the License at
+  ~
+  ~      http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing, software
+  ~ distributed under the License is distributed on an "AS IS" BASIS,
+  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  ~ See the License for the specific language governing permissions and
+  ~ limitations under the License.
+  -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="13dp"
+    android:viewportWidth="240"
+    android:viewportHeight="130">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M0,0h240v130H0z" />
+    <path
+        android:fillColor="#FF9933"
+        android:pathData="M0,0h240v43.33H0z" />
+    <path
+        android:fillColor="#138808"
+        android:pathData="M0,86.67h240v43.33H0z" />
+    <path
+        android:fillColor="#000080"
+        android:fillType="evenOdd"
+        android:pathData="M120,47.5a17.5,17.5 0,1 1,0 35a17.5,17.5 0,1 1,0 -35zM120,49.9a15.1,15.1 0,1 1,0 30.2a15.1,15.1 0,1 1,0 -30.2zM120,62a3,3 0,1 1,0 6a3,3 0,1 1,0 -6z" />
+    <path
+        android:pathData="M104.5,65L135.5,65M105.03,60.99L134.97,69.01M106.58,57.25L133.42,72.75M109.04,54.04L130.96,75.96M112.25,51.58L127.75,78.42M115.99,50.03L124.01,79.97M120,49.5L120,80.5M124.01,50.03L115.99,79.97M127.75,51.58L112.25,78.42M130.96,54.04L109.04,75.96M133.42,57.25L106.58,72.75M134.97,60.99L105.03,69.01"
+        android:strokeColor="#000080"
+        android:strokeWidth="1.05" />
+</vector>
