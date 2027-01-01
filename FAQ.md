@@ -15,7 +15,7 @@ More details are in the European Global Navigation Satellite System Agency (GSA)
 * QZSS (Japan)
 * BeiDou/COMPASS (China)
 * Galileo (European Union)
-* IRNSS (India)
+* IRNSS/NavIC (India)
 * Various satellite-based augmentation systems (SBAS):
     * Wide Area Augmentation System (WAAS) (USA)
     * European Geostationary Navigation Overlay Service (EGNOS) (European Union)
@@ -57,6 +57,14 @@ Here's a nice table (Source: [Rohde & Schwarz](https://www.rohde-schwarz-usa.com
 Another reference chart is [here](https://gssc.esa.int/navipedia/images/c/cf/GNSS_All_Signals.png) from Navipedia.
 
 For more information on dual-frequency GNSS in general, see the EU GSA article ["Dual-frequency Q&As"](https://www.gsa.europa.eu/system/files/documents/dual_frequencies_qa.pdf).
+
+### Why do I see duplicate carrier frequency labels (e.g., two `L5` rows) or a red error icon next to a signal?
+
+GPSTest intentionally displays the unmodified carrier frequency and signal code type returned by Android's [`GnssStatus`](https://developer.android.com/reference/android/location/GnssStatus) API so that app developers and device manufacturers can inspect what the platform is outputting. Some device GNSS HAL implementations misreport carrier frequencies or code types—for example, reporting `1176.45 MHz` (`L5`) for both the `L5` and `L1` (`1575.42 MHz`) channels of second-generation NavIC satellites (such as NVS-01 / ID 10), reporting an invalid frequency for a constellation, or reporting a RINEX v4.01 [`getCodeType()`](https://developer.android.com/reference/android/location/GnssStatus#getCodeType(int)) value that does not match the reported frequency band. When GPSTest detects one of these anomalies, it highlights the signal in red with an error icon—tap the icon to view the raw `GnssStatus` values and an explanation of the issue. Fixing the underlying values requires a GNSS firmware/OS update from the device manufacturer.
+
+### Does GPSTest need an app update to track newly launched GNSS satellites (e.g., NavIC NVS-03)?
+
+No. For GNSS constellations (GPS, GLONASS, Galileo, QZSS, BeiDou, and IRNSS/NavIC), PRN ranging code correlation (such as the 14 L5/S Gold codes in ISRO's IRNSS SPS ICD v1.1 and the 64 L1 SBOC Weil codes in ISRO's NavIC L1 SPS ICD v1.0) and navigation message decoding are handled in your device's GNSS chipset firmware rather than in Android apps. GPSTest does not hardcode a fixed list of GNSS satellite IDs and automatically displays any satellite ID reported by Android once the satellite is commissioned healthy and supported by your device's GNSS hardware/firmware.
 
 ## Does GPSTest support Galileo OSNMA (navigation message authentication)?
 

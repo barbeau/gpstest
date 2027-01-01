@@ -868,4 +868,27 @@
     <!-- The values with their unit, e.g. "45.0°", or "–" if unknown -->
     <string name="status_details_position">Elevation %1$s, azimuth %2$s</string>
     <string name="status_group_sbas_unknown">Other SBAS</string>
+
+    <!-- OEM / GNSS HAL signal error annotation & details dialog (#889) -->
+    <string name="signal_error_content_description">Signal data error</string>
+    <string name="signal_error_tap_for_details">Show signal error details</string>
+    <string name="signal_error_details_inline">API data error — tap for details</string>
+    <string name="signal_error_dialog_title">Signal API data error</string>
+    <string name="signal_error_api_section_title">Reported by Android GnssStatus</string>
+    <string name="signal_error_field_satellite">Satellite</string>
+    <string name="signal_error_field_satellite_value">%1$s \u00B7 ID %2$d</string>
+    <string name="signal_error_field_carrier_frequency">Carrier frequency</string>
+    <string name="signal_error_field_carrier_frequency_value">%1$.0f Hz (%2$.3f MHz \u2192 %3$s)</string>
+    <string name="signal_error_field_code_type">Code type</string>
+    <string name="signal_error_code_type_not_reported">Not reported</string>
+    <string name="signal_error_unknown_cf_title">Unrecognized carrier frequency</string>
+    <string name="signal_error_unknown_cf_body">%1$.3f MHz does not match any valid %2$s frequency band in RINEX v4.01.</string>
+    <string name="signal_error_code_mismatch_title">Carrier frequency / code type mismatch</string>
+    <string name="signal_error_code_mismatch_body">Code type \"%1$s\" is not valid for %2$s %3$s (%4$.3f MHz) in RINEX v4.01 (valid %3$s code types: %5$s).</string>
+    <string name="signal_error_code_mismatch_expected_band">In RINEX v4.01, %1$s code type \"%2$s\" belongs to %3$s, indicating the GNSS HAL likely misreported the carrier frequency or code type.</string>
+    <string name="signal_error_duplicate_cf_title">Duplicate %1$s carrier frequency</string>
+    <string name="signal_error_duplicate_cf_body">Android reported %1$d signals for %2$s ID %3$d in the %4$s band (%5$s). Each tracked signal should report its own distinct carrier frequency or RINEX code type.</string>
+    <string name="signal_error_oem_note">GPSTest displays the unmodified values returned by the device\'s Android GNSS hardware abstraction layer (HAL) so platform and OEM bugs remain visible.</string>
+    <string name="signal_error_copy">Copy</string>
+    <string name="signal_error_copied">Copied signal error details to clipboard</string>
 </resources>
