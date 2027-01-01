@@ -172,6 +172,19 @@ class Cn0HistoryTest {
         assertEquals(10, history.line(signal(), 100, 10_000).size)
     }
 
+    /** The average next to the chart */
+    @Test
+    fun average_onlyWithinTheWindow() {
+        val history = history(windowMillis = 60_000)
+        listOf(0L to 10f, 50_000L to 30f, 60_000L to 40f).forEach { (time, cn0) ->
+            history.add(listOf(signal(cn0 = cn0)), time)
+        }
+        assertEquals(80f / 3, history.average(signal(), 60_000)!!, 0.001f)
+        assertEquals(35f, history.average(signal(), 61_000)!!, 0.001f)
+        assertEquals(null, history.average(signal(), 200_000))
+        assertEquals(null, history().average(signal(), 60_000))
+    }
+
     @Test
     fun line_neverBridgesAGap() {
         val history = history(windowMillis = 100_000)

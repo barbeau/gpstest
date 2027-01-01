@@ -28,12 +28,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Card
 import androidx.compose.material.Divider
+import androidx.compose.material.Icon
 import androidx.compose.material.LocalElevationOverlay
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Surface
@@ -57,6 +59,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -65,13 +68,17 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,11 +87,14 @@ import com.android.gpstest.R
 import com.android.gpstest.library.model.Cn0History
 import com.android.gpstest.library.model.GnssType
 import com.android.gpstest.library.model.SatelliteStatus
-import com.android.gpstest.library.model.SbasType
+import com.android.gpstest.library.model.SignalError
+import com.android.gpstest.library.model.SignalErrorReport
 import com.android.gpstest.library.osnma.OsnmaMark
 import com.android.gpstest.library.util.CarrierFreqUtils
 import com.android.gpstest.library.util.LibUIUtils
 import com.android.gpstest.library.util.MathUtils
+import com.android.gpstest.library.util.SatelliteUtil.displayNameRes
+import com.android.gpstest.library.util.SignalErrorUtils
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 
@@ -102,7 +112,7 @@ import kotlinx.coroutines.flow.Flow
 @OptIn(ExperimentalFoundationApi::class)
 fun LazyListScope.groupedStatusItems(
     groups: List<ConstellationGroup>,
-    isGnss: Boolean,
+    showNotAvailable: Boolean,
     osnmaMarks: Map<Int, OsnmaMark>,
     cn0History: Cn0History?,
     state: GroupedListState,
@@ -111,7 +121,7 @@ fun LazyListScope.groupedStatusItems(
 ) {
     if (groups.isEmpty()) {
         // Like the classic table, nothing is shown for SBAS if there are no SBAS satellites
-        if (isGnss) {
+        if (showNotAvailable) {
             item(key = "gnss_not_available") {
                 Card(
                     modifier = Modifier
@@ -151,14 +161,34 @@ fun LazyListScope.groupedStatusItems(
                             null
                         }
                         val showDetails = satellite.key in state.satellitesWithDetails
-                        SatelliteRow(satellite, mark, groupName(group), showDetails, listWidth) {
-                            if (showDetails) {
-                                state.satellitesWithDetails.remove(satellite.key)
-                            } else {
-                                state.satellitesWithDetails.add(satellite.key)
-                            }
+                        val errorReport = remember(satellite.signals) {
+                            SignalErrorUtils.detectErrors(satellite.signals)
                         }
-                        if (showDetails) SatelliteDetails(satellite, cn0History, historyVersion)
+                        SatelliteRow(
+                            satellite = satellite,
+                            osnmaMark = mark,
+                            groupName = groupName(group),
+                            showDetails = showDetails,
+                            listWidth = listWidth,
+                            errorReport = errorReport,
+                            onSignalErrorClick = { state.selectedSignalError = it },
+                            onToggle = {
+                                if (showDetails) {
+                                    state.satellitesWithDetails.remove(satellite.key)
+                                } else {
+                                    state.satellitesWithDetails.add(satellite.key)
+                                }
+                            }
+                        )
+                        if (showDetails) {
+                            SatelliteDetails(
+                                satellite = satellite,
+                                cn0History = cn0History,
+                                historyVersion = historyVersion,
+                                errorReport = errorReport,
+                                onSignalErrorClick = { state.selectedSignalError = it }
+                            )
+                        }
                     }
                 }
             }
@@ -247,10 +277,24 @@ class GroupedListState(
     /** Keys of the groups the user collapsed. Groups are expanded by default. */
     val collapsedGroups = collapsedGroups.toMutableStateList()
 
+    /** Transient dialog state when the user taps an errored signal annotation */
+    var selectedSignalError by mutableStateOf<SelectedSignalError?>(null)
+
     companion object {
         val Saver = listSaver<GroupedListState, List<String>>(
             save = { listOf(ArrayList(it.satellitesWithDetails), ArrayList(it.collapsedGroups)) },
             restore = { GroupedListState(it[0], it[1]) }
+        )
+    }
+}
+
+/** Displays [SignalErrorDialog] whenever [GroupedListState.selectedSignalError] is active. */
+@Composable
+fun GroupedSignalErrorDialogHost(state: GroupedListState) {
+    state.selectedSignalError?.let { selected ->
+        SignalErrorDialog(
+            selected = selected,
+            onDismiss = { state.selectedSignalError = null }
         )
     }
 }
@@ -329,34 +373,14 @@ private fun GroupHeader(
 private fun groupName(group: ConstellationGroup): String {
     if (group.gnssType == GnssType.SBAS) {
         return stringResource(
-            when (group.sbasType) {
-                SbasType.WAAS -> R.string.waas_content_description
-                SbasType.EGNOS -> R.string.egnos_content_description
-                SbasType.GAGAN -> R.string.gagan_content_description
-                SbasType.MSAS -> R.string.msas_content_description
-                SbasType.SDCM -> R.string.sdcm_content_description
-                SbasType.SNAS -> R.string.snas_content_description
-                SbasType.SACCSA -> R.string.saccsa_content_description
-                SbasType.SOUTHPAN -> R.string.southpan_content_description
-                SbasType.KASS -> R.string.kass_content_description
-                SbasType.PAK_SBAS -> R.string.pak_sbas_content_description
-                SbasType.ANGA -> R.string.anga_content_description
-                SbasType.A_SBAS -> R.string.a_sbas_content_description
-                SbasType.UK_SBAS -> R.string.uk_sbas_content_description
-                SbasType.UNKNOWN -> R.string.status_group_sbas_unknown
-            }
+            group.sbasType.displayNameRes(unknownRes = R.string.status_group_sbas_unknown)
         )
     }
     return stringResource(
-        when (group.gnssType) {
-            GnssType.NAVSTAR -> R.string.gps_content_description
-            GnssType.GLONASS -> R.string.glonass_content_description
-            GnssType.GALILEO -> R.string.galileo_content_description
-            GnssType.BEIDOU -> R.string.beidou_content_description
-            GnssType.QZSS -> R.string.qzss_content_description
-            GnssType.IRNSS -> R.string.irnss_content_description
-            GnssType.SBAS, GnssType.UNKNOWN -> R.string.status_group_unknown
-        }
+        group.gnssType.displayNameRes(
+            sbasRes = R.string.status_group_unknown,
+            unknownRes = R.string.status_group_unknown,
+        )
     )
 }
 
@@ -416,30 +440,43 @@ private fun SatelliteRow(
     groupName: String,
     showDetails: Boolean,
     listWidth: Dp,
+    errorReport: SignalErrorReport = SignalErrorReport.EMPTY,
+    onSignalErrorClick: (SelectedSignalError) -> Unit = {},
     onToggle: () -> Unit
 ) {
-    // Read as one item by screen readers instead of piece by piece (the C/N0 bars have no text)
+    // Read as one item by screen readers instead of piece by piece (the C/N0 bars have no text).
+    // When a signal has an API data error, keep descendant semantics exposed so the error button is
+    // individually focusable and clickable by accessibility tools and UI tests.
     val description = satelliteDescription(satellite, osnmaMark, groupName)
     val actionLabel = stringResource(
         if (showDetails) R.string.status_a11y_hide_details else R.string.status_a11y_show_details
     )
+    val semanticsModifier = if (errorReport.hasErrors) {
+        Modifier.semantics {
+            contentDescription = description
+        }
+    } else {
+        Modifier.clearAndSetSemantics {
+            contentDescription = description
+            onClick(label = actionLabel) {
+                onToggle()
+                true
+            }
+        }
+    }
+    val satDimAlpha = if (satellite.usedInFix) 1f else 0.55f
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onToggle() }
-            .clearAndSetSemantics {
-                contentDescription = description
-                onClick(label = actionLabel) {
-                    onToggle()
-                    true
-                }
-            }
-            .alpha(if (satellite.usedInFix) 1f else 0.55f)
+            .then(semanticsModifier)
             .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
-            modifier = Modifier.width(ID_WIDTH.scaled()),
+            modifier = Modifier
+                .width(ID_WIDTH.scaled())
+                .alpha(satDimAlpha),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(text = satellite.id, fontSize = 13.sp, maxLines = 1, softWrap = false)
@@ -451,18 +488,29 @@ private fun SatelliteRow(
         Column(modifier = Modifier.weight(1f)) {
             satellite.signals.chunked(layout.signalsPerLine).forEach { line ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    line.forEach { SignalCn0(it, satellite.usedInFix) }
+                    line.forEach { signal ->
+                        SignalCn0(
+                            status = signal,
+                            satelliteUsed = satellite.usedInFix,
+                            signalErrors = errorReport.errorsFor(signal),
+                            onSignalErrorClick = onSignalErrorClick,
+                        )
+                    }
                 }
             }
             if (layout.positionBelow) {
                 Text(
                     text = elevationAzimuth(satellite.position) + "  " + satellite.aeu,
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
+                    modifier = Modifier.alpha(satDimAlpha),
                 )
             }
         }
         if (layout.wide && !layout.positionBelow) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.alpha(satDimAlpha),
+            ) {
                 Text(
                     text = elevationAzimuth(satellite.position),
                     fontSize = 12.sp,
@@ -478,7 +526,12 @@ private fun SatelliteRow(
                 )
             }
         } else if (!layout.positionBelow) {
-            Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(POSITION_WIDTH.scaled())) {
+            Column(
+                horizontalAlignment = Alignment.End,
+                modifier = Modifier
+                    .width(POSITION_WIDTH.scaled())
+                    .alpha(satDimAlpha),
+            ) {
                 Text(
                     text = elevationAzimuth(satellite.position),
                     fontSize = 12.sp,
@@ -495,28 +548,83 @@ private fun SatelliteRow(
     }
 }
 
+private val CARRIER_LABEL_WIDTH = 35.dp
+
 /** Carrier label, a C/N0 bar coloured like the sky view, and the C/N0 value */
 @Composable
-private fun SignalCn0(status: SatelliteStatus, satelliteUsed: Boolean) {
-    // If the satellite is used in the fix but this signal isn't (e.g. L1 used, L5 not), dim just
-    // this signal. Satellites not used at all are already dimmed as a whole.
+private fun SignalCn0(
+    status: SatelliteStatus,
+    satelliteUsed: Boolean,
+    signalErrors: List<SignalError> = emptyList(),
+    onSignalErrorClick: (SelectedSignalError) -> Unit = {},
+) {
+    val label = carrierLabel(status)
+    val hasError = signalErrors.isNotEmpty()
+    val errorColor = signalErrorColor()
+    val errorClickLabel = stringResource(R.string.signal_error_tap_for_details)
+    // Dim unused satellites (0.55f) or unused signals on a used satellite (0.45f), while keeping
+    // error annotations at full opacity so signalErrorColor preserves >= 4.5:1 WCAG AA contrast.
+    val signalContentAlpha = when {
+        !satelliteUsed -> 0.55f
+        !status.usedInFix -> 0.45f
+        else -> 1f
+    }
     Row(
         modifier = Modifier
             .width(SIGNAL_WIDTH.scaled())
-            .alpha(if (satelliteUsed && !status.usedInFix) 0.45f else 1f)
+            .let { base ->
+                if (hasError) {
+                    base.clickable(
+                        role = Role.Button,
+                        onClickLabel = errorClickLabel,
+                    ) {
+                        onSignalErrorClick(SelectedSignalError(status, label, signalErrors))
+                    }
+                } else {
+                    base
+                }
+            }
             .padding(vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = carrierLabel(status),
-            fontSize = 12.sp,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.width(30.dp.scaled())
-        )
+        if (hasError) {
+            Row(
+                modifier = Modifier.width(CARRIER_LABEL_WIDTH.scaled()),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = label,
+                    fontSize = if (label.length >= 4) 9.sp else 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = errorColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(modifier = Modifier.width(1.dp.scaled()))
+                Icon(
+                    painter = painterResource(R.drawable.ic_signal_error),
+                    contentDescription = stringResource(R.string.signal_error_content_description),
+                    tint = errorColor,
+                    modifier = Modifier.size(12.dp.scaled()),
+                )
+            }
+        } else {
+            Text(
+                text = label,
+                fontSize = 12.sp,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .width(CARRIER_LABEL_WIDTH.scaled())
+                    .alpha(signalContentAlpha)
+            )
+        }
         val hasCn0 = status.cn0DbHz != SatelliteStatus.NO_DATA
         Box(
             modifier = Modifier
+                .alpha(signalContentAlpha)
                 .width(28.dp)
                 .height(6.dp)
                 .clip(RoundedCornerShape(3.dp))
@@ -536,7 +644,9 @@ private fun SignalCn0(status: SatelliteStatus, satelliteUsed: Boolean) {
             fontSize = 12.sp,
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.padding(start = 4.dp)
+            modifier = Modifier
+                .padding(start = 4.dp)
+                .alpha(signalContentAlpha)
         )
     }
 }
@@ -607,6 +717,8 @@ private fun SatelliteDetails(
     satellite: GroupedSatellite,
     cn0History: Cn0History?,
     historyVersion: State<Long>,
+    errorReport: SignalErrorReport = SignalErrorReport.EMPTY,
+    onSignalErrorClick: (SelectedSignalError) -> Unit = {},
 ) {
     // Read here, not further up, so an update of the history only recomposes the open details. The
     // right edge of the charts is now, on the history's clock, so the signals' charts line up and
@@ -614,6 +726,7 @@ private fun SatelliteDetails(
     val version = historyVersion.value
     val nowMillis = remember(version) { cn0History?.nowMillis() ?: 0L }
     val hasHistory = cn0History != null && satellite.signals.any { cn0History.hasSamples(it) }
+    val errorColor = signalErrorColor()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -621,7 +734,8 @@ private fun SatelliteDetails(
             .padding(start = 12.dp + ID_WIDTH.scaled(), end = 12.dp, top = 4.dp, bottom = 6.dp)
     ) {
         satellite.signals.forEach { status ->
-            val label = carrierLabel(status).ifEmpty { "\u2013" }
+            val rawCarrierLabel = carrierLabel(status)
+            val label = rawCarrierLabel.ifEmpty { "\u2013" }
             val frequency = if (status.hasCarrierFrequency) {
                 stringResource(
                     R.string.status_details_frequency,
@@ -645,20 +759,53 @@ private fun SatelliteDetails(
             val used = stringResource(
                 if (status.usedInFix) R.string.status_used else R.string.status_not_used
             )
+            // Once per update, as it goes through all samples of the window
+            val average = remember(status, cn0History, version) {
+                cn0History?.average(status, nowMillis)
+            }
+            val averageText = average?.let { stringResource(R.string.status_details_cn0_average, it) }
             Text(
                 text = stringResource(
                     R.string.status_details_signal,
                     label,
-                    joined(frequency, cn0, baseband, used)
+                    joined(frequency, cn0, averageText, baseband, used)
                 ),
                 fontSize = 12.sp
             )
+            val signalErrors = errorReport.errorsFor(status)
+            if (signalErrors.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .clickable(role = Role.Button) {
+                            onSignalErrorClick(
+                                SelectedSignalError(status, rawCarrierLabel, signalErrors)
+                            )
+                        }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_signal_error),
+                        contentDescription = null,
+                        tint = errorColor,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.signal_error_details_inline),
+                        color = errorColor,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
             if (cn0History != null && hasHistory) {
                 Cn0Chart(
                     status = status,
                     history = cn0History,
                     version = version,
                     nowMillis = nowMillis,
+                    average = average,
                     modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
                 )
             }
@@ -774,7 +921,8 @@ private const val CHART_MAX_CN0 = 50f
  * C/N0 of the signal of [status] over time, from 10 to 50 dB-Hz with grid lines at 20, 30 and
  * 40 dB-Hz. The right edge is [nowMillis], the left edge the start of the [history]. The line uses
  * the sky view color of the latest C/N0. It's averaged per pixel column when the history changes
- * ([version]) or the width does ([Cn0History.line]), so drawing only connects the points.
+ * ([version]) or the width does ([Cn0History.line]), so drawing only connects the points. A
+ * dashed line in the same colour marks the [average] over the window.
  */
 @Composable
 private fun Cn0Chart(
@@ -782,12 +930,18 @@ private fun Cn0Chart(
     history: Cn0History,
     version: Long,
     nowMillis: Long,
+    average: Float?,
     modifier: Modifier = Modifier,
 ) {
     var width by remember { mutableStateOf(0) }
     val line = remember(status, history, version, width) { history.line(status, width, nowMillis) }
     val lineColor = cn0Color(if (line.size > 0) line.cn0DbHz(line.size - 1) else CHART_MIN_CN0)
     val gridColor = MaterialTheme.colors.onSurface.copy(alpha = 0.12f)
+    // Not in the Canvas: it draws every second
+    val density = LocalDensity.current
+    val dashes = remember(density) {
+        with(density) { PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())) }
+    }
     Canvas(
         modifier = modifier
             .fillMaxWidth()
@@ -797,6 +951,15 @@ private fun Cn0Chart(
         for (cn0 in 20..40 step 10) {
             val y = chartY(cn0.toFloat())
             drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+        }
+        if (average != null) {
+            drawLine(
+                lineColor.copy(alpha = 0.75f),
+                Offset(0f, chartY(average)),
+                Offset(size.width, chartY(average)),
+                strokeWidth = 1.dp.toPx(),
+                pathEffect = dashes
+            )
         }
         val stroke = 2.dp.toPx()
         for (i in 0 until line.size) {

@@ -59,6 +59,7 @@ import androidx.core.content.ContextCompat
 import com.android.gpstest.R
 import com.android.gpstest.library.capabilities.SeenCapabilities
 import com.android.gpstest.library.model.GnssType
+import com.android.gpstest.library.util.SatelliteUtil.displayNameRes
 import com.android.gpstest.ui.components.ChipColors
 import com.android.gpstest.ui.components.ChipFlow
 import com.android.gpstest.ui.components.StatusChip
@@ -384,16 +385,10 @@ private val SYSTEM_ORDER = listOf(
 )
 
 @StringRes
-private fun systemName(type: GnssType): Int = when (type) {
-    GnssType.NAVSTAR -> R.string.gps_content_description
-    GnssType.GALILEO -> R.string.galileo_content_description
-    GnssType.GLONASS -> R.string.glonass_content_description
-    GnssType.BEIDOU -> R.string.beidou_content_description
-    GnssType.QZSS -> R.string.qzss_content_description
-    GnssType.IRNSS -> R.string.irnss_content_description
-    GnssType.SBAS -> R.string.capabilities_sbas
-    GnssType.UNKNOWN -> R.string.capabilities_unknown
-}
+private fun systemName(type: GnssType): Int = type.displayNameRes(
+    sbasRes = R.string.capabilities_sbas,
+    unknownRes = R.string.capabilities_unknown,
+)
 
 /**
  * The signals: for every band (e.g. "GPS L5") whether the chip declares it

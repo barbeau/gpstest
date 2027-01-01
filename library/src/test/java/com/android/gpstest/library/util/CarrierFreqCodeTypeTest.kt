@@ -96,7 +96,7 @@ class CarrierFreqCodeTypeTest {
             assertEquals("L1C", CarrierFreqUtils.getQzssCf(floatConvertedL1Mhz, codeType))
         }
 
-        for (codeType in nonL1cCodeTypes) {
+        for (codeType in nonL1cCodeTypes.filterNot { it == "Z" || it == "B" }) {
             assertEquals(
                 "Expected L1 for QZSS 1575.42 MHz with codeType=$codeType",
                 "L1",
@@ -108,6 +108,9 @@ class CarrierFreqCodeTypeTest {
                 CarrierFreqUtils.getQzssCf(floatConvertedL1Mhz, codeType),
             )
         }
+        // Per RINEX v4.01 Table 14, "Z" is QZSS L1S/L1-SAIF and "B" is QZSS L1Sb
+        assertEquals("L1S", CarrierFreqUtils.getQzssCf(1575.42, "Z"))
+        assertEquals("L1Sb", CarrierFreqUtils.getQzssCf(1575.42, "B"))
 
         // Single-argument overload remains L1
         assertEquals("L1", CarrierFreqUtils.getQzssCf(1575.42))

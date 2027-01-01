@@ -297,6 +297,74 @@ fun glonassL1Cdma(): SatelliteStatus {
 }
 
 /**
+ * Returns a status for a GLONASS L2 FDMA signal - channel k = +4 (1247.75 MHz, adjacent to G2a)
+ */
+fun glonassL2variant3(): SatelliteStatus {
+    val glonassL2variant3 = SatelliteStatus(1,
+            GnssType.GLONASS,
+            30f,
+            true,
+            true,
+            true,
+            72f,
+            25f)
+    glonassL2variant3.hasCarrierFrequency = true
+    glonassL2variant3.carrierFrequencyHz = 1247750000.0
+    return glonassL2variant3
+}
+
+/**
+ * Returns a status for a GLONASS L2 FDMA signal - channel k = +5 (1248.1875 MHz, adjacent to G2a)
+ */
+fun glonassL2variant4(): SatelliteStatus {
+    val glonassL2variant4 = SatelliteStatus(1,
+            GnssType.GLONASS,
+            30f,
+            true,
+            true,
+            true,
+            72f,
+            25f)
+    glonassL2variant4.hasCarrierFrequency = true
+    glonassL2variant4.carrierFrequencyHz = 1248187500.0
+    return glonassL2variant4
+}
+
+/**
+ * Returns a status for a GLONASS G2a (L2 CDMA) signal (1248.06 MHz per RINEX v4.01)
+ */
+fun glonassL2Cdma(): SatelliteStatus {
+    val glonassL2Cdma = SatelliteStatus(1,
+            GnssType.GLONASS,
+            30f,
+            true,
+            true,
+            true,
+            72f,
+            25f)
+    glonassL2Cdma.hasCarrierFrequency = true
+    glonassL2Cdma.carrierFrequencyHz = 1248060000.0
+    return glonassL2Cdma
+}
+
+/**
+ * Returns a status for a GLONASS G3 (L3 CDMA) signal (1202.025 MHz per RINEX v4.01)
+ */
+fun glonassL3Cdma(): SatelliteStatus {
+    val glonassL3Cdma = SatelliteStatus(1,
+            GnssType.GLONASS,
+            30f,
+            true,
+            true,
+            true,
+            72f,
+            25f)
+    glonassL3Cdma.hasCarrierFrequency = true
+    glonassL3Cdma.carrierFrequencyHz = 1202025000.0
+    return glonassL3Cdma
+}
+
+/**
  * Returns a status for an invalid/unknown GLONASS signal reported at 1575.42 MHz (#659)
  */
 fun glonassInvalidL1(): SatelliteStatus {
