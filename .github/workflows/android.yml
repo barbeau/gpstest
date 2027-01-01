@@ -36,11 +36,11 @@ jobs:
           gradle-version: wrapper
 
       - name: Run checks
-        run: ./gradlew check
+        run: ./gradlew check --continue
 
       - name: Upload SARIF report
-        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v3.29.5
-        if: success() || failure()
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        if: (success() || failure()) && hashFiles('GPSTest/build/reports/lint-results-googleDebug.sarif') != ''
         with:
           sarif_file: GPSTest/build/reports/lint-results-googleDebug.sarif
           category: lint
