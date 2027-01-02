@@ -23,10 +23,19 @@
         <item>Konstelazioa</item>
         <item>Maiztasun eramailea</item>
         <item>Seinalearen indarra</item>
-        <item>Atzipenean erabilia</item>
+        <item>Kokapenerako erabilia</item>
         <item>Konstelazioa, maiztasun eramailea</item>
         <item>Konstelazioa, seinalearen indarra</item>
-        <item>Konstelazioa, atzipenean erabilia</item>
+        <item>Konstelazioa, kokapenerako erabilia</item>
+    </string-array>
+
+    <!-- Order of the satellites within each constellation in the Status screen's grouped list.
+         Must match GroupedSortOrder. -->
+    <string-array name="sort_sats_grouped">
+        <item>Satelitearen identifikazioa</item>
+        <item>Seinalearen indarra</item>
+        <item>Altitudea</item>
+        <item>Kokapenerako erabilita</item>
     </string-array>
 
     <!-- Let the user choose between map views -->
