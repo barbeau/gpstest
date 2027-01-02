@@ -35,6 +35,7 @@
         <item>Satelitearen identifikazioa</item>
         <item>Seinalearen indarra</item>
         <item>Altitudea</item>
+        <item>Kokapenerako erabilita</item>
     </string-array>
 
     <!-- Let the user choose between map views -->
