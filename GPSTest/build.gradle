@@ -10,7 +10,6 @@ android {
     defaultConfig {
         minSdk 24
         targetSdk 37
-        multiDexEnabled true
         // versionCode scheme - first two digits are minSdkVersion, last three digits are build number
         versionCode 24101
         versionName "3.11.0"
@@ -183,8 +182,6 @@ dependencies {
     implementation 'com.fasterxml.jackson.core:jackson-core:2.14.2'
     implementation 'com.fasterxml.jackson.core:jackson-databind:2.14.2'
 
-    // Multidex - Needed for APIs < 21
-    implementation 'androidx.multidex:multidex:2.0.1'
     implementation project(path: ':library')
 
     // To observe flows via co-routines within the Service
