@@ -6,7 +6,9 @@ updates:
     prefix: "actions-update"
   labels: [ 'enhancement' ]
   schedule:
-    interval: "daily"
+    interval: "weekly"
+  cooldown:
+    default-days: 7
   groups:
     actions-dependencies:
       applies-to: version-updates
