@@ -105,6 +105,7 @@ class OsnmaEngine internal constructor(
     private val pageStore = PageStore(PAGE_STORE_DEPTH)
     private val dsmAssembler = DsmAssembler()
     private val navData = NavDataStore()
+    private val rsCed = ReedSolomonCedStore()
 
     // Attempts to assemble and verify the TESLA key of each subframe
     private val keyAttempts = HashMap<Gst, Int>()
@@ -285,6 +286,22 @@ class OsnmaEngine internal constructor(
         if (page.wordType == DUMMY_WORD_TYPE) return true
 
         navData.feed(svn, gst.subframe(), page.word)
+        if (config.reedSolomonRecovery) {
+            val recovered = rsCed.feedRecovered(svn, gst, page.word)
+            if (recovered.isNotEmpty()) {
+                val sf = gst.subframe()
+                val currentDirectIod = navData.directCedIod(svn, sf)
+                for (rec in recovered) {
+                    val recIod = Bits.readInt(rec.word, 6, 10)
+                    if (currentDirectIod != null && recIod != currentDirectIod) continue
+                    val targetDirectIod = navData.directCedIod(svn, rec.subframe)
+                    if (targetDirectIod != null && recIod != targetDirectIod) continue
+                    if (navData.feed(svn, rec.subframe, rec.word, direct = false)) {
+                        optStats.rsWordsRecovered++
+                    }
+                }
+            }
+        }
 
         if (page.osnmaEmpty) return true
         stats.osnmaPages++
@@ -1536,7 +1553,8 @@ internal data class OsnmaOptimizationStats(
     var teslaKeysSearched: Int = 0,
     var dsmHeadersInferred: Int = 0,
     var krootVerifiedWithoutPadding: Int = 0,
-    var dsmBytesEvicted: Int = 0
+    var dsmBytesEvicted: Int = 0,
+    var rsWordsRecovered: Int = 0
 )
 
 /**
