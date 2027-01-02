@@ -11,6 +11,12 @@ import com.android.gpstest.library.R
  * Provides access to SharedPreferences to Activities and Services.
  */
 object PreferenceUtil {
+    // Track distance units: automatic follows the elevation units (km for meters, mi for feet)
+    const val TRACK_DISTANCE_AUTO = "0"
+    const val TRACK_DISTANCE_KILOMETERS = "1"
+    const val TRACK_DISTANCE_MILES = "2"
+    const val TRACK_DISTANCE_NAUTICAL_MILES = "3"
+
     const val SECONDS_TO_MILLISECONDS = 1000
 
     val METERS = "1"
@@ -127,6 +133,37 @@ object PreferenceUtil {
             context.getString(R.string.pref_key_coordinate_format),
             context.getString(R.string.preferences_coordinate_format_dd_key)
         ) ?: context.getString(R.string.preferences_coordinate_format_dd_key)
+    }
+
+    /**
+     * Interval between GPX track writes in milliseconds, 0 to write every fix
+     */
+    fun gpxWriteIntervalMillis(context: Context, prefs: SharedPreferences): Long {
+        val default = context.getString(R.string.pref_gpx_write_interval_default_min).toLong()
+        val minutes = prefs.getString(context.getString(R.string.pref_key_gpx_write_interval), null)
+            ?.trim()?.toLongOrNull()?.takeIf { it >= 0 } ?: default
+        return minutes * 60_000L
+    }
+
+    /**
+     * Gap between fixes in milliseconds after which a GPX track continues in a new segment
+     */
+    fun gpxSegmentGapMillis(context: Context, prefs: SharedPreferences): Long {
+        val default = context.getString(R.string.pref_gpx_segment_gap_default_sec).toLong()
+        val seconds = prefs.getString(context.getString(R.string.pref_key_gpx_segment_gap), null)
+            ?.trim()?.toLongOrNull()?.takeIf { it > 0 } ?: default
+        return seconds * 1_000L
+    }
+
+    fun gpxIncludeSatellites(context: Context, prefs: SharedPreferences): Boolean {
+        return prefs.getBoolean(context.getString(R.string.pref_key_gpx_include_satellites), false)
+    }
+
+    fun trackDistanceUnits(context: Context, prefs: SharedPreferences): String {
+        return prefs.getString(
+            context.getString(R.string.pref_key_preferred_track_distance_units),
+            TRACK_DISTANCE_AUTO
+        ) ?: TRACK_DISTANCE_AUTO
     }
 
     fun runInBackground(context: Context, prefs: SharedPreferences): Boolean {

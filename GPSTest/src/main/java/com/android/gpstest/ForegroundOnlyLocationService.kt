@@ -19,17 +19,26 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.location.Location
 import android.location.LocationManager
+import android.os.BatteryManager
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
+import android.text.format.DateUtils
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
@@ -43,6 +52,8 @@ import androidx.lifecycle.lifecycleScope
 import com.android.gpstest.Application.Companion.app
 import com.android.gpstest.Application.Companion.prefs
 import com.android.gpstest.io.CsvFileLogger
+import com.android.gpstest.io.GpxFixContextCollector
+import com.android.gpstest.io.GpxTrackRecorder
 import com.android.gpstest.io.JsonFileLogger
 import com.android.gpstest.library.util.CarrierFreqUtils
 import com.android.gpstest.library.capabilities.SeenCapabilitiesTracker
@@ -87,6 +98,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -195,6 +207,26 @@ class ForegroundOnlyLocationService : LifecycleService() {
 
     lateinit var csvFileLogger: CsvFileLogger
     lateinit var jsonFileLogger: JsonFileLogger
+    lateinit var gpxTrackRecorder: GpxTrackRecorder
+    private val gpxFixContext = GpxFixContextCollector()
+
+    // Battery state for GPX track points; the system sends this whenever the level changes
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            onBatteryChanged(intent)
+        }
+    }
+
+    /** Air pressure for the track's elevation, only while a track records */
+    private val pressureListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            gpxFixContext.onPressure(event.values[0])
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    }
+    private var gpxTickJob: Job? = null
+
 
     // Preference listener that will init the loggers if the user changes Settings while Service is running
     private val loggingSettingListener: SharedPreferences.OnSharedPreferenceChangeListener =
@@ -212,6 +244,15 @@ class ForegroundOnlyLocationService : LifecycleService() {
 
         csvFileLogger = CsvFileLogger(applicationContext)
         jsonFileLogger = JsonFileLogger(applicationContext)
+        gpxTrackRecorder = GpxTrackRecorder(applicationContext, prefs)
+
+        // The broadcast is sticky, so registering also returns the current state right away
+        ContextCompat.registerReceiver(
+            this,
+            batteryReceiver,
+            IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )?.let { onBatteryChanged(it) }
 
         // Observe logging setting changes
         Application.prefs.registerOnSharedPreferenceChangeListener(loggingSettingListener)
@@ -222,6 +263,15 @@ class ForegroundOnlyLocationService : LifecycleService() {
 
         val cancelLocationTrackingFromNotification =
             intent?.getBooleanExtra(EXTRA_CANCEL_LOCATION_TRACKING_FROM_NOTIFICATION, false)
+
+        if (intent?.getBooleanExtra(EXTRA_STOP_GPX_RECORDING_FROM_NOTIFICATION, false) == true) {
+            stopGpxRecording()
+            if (!isStarted) {
+                // Service was only started by this action, nothing else to do
+                stopSelf()
+            }
+            return super.onStartCommand(intent, flags, START_NOT_STICKY)
+        }
 
         if (cancelLocationTrackingFromNotification == true) {
             unsubscribeToLocationUpdates()
@@ -295,8 +345,94 @@ class ForegroundOnlyLocationService : LifecycleService() {
 
     override fun onDestroy() {
         Log.d(TAG, "onDestroy()")
+        unregisterReceiver(batteryReceiver)
+        stopGpxRecording(stopGnssIfIdle = false)
         stopLogging()
         super.onDestroy()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Write buffered track points when the system is short on memory and might kill us.
+        // UI_HIDDEN just means the app went to the background, which is no reason to write early.
+        if (level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+            level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
+        ) {
+            gpxTrackRecorder.flush()
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        gpxTrackRecorder.flush()
+    }
+
+    /**
+     * Starts recording a new GPX track. Location updates must already be running.
+     * @return false if the track file could not be created
+     */
+    fun startGpxRecording(): Boolean {
+        if (!gpxTrackRecorder.start()) {
+            return false
+        }
+        startPressureUpdates()
+        gpxTickJob?.cancel()
+        gpxTickJob = lifecycleScope.launch {
+            // Writes buffered points on schedule even when no fixes arrive
+            while (isActive) {
+                delay(GPX_TICK_MILLIS)
+                gpxTrackRecorder.tick()
+            }
+        }
+        refreshNotification()
+        return true
+    }
+
+    /**
+     * Writes buffered points and ends the current GPX track, if one is being recorded. If the app
+     * isn't open and GNSS isn't set to run in the background, GNSS is stopped as well
+     * ([stopGnssIfIdle]); it only kept running for the recording.
+     */
+    fun stopGpxRecording(stopGnssIfIdle: Boolean = true) {
+        gpxTickJob?.cancel()
+        gpxTickJob = null
+        stopPressureUpdates()
+        if (gpxTrackRecorder.isRecording) {
+            gpxTrackRecorder.stop()
+            refreshNotification()
+            if (stopGnssIfIdle && !uiVisible && !PreferenceUtil.runInBackground(app, prefs)) {
+                unsubscribeToLocationUpdates()
+            }
+        }
+    }
+
+    private fun onBatteryChanged(intent: Intent) {
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        if (level < 0 || scale <= 0) return
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == BatteryManager.BATTERY_STATUS_FULL
+        gpxFixContext.onBattery(level * 100 / scale, charging)
+    }
+
+    /** Reads the barometer, if the device has one, for the track's elevation */
+    private fun startPressureUpdates() {
+        val sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val barometer = sensorManager.getDefaultSensor(Sensor.TYPE_PRESSURE) ?: return
+        sensorManager.registerListener(pressureListener, barometer, PRESSURE_PERIOD_US)
+    }
+
+    private fun stopPressureUpdates() {
+        val sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        sensorManager.unregisterListener(pressureListener)
+    }
+
+    private fun refreshNotification() {
+        if (isForeground) {
+            notificationManager.notify(NOTIFICATION_ID, buildNotification(currentLocation, currentSatellites))
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -324,6 +460,7 @@ class ForegroundOnlyLocationService : LifecycleService() {
         Log.d(TAG, "unsubscribeToLocationUpdates()")
 
         try {
+            stopGpxRecording(stopGnssIfIdle = false)
             cancelFlows()
             stopSelf()
             stopLogging()
@@ -379,6 +516,8 @@ class ForegroundOnlyLocationService : LifecycleService() {
                 //Log.d(TAG, "Service location: ${it.toNotificationTitle()}")
                 currentLocation = it
 
+                gpxTrackRecorder.onLocation(it, gpxFixContext.snapshot())
+
                 // Show location in notification
                 notificationManager.notify(
                     NOTIFICATION_ID,
@@ -412,6 +551,7 @@ class ForegroundOnlyLocationService : LifecycleService() {
                 currentSatellites = it.toSatelliteGroup()
                 // The signals tracked and used in the fix, for the GNSS capabilities screen
                 seenCapabilities?.onSatellites(it)
+                gpxFixContext.onSatellites(it)
 
                 // Show location in notification
                 notificationManager.notify(
@@ -441,6 +581,7 @@ class ForegroundOnlyLocationService : LifecycleService() {
             .onEach {
                 //Log.d(TAG, "Service NMEA: $it")
                 seenCapabilities?.onNmea()
+                gpxFixContext.onNmea(it.message)
                 GlobalScope.launch(Dispatchers.IO) {
                     if (writeNmeaToAndroidMonitor(app, prefs)) {
                         writeNmeaToAndroidStudio(
@@ -525,6 +666,7 @@ class ForegroundOnlyLocationService : LifecycleService() {
         }
         osnmaFlow = osnmaRepository.state
             .onEach { state ->
+                gpxFixContext.onOsnma(state)
                 val status = if (state.enabled) state.status else null
                 val failed = osnmaFailureMonitor.check(status, SystemClock.elapsedRealtime())
                 if (failed.isNotEmpty()) notifyOsnmaFailure(failed)
@@ -620,6 +762,7 @@ class ForegroundOnlyLocationService : LifecycleService() {
             .flowWithLifecycle(lifecycle, Lifecycle.State.STARTED)
             .onEach {
                 //Log.d(TAG, "Service sensor: orientation ${it.values[0]}, tilt ${it.values[1]}")
+                gpxFixContext.onHeading(it.values[0])
                 GlobalScope.launch(Dispatchers.IO) {
                     if (writeOrientationToFile(app, prefs)) {
                         initLogging()
@@ -678,7 +821,17 @@ class ForegroundOnlyLocationService : LifecycleService() {
      */
     private fun buildNotification(location: Location?, satellites: SatelliteGroup): Notification {
         val titleText = satellites.toNotificationTitle(app)
-        val summaryText = location?.toNotificationSummary(app, prefs) ?: getString(R.string.no_location_text)
+        val locationText = location?.toNotificationSummary(app, prefs) ?: getString(R.string.no_location_text)
+        val recording = GpxTrackRecorder.state.value
+        val summaryText = if (recording.isRecording) {
+            getString(
+                R.string.gpx_recording_notification,
+                DateUtils.formatElapsedTime((System.currentTimeMillis() - recording.startTime) / 1000),
+                recording.pointCount
+            ) + "\n" + locationText
+        } else {
+            locationText
+        }
 
         // 2. Build the BIG_TEXT_STYLE.
         val bigTextStyle = NotificationCompat.BigTextStyle()
@@ -691,7 +844,7 @@ class ForegroundOnlyLocationService : LifecycleService() {
         val notificationCompatBuilder =
             NotificationCompat.Builder(applicationContext, NOTIFICATION_CHANNEL)
 
-        return notificationCompatBuilder
+        val builder = notificationCompatBuilder
             .setStyle(bigTextStyle)
             .setContentTitle(titleText)
             .setContentText(summaryText)
@@ -711,7 +864,25 @@ class ForegroundOnlyLocationService : LifecycleService() {
                 getString(R.string.stop),
                 stopServicePendingIntent
             )
-            .build()
+
+        if (recording.isRecording) {
+            val stopRecordingIntent = Intent(this, ForegroundOnlyLocationService::class.java).apply {
+                putExtra(EXTRA_STOP_GPX_RECORDING_FROM_NOTIFICATION, true)
+            }
+            val stopRecordingPendingIntent = PendingIntentCompat.getService(
+                applicationContext,
+                REQUEST_CODE_STOP_GPX_RECORDING,
+                stopRecordingIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT,
+                false
+            )
+            builder.addAction(
+                R.drawable.ic_baseline_stop_24,
+                getString(R.string.gpx_record_stop),
+                stopRecordingPendingIntent
+            )
+        }
+        return builder.build()
     }
 
     private fun removeOngoingActivityNotification() {
@@ -799,6 +970,23 @@ class ForegroundOnlyLocationService : LifecycleService() {
 
         private const val EXTRA_CANCEL_LOCATION_TRACKING_FROM_NOTIFICATION =
             "$PACKAGE_NAME.extra.CANCEL_LOCATION_TRACKING_FROM_NOTIFICATION"
+
+        private const val EXTRA_STOP_GPX_RECORDING_FROM_NOTIFICATION =
+            "$PACKAGE_NAME.extra.STOP_GPX_RECORDING_FROM_NOTIFICATION"
+
+        private const val REQUEST_CODE_STOP_GPX_RECORDING = 4711
+
+        /**
+         * True while the main screen, or the Known issues screen on top of it, is visible.
+         * Set by these screens; here, so it doesn't matter whether they are bound to the service yet
+         */
+        @Volatile
+        var uiVisible = false
+
+        private const val GPX_TICK_MILLIS = 15_000L
+
+        /** Barometer readings every 200 ms; they're averaged per fix */
+        private const val PRESSURE_PERIOD_US = 200_000
 
         private const val NOTIFICATION_ID = 12345678
 

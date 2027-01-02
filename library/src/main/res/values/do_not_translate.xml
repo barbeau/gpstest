@@ -310,4 +310,26 @@
 
     <!-- Google Sheets URL for device properties -->
     <string name="device_properties_upload_url">https://script.google.com/macros/s/AKfycbx2yxZwWTIUpC2q6xfRNwuRNjJQ6yfKSTCjYaSDWkBrJWe2ViA/exec</string>
+    <!-- GPX track recording and the Track screen -->
+    <string name="pref_key_gpx_category">gpx_category</string>
+    <string name="pref_key_gpx_write_interval">gpx_write_interval_min</string>
+    <string name="pref_key_gpx_segment_gap">gpx_segment_gap_sec</string>
+    <string name="pref_key_gpx_include_satellites">gpx_include_satellites</string>
+    <string name="pref_gpx_write_interval_default_min">5</string>
+    <string name="pref_gpx_segment_gap_default_sec">30</string>
+    <string name="pref_key_preferred_track_distance_units">preference_track_distance_units</string>
+    <string name="pref_key_track_cards">preference_track_cards</string>
+    <string name="pref_key_track_speed_bars">preference_track_speed_bars</string>
+    <string-array name="preferred_track_distance_units_entries">
+        <item>@string/preferences_preferred_track_distance_units_option_auto</item>
+        <item>@string/preferences_preferred_track_distance_units_option_kilometers</item>
+        <item>@string/preferences_preferred_track_distance_units_option_miles</item>
+        <item>@string/preferences_preferred_track_distance_units_option_nautical_miles</item>
+    </string-array>
+    <string-array name="preferred_track_distance_units_values">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+    </string-array>
 </resources>

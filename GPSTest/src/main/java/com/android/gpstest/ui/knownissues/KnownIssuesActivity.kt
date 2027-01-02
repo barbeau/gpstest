@@ -30,6 +30,7 @@ import com.android.gpstest.Application
 import com.android.gpstest.Application.Companion.prefs
 import com.android.gpstest.ForegroundOnlyLocationService
 import com.android.gpstest.R
+import com.android.gpstest.io.GpxTrackRecorder
 import com.android.gpstest.library.capabilities.SeenCapabilitiesTracker
 import com.android.gpstest.library.data.KnownIssuesStore
 import com.android.gpstest.library.data.OsnmaRepository
@@ -133,10 +134,13 @@ class KnownIssuesActivity : AppCompatActivity() {
         // apps, another app on top)
         if (!isFinishing && !isChangingConfigurations) {
             val host = liveGnssHost()
+            // Without MainActivity, nothing else tells the service that the app isn't visible any
+            // more. It stops GNSS then when the recording of a GPX track ends
+            if (host == null && !mainActivityResumed) ForegroundOnlyLocationService.uiVisible = false
             if (host != null) {
                 host.onKnownIssuesLeftApp()
             } else if (!mainActivityResumed && isTrackingStarted(prefs) &&
-                !runInBackground(this, prefs)
+                !runInBackground(this, prefs) && !GpxTrackRecorder.state.value.isRecording
             ) {
                 // MainActivity is gone (e.g. Android destroyed it while this screen was open,
                 // as with "Don't keep activities"), so nothing else would stop GNSS: stop it

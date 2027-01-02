@@ -237,6 +237,125 @@ Here's a screenshot from the GPS Measurement Tools desktop software:
 
 ![image](https://user-images.githubusercontent.com/928045/64804800-844fae00-d55d-11e9-8212-b0ef65885dc7.png)
 
+## Recording GPX tracks
+
+GPSTest can record your GPS fixes as a [GPX 1.1](https://www.topografix.com/GPX/1/1/) track, which most mapping apps and tools can open (e.g., GPXSee, gpx.studio, OsmAnd, QGIS). Track recording is separate from the CSV/JSON file logging above and doesn't need any of those settings.
+
+Steps to record a track:
+1. Tap the record button (●) in the top action bar. If GNSS is off, it is switched on. The button turns into a stop button (■), and a red "● REC" timer appears under the screen title.
+1. Tap the stop button again, or "Stop GPX recording" in the notification, to end the track. Stopping GNSS, with the switch in the top action bar or with "Stop" in the notification, also ends the recording.
+1. While a track is recording, GNSS keeps running after you leave the app, even if "Run in background" in Settings is off. If it is off and you end the recording while the app is closed, GNSS stops too.
+1. Open the "Track" screen in the navigation drawer to see details and charts, or share the file via the "Share" button (Log tab).
+
+Each tap on record starts a new file, which holds exactly one track. A recording is not resumed after the app has been closed by the system or the phone restarted - tap record again to start a new track. The file is complete up to its last write (see below).
+
+#### Files
+
+* Files are saved directly to `Download/GPSTest` and named with the start time, e.g. `gpstest_track_2026-11-02_10-15-30.gpx`. On Android 9 and lower they are saved to the app's folder `Android/data/com.android.gpstest/files/GPSTest` (`com.android.gpstest.osmdroid` for the F-Droid version).
+* Only fixes from the GNSS (GPS) provider are recorded; network fixes are skipped.
+* If no fix arrives for a while (e.g., in a tunnel), the track continues in a new track segment (`<trkseg>`), so mapping apps don't draw a straight line across the gap.
+
+#### Settings
+
+Under "Settings" > "Logging and Output" > "GPX track recording":
+* **Write to file every (minutes)** - Default `5`. Track points are kept in memory and written to the file in one batch at this interval, to reduce wear on the phone's storage. `0` writes every fix. Points are also written when you stop the recording, when the app shuts down, and when Android reports it is low on memory. If the system kills the app, points since the last write are lost.
+* **New segment after gap (seconds)** - Default `30`. A gap between fixes longer than this starts a new track segment.
+* **Include every satellite signal** - Off by default. Adds every received signal to each track point (see `<gpstest:sats>` below). Files get about 10 times larger. Applies from the next recording.
+
+After every write the file is a complete, valid GPX file, so you can copy it off the device while a recording is running. If Android ends the app in the middle of a write, the file is repaired at the next start of the app. If a write fails (e.g., no space left), the points are kept and written the next time; the Track screen tells you if the end of a finished track couldn't be saved. Sharing the track writes the newest points first.
+
+#### Track point contents
+
+Standard GPX 1.1 fields, in schema order:
+
+| Element | Meaning |
+|---|---|
+| `lat`, `lon` | Position (WGS84 degrees) |
+| `ele` | Elevation above mean sea level: from Android (Android 14 and higher), otherwise from the GNSS chip's NMEA `GGA` sentence, otherwise WGS84 ellipsoid height |
+| `time` | Fix time (UTC) |
+| `geoidheight` | Height of the geoid above the WGS84 ellipsoid, when MSL elevation is known |
+| `fix` | `dgps` when corrections are applied (NMEA `GGA` quality 2/4/5, or an SBAS satellite such as EGNOS used in the fix), `pps` for `GGA` quality 3, otherwise `3d` or `2d` |
+| `sat` | Number of distinct satellites used in the fix (a satellite tracked on two bands counts once) |
+| `hdop`, `vdop`, `pdop` | Dilution of precision from NMEA `GSA` |
+| `ageofdgpsdata`, `dgpsid` | Age of correction data (seconds) and reference station, from NMEA `GGA` when the chip reports them |
+
+Extensions in `<extensions>`:
+
+* [Garmin TrackPointExtension v2](https://www8.garmin.com/xmlschemas/TrackPointExtensionv2.xsd) (`gpxtpx:`), read by most mapping tools:
+    * `speed` - m/s
+    * `course` - degrees
+* GPSTest extensions (`gpstest:`, namespace `https://github.com/barbeau/gpstest/gpx/1`):
+    * `hacc`, `vacc` - horizontal and vertical accuracy (m)
+    * `sacc`, `bacc` - speed accuracy (m/s) and bearing accuracy (degrees)
+    * `heading` - compass heading from the orientation sensor (degrees)
+    * `battery` - battery charge in percent and whether the phone is charging, e.g. `<gpstest:battery level="87" charging="false"/>`
+    * `pressure` - air pressure from the barometer, averaged since the previous point (hPa); only on devices with a barometer
+    * `constellations` - per constellation `<gpstest:c sys="GALILEO" used="7" view="9"/>`, satellites used in the fix / in view
+    * `cn0` - `avg` and `max` C/N0 (dB-Hz) of the signals used in the fix
+    * `bands` - bands used in the fix, e.g. `<gpstest:bands dual="true">E1,E5a,L1,L5</gpstest:bands>`. `dual` is true if at least one satellite is used on two frequencies (L1, L1C and E1 are the same one)
+    * `sbas` - whether SBAS corrections were used, with system and PRNs, e.g. `<gpstest:sbas used="true" system="EGNOS" prn="123,136"/>`
+    * `osnma` - Galileo [OSNMA](https://www.gsc-europa.eu/galileo/services/galileo-open-service-navigation-message-authentication-osnma) at the time of the fix, when OSNMA is turned on, e.g. `<gpstest:osnma phase="AUTHENTICATING" auth="6" failed="0" galileo="7" time="network"/>`:
+        * `phase` - OSNMA state (`NO_OSNMA`, `WAITING_FOR_PUBLIC_KEY`, `WAITING_FOR_KROOT`, `WAITING_FOR_TAGS`, `AUTHENTICATING`, `DONT_USE`, `ALERT`, ...)
+        * `galileo` - Galileo satellites used in the fix
+        * `auth` - of those, the ones whose navigation data OSNMA authenticated
+        * `failed` - of those, the ones whose OSNMA tags failed recently
+        * `time` - `network` if OSNMA checks time against Android's network time, `device` if against the device clock (which some devices set from GNSS, so it isn't independent of the signal)
+    * `sats` - only with "Include every satellite signal": one `<gpstest:s sys="NAVSTAR" id="5" band="L1" cn0="38.2" el="45" az="120" used="1"/>` per signal
+
+*About OSNMA in tracks: OSNMA authenticates the Galileo navigation data (orbits, clocks, time) that GPSTest decodes. It does not prove that the position is authentic: the position comes from the phone's GNSS chip, which combines all constellations and doesn't say whether it used authenticated data, and OSNMA alone doesn't detect re-broadcast (meaconing) attacks. `auth` equal to `galileo` with `failed="0"` is strong evidence that the Galileo signals were genuine; failed tags are a warning. The GPX file itself is not signed.*
+
+Example track point:
+
+~~~
+<trkpt lat="30.00012345" lon="-40.00034567">
+  <ele>12.40</ele>
+  <time>2026-11-02T09:15:30.000Z</time>
+  <geoidheight>32.62</geoidheight>
+  <fix>dgps</fix>
+  <sat>22</sat>
+  <hdop>0.7</hdop>
+  <vdop>1.1</vdop>
+  <pdop>1.3</pdop>
+  <extensions>
+    <gpxtpx:TrackPointExtension>
+      <gpxtpx:speed>1.42</gpxtpx:speed>
+      <gpxtpx:course>87.3</gpxtpx:course>
+    </gpxtpx:TrackPointExtension>
+    <gpstest:hacc>3.8</gpstest:hacc>
+    <gpstest:vacc>5.2</gpstest:vacc>
+    <gpstest:sacc>0.45</gpstest:sacc>
+    <gpstest:bacc>12.0</gpstest:bacc>
+    <gpstest:heading>91.0</gpstest:heading>
+    <gpstest:battery level="87" charging="false"/>
+    <gpstest:pressure>955.31</gpstest:pressure>
+    <gpstest:constellations>
+      <gpstest:c sys="NAVSTAR" used="8" view="11"/>
+      <gpstest:c sys="GALILEO" used="7" view="9"/>
+      <gpstest:c sys="BEIDOU" used="6" view="12"/>
+      <gpstest:c sys="SBAS" used="1" view="2"/>
+    </gpstest:constellations>
+    <gpstest:cn0 avg="34.6" max="44.1"/>
+    <gpstest:bands dual="true">E1,E5a,L1,L5</gpstest:bands>
+    <gpstest:sbas used="true" system="EGNOS" prn="123"/>
+    <gpstest:osnma phase="AUTHENTICATING" auth="7" failed="0" galileo="7" time="network"/>
+  </extensions>
+</trkpt>
+~~~
+
+#### Track screen
+
+The "Track" screen shows the track being recorded, or the last recorded track when nothing is recording (also after an app restart):
+* Start time, duration, moving time, distance, average speed while moving and maximum speed
+* Elevation: current, lowest, highest, total ascent and descent, gradient (current while recording, steepest climb and descent), and its source
+* GNSS: average satellites used and HDOP, share of the track with dual-frequency and with SBAS corrections, and with OSNMA on: share of the track where every Galileo satellite used was authenticated, and the number of points with failed OSNMA tags
+* Battery: charge at the start and now (or at the end), percentage points used, and use per hour for tracks of 10 minutes or longer. If the phone was charging during the track, no use is calculated.
+* File: points, segments, file location, and while recording, the time of the last write and the points still waiting in memory
+* Charts of distance over time, elevation over distance, and speed, satellites used and battery over time, plus splits (time per km) and the speed distribution. A "Bars" slider under the speed distribution sets how many speed ranges it has (10 to 500, 100 by default); the widths are round steps like 1, 1.5 or 2 km/h, so the line under the slider shows the actual number and width. The chart follows while you drag. A dashed line marks the average in the elevation, speed, satellites and splits charts, and a vertical one the average moving speed in the speed distribution; the title row shows its value. Speed averages count moving time only, like the overview; splits include stops. Distance and battery have no average line, as they only grow or only fall.
+
+Distance only counts movement larger than the fix accuracy (at least 3 m), so standing still doesn't add distance, and ascent/descent ignore changes smaller than 3 m.
+
+On devices with a barometer, the elevation comes from it: the pressure altitude, calibrated with the GNSS altitude (the offset is the average difference over the first minute, then follows it slowly, which filters the GNSS noise and still follows weather changes). Ascent and descent then come from pressure changes alone, with a 1 m threshold. The gradient is measured over the last 50 m travelled with the barometer, or 200 m with GNSS elevation only, so elevation noise doesn't turn into wild slopes. `<ele>` in the GPX file stays the GNSS altitude; the pressure is in `gpstest:pressure`. Units follow the distance and speed unit settings.
+
 ## Accessing the real-time output via Android Studio
 
 You can view the data output from GPSTest by using Android Monitor, which is included with Android Studio.
