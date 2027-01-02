@@ -215,8 +215,10 @@ internal class ReedSolomonCedStore {
         var firstUpdateGst: Gst? = null
         var fullIod: Int? = null
         var iod2Lsb: Int? = null
-        /** Bitmask of rsWords (bits 0..3) received while [fullIod] was still unknown */
+        /** Bitmask of rsWords (bits 0..3) not yet validated against [fullIod] */
         var preFullIodRsMask: Int = 0
+        /** Bitmask of rsWords (bits 0..3) validated by a successful decode for [fullIod] */
+        var verifiedRsMask: Int = 0
         /** Directly received CED words (WT 1..4) and their latest reception timestamps */
         val cedWords: Array<ByteArray?> = arrayOfNulls(4)
         val cedGst: Array<Gst?> = arrayOfNulls(4)
@@ -229,6 +231,7 @@ internal class ReedSolomonCedStore {
         fun reset(newFullIod: Int? = null, newIod2Lsb: Int? = null, gst: Gst? = null) {
             firstUpdateGst = gst
             preFullIodRsMask = 0
+            verifiedRsMask = 0
             if (newFullIod != null) {
                 fullIod = newFullIod
                 iod2Lsb = newFullIod and 0x3
@@ -297,8 +300,39 @@ internal class ReedSolomonCedStore {
         if (isCed) {
             val fullIod = Bits.readInt(word, 6, 10)
             val iod2 = fullIod and 0x3
-            if ((buf.fullIod != null && buf.fullIod != fullIod) || buf.iod2Lsb != iod2) {
+            if (buf.iod2Lsb != iod2) {
                 buf.reset(newFullIod = fullIod, gst = gst)
+            } else if (buf.fullIod != null && buf.fullIod != fullIod) {
+                // Full IOD changed while sharing the same 2-LSB iod2: discard old CED words and
+                // RS words already verified for (or strictly older than) the old epoch, but retain
+                // unverified same-iod2 parity words with their original timestamps as candidates to
+                // validate against the incoming CED word (or evict if validation fails).
+                var newestOldCedSf: Gst? = null
+                for (g in buf.cedGst) {
+                    if (g != null) {
+                        val sf = g.subframe()
+                        if (newestOldCedSf == null || sf > newestOldCedSf) newestOldCedSf = sf
+                    }
+                }
+                buf.cedWords.fill(null)
+                buf.cedGst.fill(null)
+                buf.cedFreshSubframe.fill(null)
+                var candidateMask = 0
+                for (i in 0 until 4) {
+                    if (buf.rsWords[i] != null) {
+                        val olderThanOldCed = newestOldCedSf != null &&
+                            buf.rsGst[i]!!.subframe() < newestOldCedSf
+                        if ((buf.verifiedRsMask and (1 shl i)) != 0 || olderThanOldCed) {
+                            buf.rsWords[i] = null
+                            buf.rsGst[i] = null
+                        } else {
+                            candidateMask = candidateMask or (1 shl i)
+                        }
+                    }
+                }
+                buf.fullIod = fullIod
+                buf.preFullIodRsMask = candidateMask
+                buf.verifiedRsMask = 0
             } else if (buf.fullIod == null && buf.iod2Lsb == iod2) {
                 buf.fullIod = fullIod
             }
@@ -313,13 +347,16 @@ internal class ReedSolomonCedStore {
                 buf.reset(newIod2Lsb = iod2, gst = gst)
             }
             val rsIdx = wt - 17
+            val bit = 1 shl rsIdx
             buf.rsWords[rsIdx] = word.copyOf()
             buf.rsGst[rsIdx] = gst
             buf.firstUpdateGst = buf.oldestRetainedGst()
+            // Overwriting a parity slot clears prior-epoch verification until re-validated
+            buf.verifiedRsMask = buf.verifiedRsMask and bit.inv()
             if (buf.fullIod == null) {
-                buf.preFullIodRsMask = buf.preFullIodRsMask or (1 shl rsIdx)
+                buf.preFullIodRsMask = buf.preFullIodRsMask or bit
             } else {
-                buf.preFullIodRsMask = buf.preFullIodRsMask and (1 shl rsIdx).inv()
+                buf.preFullIodRsMask = buf.preFullIodRsMask and bit.inv()
             }
         }
 
@@ -355,18 +392,30 @@ internal class ReedSolomonCedStore {
         var recovered = decodeAndRecover(buf, minSubframe)
         if (recovered.isEmpty() && minSubframe == null && buf.fullIod != null) {
             if (buf.preFullIodRsMask != 0) {
-                // Unverified RS words collected before fullIod was known may belong to an earlier
-                // epoch that shared the same 2-LSB iod2. Drop them while keeping the newer CED
-                // words (and any post-fullIod RS words) and preserving the oldest retained
-                // reception time so the 1800-second age guard still applies to retained CED words.
-                for (i in 0 until 4) {
-                    if ((buf.preFullIodRsMask and (1 shl i)) != 0) {
-                        buf.rsWords[i] = null
-                        buf.rsGst[i] = null
+                // If >4 words are present and include older unverified parity alongside a fresher
+                // 4-word subset (e.g. a leftover old-epoch RS word from a direct-CED epoch), retry
+                // the fresher subset before discarding candidate RS words.
+                if (isCed && receivedSfs.size > 4) {
+                    receivedSfs.sortDescending()
+                    val fourthNewestSf = receivedSfs[3]
+                    if (receivedSfs.last() < fourthNewestSf) {
+                        recovered = decodeAndRecover(buf, minSubframe = fourthNewestSf)
                     }
                 }
-                buf.preFullIodRsMask = 0
-                buf.firstUpdateGst = buf.oldestRetainedGst()
+                if (recovered.isEmpty()) {
+                    // Unverified RS words collected before fullIod was known may belong to an
+                    // earlier epoch sharing the same 2-LSB iod2. Drop them while keeping the
+                    // newer CED words (and any post-fullIod RS words) and preserving the oldest
+                    // retained reception time so the 1800-second age guard still applies.
+                    for (i in 0 until 4) {
+                        if ((buf.preFullIodRsMask and (1 shl i)) != 0) {
+                            buf.rsWords[i] = null
+                            buf.rsGst[i] = null
+                        }
+                    }
+                    buf.preFullIodRsMask = 0
+                    buf.firstUpdateGst = buf.oldestRetainedGst()
+                }
             } else if (!isCed) {
                 // If incomplete CED words from an earlier epoch remain buffered while all 4 RS
                 // parity words have arrived in strictly newer subframes (same 2-LSB iod2), retry
@@ -518,6 +567,7 @@ internal class ReedSolomonCedStore {
             buf.cedWords.fill(null)
             buf.cedGst.fill(null)
             buf.cedFreshSubframe.fill(null)
+            buf.verifiedRsMask = 0
             for (i in 0 until 4) {
                 if (!includeRs[i]) {
                     buf.rsWords[i] = null
@@ -525,12 +575,31 @@ internal class ReedSolomonCedStore {
                 }
             }
             buf.firstUpdateGst = buf.oldestRetainedGst()
+        } else if (buf.preFullIodRsMask != 0) {
+            // Drop any unverified candidate RS words excluded from this successful decode (e.g. an
+            // older stale parity word bypassed by a fresher subset) so they cannot linger.
+            var dropped = false
+            for (i in 0 until 4) {
+                if ((buf.preFullIodRsMask and (1 shl i)) != 0 && !includeRs[i]) {
+                    buf.rsWords[i] = null
+                    buf.rsGst[i] = null
+                    dropped = true
+                }
+            }
+            if (dropped) {
+                buf.firstUpdateGst = buf.oldestRetainedGst()
+            }
         }
 
-        // Record epoch IOD and emit newly recovered or refreshed CED words without writing decoded
-        // words into cedWords/rsWords so future fresh groups remain distinguishable.
+        // Record epoch IOD, mark included RS words as verified for this epoch, and emit newly
+        // recovered or refreshed CED words without writing decoded words into cedWords/rsWords.
         buf.fullIod = recoveredFullIod
         buf.preFullIodRsMask = 0
+        for (i in 0 until 4) {
+            if (includeRs[i]) {
+                buf.verifiedRsMask = buf.verifiedRsMask or (1 shl i)
+            }
+        }
         val emitted = ArrayList<RecoveredWord>(4)
         for (i in 0 until 4) {
             val lastSf = buf.cedFreshSubframe[i]

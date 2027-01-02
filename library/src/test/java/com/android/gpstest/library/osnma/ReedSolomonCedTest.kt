@@ -1475,4 +1475,112 @@ class ReedSolomonCedTest {
             }
         }
     }
+
+    @Test
+    fun store_fullIodTransitionWithSameIod2_validatesRetainedParityBeforeClearing() {
+        // Both groups share iod2 = 1: epoch1 (fullIod = 65) and epoch2 (fullIod = 61).
+        val epoch1 = walkAtomiumSvid5Group
+        val epoch2 = walkAtomiumSvid34Group
+        val svn = 5
+        val sf0 = Gst(1400, 0)
+        val sf1 = Gst(1400, 30)
+
+        // 1) Parity-only epoch1 in sf0 -> WT 17-19 of epoch2 then direct WT 1 of epoch2 in sf1
+        //    must retain WT 17-19, drop verified WT 20 of epoch1, and recover WT 2-4 on WT 1.
+        run {
+            val store = ReedSolomonCedStore()
+            for (wt in 17..19) {
+                assertTrue(store.feedRecovered(svn, sf0.addSeconds(1 + 2 * (wt - 17)), epoch1.words.getValue(wt)).isEmpty())
+            }
+            val rec1 = store.feedRecovered(svn, sf0.addSeconds(7), epoch1.words.getValue(20))
+            assertEquals(setOf(1, 2, 3, 4), rec1.map { it.wordType }.toSet())
+
+            for (wt in 17..19) {
+                assertTrue(store.feedRecovered(svn, sf1.addSeconds(1 + 2 * (wt - 17)), epoch2.words.getValue(wt)).isEmpty())
+            }
+            val rec2 = store.feedRecovered(svn, sf1.addSeconds(7), epoch2.words.getValue(1))
+            assertEquals(setOf(2, 3, 4), rec2.map { it.wordType }.toSet())
+            rec2.forEach {
+                assertEquals(sf1, it.subframe)
+                assertArrayEquals(epoch2.words.getValue(it.wordType), it.word)
+            }
+        }
+
+        // 2) Direct WT 1-4 + unverified WT 20 of epoch1 in sf0 -> WT 17-19 + WT 1 of epoch2 in sf1
+        //    must still recover WT 2-4 via the fresher 4-word subset and drop stale WT 20 of epoch1.
+        run {
+            val store = ReedSolomonCedStore()
+            for (wt in 1..4) {
+                assertTrue(store.feedRecovered(svn, sf0.addSeconds(1 + 2 * (wt - 1)), epoch1.words.getValue(wt)).isEmpty())
+            }
+            assertTrue(store.feedRecovered(svn, sf0.addSeconds(9), epoch1.words.getValue(20)).isEmpty())
+
+            for (wt in 17..19) {
+                assertTrue(store.feedRecovered(svn, sf1.addSeconds(1 + 2 * (wt - 17)), epoch2.words.getValue(wt)).isEmpty())
+            }
+            val rec = store.feedRecovered(svn, sf1.addSeconds(7), epoch2.words.getValue(1))
+            assertEquals(setOf(2, 3, 4), rec.map { it.wordType }.toSet())
+            rec.forEach {
+                assertEquals(sf1, it.subframe)
+                assertArrayEquals(epoch2.words.getValue(it.wordType), it.word)
+            }
+        }
+
+        // 3) Partial matching parity (WT 17-18 of epoch2) retained across WT 1 transition so the
+        //    4th word (WT 2 of epoch2) recovers WT 3-4 immediately.
+        run {
+            val store = ReedSolomonCedStore()
+            for (wt in 17..20) {
+                store.feedRecovered(svn, sf0.addSeconds(1 + 2 * (wt - 17)), epoch1.words.getValue(wt))
+            }
+            assertTrue(store.feedRecovered(svn, sf1.addSeconds(1), epoch2.words.getValue(17)).isEmpty())
+            assertTrue(store.feedRecovered(svn, sf1.addSeconds(3), epoch2.words.getValue(18)).isEmpty())
+            assertTrue(store.feedRecovered(svn, sf1.addSeconds(5), epoch2.words.getValue(1)).isEmpty())
+            val rec = store.feedRecovered(svn, sf1.addSeconds(7), epoch2.words.getValue(2))
+            assertEquals(setOf(3, 4), rec.map { it.wordType }.toSet())
+            rec.forEach {
+                assertEquals(sf1, it.subframe)
+                assertArrayEquals(epoch2.words.getValue(it.wordType), it.word)
+            }
+        }
+
+        // 4) Stale unverified parity from epoch1 fails validation against incoming epoch2 WT 1,
+        //    is evicted cleanly, and subsequent epoch2 words recover normally.
+        run {
+            val store = ReedSolomonCedStore()
+            for (wt in 1..4) {
+                store.feedRecovered(svn, sf0.addSeconds(1 + 2 * (wt - 1)), epoch1.words.getValue(wt))
+            }
+            for (wt in 17..19) {
+                assertTrue(store.feedRecovered(svn, sf0.addSeconds(9 + 2 * (wt - 17)), epoch1.words.getValue(wt)).isEmpty())
+            }
+            // Incoming WT 1 of epoch2 validates against stale WT 17-19 of epoch1, fails, and evicts them
+            assertTrue(store.feedRecovered(svn, sf1.addSeconds(1), epoch2.words.getValue(1)).isEmpty())
+            // Fresh WT 17-19 of epoch2 now complete recovery with the retained WT 1 of epoch2
+            assertTrue(store.feedRecovered(svn, sf1.addSeconds(3), epoch2.words.getValue(17)).isEmpty())
+            assertTrue(store.feedRecovered(svn, sf1.addSeconds(5), epoch2.words.getValue(18)).isEmpty())
+            val rec = store.feedRecovered(svn, sf1.addSeconds(7), epoch2.words.getValue(19))
+            assertEquals(setOf(2, 3, 4), rec.map { it.wordType }.toSet())
+            rec.forEach {
+                assertEquals(sf1, it.subframe)
+                assertArrayEquals(epoch2.words.getValue(it.wordType), it.word)
+            }
+        }
+
+        // 5) Retained candidate parity preserves its original reception timestamp so the 1800 s
+        //    age guard still resets if the 4th word arrives >1800 s after the retained parity.
+        run {
+            val store = ReedSolomonCedStore()
+            val t0 = Gst(1400, 0)
+            for (wt in 17..20) {
+                store.feedRecovered(svn, t0.addSeconds(1 + 2 * (wt - 17)), epoch1.words.getValue(wt))
+            }
+            assertTrue(store.feedRecovered(svn, t0.addSeconds(30), epoch2.words.getValue(17)).isEmpty())
+            assertTrue(store.feedRecovered(svn, t0.addSeconds(32), epoch2.words.getValue(18)).isEmpty())
+            // WT 1 at t0 + 1700 retains WT 17-18 with firstUpdateGst = t0 + 30
+            assertTrue(store.feedRecovered(svn, t0.addSeconds(1700), epoch2.words.getValue(1)).isEmpty())
+            // t0 + 1835 is 1805 s after retained WT 17 (t0 + 30) -> exceeds 1800 s limit and resets!
+            assertTrue(store.feedRecovered(svn, t0.addSeconds(1835), epoch2.words.getValue(19)).isEmpty())
+        }
+    }
 }
