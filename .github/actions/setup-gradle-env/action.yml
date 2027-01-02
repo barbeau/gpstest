@@ -1,0 +1,23 @@
+name: Setup Gradle environment
+description: Set up JDK 17 (Temurin) and Gradle with caching
+
+inputs:
+  cache-read-only:
+    description: 'When true, restores Gradle cache without saving state at job end'
+    required: false
+    default: ${{ github.event.repository != null && github.ref_name != github.event.repository.default_branch }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Java
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: 'temurin'
+        java-version: 17
+
+    - name: Setup Gradle and cache
+      uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      with:
+        gradle-version: wrapper
+        cache-read-only: ${{ inputs.cache-read-only }}
