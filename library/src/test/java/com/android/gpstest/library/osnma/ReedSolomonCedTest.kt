@@ -1354,4 +1354,125 @@ class ReedSolomonCedTest {
         assertEquals(0, engine.statistics.tagsFailed)
         assertTrue(engine.status().satellites.first { it.svn == svn }.cedAuthenticated)
     }
+
+    @Test
+    fun store_parityOnlyFreshGroup_establishesNewEpochSharingSameIod2() {
+        // Both groups share iod2 = 1: walkAtomiumSvid5Group (fullIod = 65) and
+        // walkAtomiumSvid34Group (fullIod = 61).
+        val epoch1 = walkAtomiumSvid5Group
+        val epoch2 = walkAtomiumSvid34Group
+        val svn = 5
+        val sf0 = Gst(1400, 0)
+        val sf1 = Gst(1400, 30)
+        val sf2 = Gst(1400, 60)
+
+        // 1) Parity-only IOD 65 in sf0 -> parity-only IOD 61 in sf1 must establish IOD 61
+        //    (and subsequent parity-only IOD 61 refresh in sf2 continues working).
+        run {
+            val store = ReedSolomonCedStore()
+            for (wt in 17..19) {
+                assertTrue(store.feedRecovered(svn, sf0.addSeconds(1 + 2 * (wt - 17)), epoch1.words.getValue(wt)).isEmpty())
+            }
+            val rec1 = store.feedRecovered(svn, sf0.addSeconds(7), epoch1.words.getValue(20))
+            assertEquals(setOf(1, 2, 3, 4), rec1.map { it.wordType }.toSet())
+            rec1.forEach {
+                assertEquals(sf0, it.subframe)
+                assertArrayEquals(epoch1.words.getValue(it.wordType), it.word)
+            }
+
+            // First 3 parity words of epoch2 (mixed with old WT 20 from epoch1) must not emit
+            for (wt in 17..19) {
+                assertTrue(store.feedRecovered(svn, sf1.addSeconds(1 + 2 * (wt - 17)), epoch2.words.getValue(wt)).isEmpty())
+            }
+            // 4th parity word completes epoch2 -> must establish fullIod = 61 and emit WT 1-4
+            val rec2 = store.feedRecovered(svn, sf1.addSeconds(7), epoch2.words.getValue(20))
+            assertEquals(setOf(1, 2, 3, 4), rec2.map { it.wordType }.toSet())
+            rec2.forEach {
+                assertEquals(sf1, it.subframe)
+                assertArrayEquals(epoch2.words.getValue(it.wordType), it.word)
+            }
+
+            // Follow-up fresh group for epoch2 in sf2 refreshes cleanly
+            for (wt in 17..19) {
+                assertTrue(store.feedRecovered(svn, sf2.addSeconds(1 + 2 * (wt - 17)), epoch2.words.getValue(wt)).isEmpty())
+            }
+            val rec3 = store.feedRecovered(svn, sf2.addSeconds(7), epoch2.words.getValue(20))
+            assertEquals(setOf(1, 2, 3, 4), rec3.map { it.wordType }.toSet())
+            rec3.forEach {
+                assertEquals(sf2, it.subframe)
+                assertArrayEquals(epoch2.words.getValue(it.wordType), it.word)
+            }
+        }
+
+        // 2) Complete direct IOD 65 in sf0 -> parity-only IOD 61 in sf1 establishes IOD 61 and
+        //    clears stale IOD 65 CED words so subsequent epoch2 recovery stays clean.
+        run {
+            val store = ReedSolomonCedStore()
+            for (wt in 1..4) {
+                assertTrue(store.feedRecovered(svn, sf0.addSeconds(1 + 2 * (wt - 1)), epoch1.words.getValue(wt)).isEmpty())
+            }
+            for (wt in 17..19) {
+                assertTrue(store.feedRecovered(svn, sf1.addSeconds(1 + 2 * (wt - 17)), epoch2.words.getValue(wt)).isEmpty())
+            }
+            val rec = store.feedRecovered(svn, sf1.addSeconds(7), epoch2.words.getValue(20))
+            assertEquals(setOf(1, 2, 3, 4), rec.map { it.wordType }.toSet())
+            rec.forEach {
+                assertEquals(sf1, it.subframe)
+                assertArrayEquals(epoch2.words.getValue(it.wordType), it.word)
+            }
+
+            // In sf2, direct WT 1 + RS WT 17-19 of epoch2 refreshes WT 2-4 cleanly (no stale WT 2-4)
+            assertTrue(store.feedRecovered(svn, sf2.addSeconds(1), epoch2.words.getValue(1)).isEmpty())
+            assertTrue(store.feedRecovered(svn, sf2.addSeconds(3), epoch2.words.getValue(17)).isEmpty())
+            assertTrue(store.feedRecovered(svn, sf2.addSeconds(5), epoch2.words.getValue(18)).isEmpty())
+            val refreshed = store.feedRecovered(svn, sf2.addSeconds(7), epoch2.words.getValue(19))
+            assertEquals(setOf(2, 3, 4), refreshed.map { it.wordType }.toSet())
+            refreshed.forEach {
+                assertEquals(sf2, it.subframe)
+                assertArrayEquals(epoch2.words.getValue(it.wordType), it.word)
+            }
+        }
+
+        // 3) Incomplete direct IOD 65 (WT 1-3 only) in sf0 -> parity-only IOD 61 in sf1 still
+        //    switches to IOD 61 once all 4 fresher parity words arrive.
+        run {
+            val store = ReedSolomonCedStore()
+            for (wt in 1..3) {
+                assertTrue(store.feedRecovered(svn, sf0.addSeconds(1 + 2 * (wt - 1)), epoch1.words.getValue(wt)).isEmpty())
+            }
+            for (wt in 17..19) {
+                assertTrue(store.feedRecovered(svn, sf1.addSeconds(1 + 2 * (wt - 17)), epoch2.words.getValue(wt)).isEmpty())
+            }
+            val rec = store.feedRecovered(svn, sf1.addSeconds(7), epoch2.words.getValue(20))
+            assertEquals(setOf(1, 2, 3, 4), rec.map { it.wordType }.toSet())
+            rec.forEach {
+                assertEquals(sf1, it.subframe)
+                assertArrayEquals(epoch2.words.getValue(it.wordType), it.word)
+            }
+        }
+
+        // 4) Mixed-input groups remain rejected:
+        //    (a) 1 parity of epoch1 (sf1) + 3 parity of epoch2 (sf2) after epoch1 in sf0.
+        run {
+            val store = ReedSolomonCedStore()
+            for (wt in 17..20) {
+                store.feedRecovered(svn, sf0.addSeconds(1 + 2 * (wt - 17)), epoch1.words.getValue(wt))
+            }
+            assertTrue(store.feedRecovered(svn, sf1.addSeconds(1), epoch1.words.getValue(17)).isEmpty())
+            for (wt in 18..20) {
+                assertTrue(store.feedRecovered(svn, sf2.addSeconds(1 + 2 * (wt - 18)), epoch2.words.getValue(wt)).isEmpty())
+            }
+        }
+        //    (b) Same-subframe direct WT 1 of epoch1 + 4 parity words of epoch2 in sf1.
+        run {
+            val store = ReedSolomonCedStore()
+            for (wt in 1..4) {
+                store.feedRecovered(svn, sf0.addSeconds(1 + 2 * (wt - 1)), epoch1.words.getValue(wt))
+            }
+            assertTrue(store.feedRecovered(svn, sf1.addSeconds(1), epoch1.words.getValue(1)).isEmpty())
+            for (wt in 17..20) {
+                assertTrue(store.feedRecovered(svn, sf1.addSeconds(3 + 2 * (wt - 17)), epoch2.words.getValue(wt)).isEmpty())
+            }
+        }
+    }
 }

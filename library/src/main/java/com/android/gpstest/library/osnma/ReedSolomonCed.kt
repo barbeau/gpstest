@@ -352,22 +352,48 @@ internal class ReedSolomonCedStore {
             fourthNewestSf
         }
 
-        val recovered = decodeAndRecover(buf, minSubframe)
-        if (recovered.isEmpty() && minSubframe == null &&
-            buf.fullIod != null && buf.preFullIodRsMask != 0
-        ) {
-            // Unverified RS words collected before fullIod was known may belong to an earlier
-            // epoch that shared the same 2-LSB iod2. Drop them while keeping the newer CED words
-            // (and any post-fullIod RS words) and preserving the oldest retained reception time
-            // so the 1800-second age guard still applies to retained CED words.
-            for (i in 0 until 4) {
-                if ((buf.preFullIodRsMask and (1 shl i)) != 0) {
-                    buf.rsWords[i] = null
-                    buf.rsGst[i] = null
+        var recovered = decodeAndRecover(buf, minSubframe)
+        if (recovered.isEmpty() && minSubframe == null && buf.fullIod != null) {
+            if (buf.preFullIodRsMask != 0) {
+                // Unverified RS words collected before fullIod was known may belong to an earlier
+                // epoch that shared the same 2-LSB iod2. Drop them while keeping the newer CED
+                // words (and any post-fullIod RS words) and preserving the oldest retained
+                // reception time so the 1800-second age guard still applies to retained CED words.
+                for (i in 0 until 4) {
+                    if ((buf.preFullIodRsMask and (1 shl i)) != 0) {
+                        buf.rsWords[i] = null
+                        buf.rsGst[i] = null
+                    }
+                }
+                buf.preFullIodRsMask = 0
+                buf.firstUpdateGst = buf.oldestRetainedGst()
+            } else if (!isCed) {
+                // If incomplete CED words from an earlier epoch remain buffered while all 4 RS
+                // parity words have arrived in strictly newer subframes (same 2-LSB iod2), retry
+                // decoding from the fresh parity-only group so recovery is not stalled.
+                var oldestRsSf: Gst? = null
+                var allRsPresent = true
+                for (g in buf.rsGst) {
+                    if (g == null) {
+                        allRsPresent = false
+                        break
+                    }
+                    val sf = g.subframe()
+                    if (oldestRsSf == null || sf < oldestRsSf) oldestRsSf = sf
+                }
+                if (allRsPresent && oldestRsSf != null) {
+                    var newestCedSf: Gst? = null
+                    for (g in buf.cedGst) {
+                        if (g != null) {
+                            val sf = g.subframe()
+                            if (newestCedSf == null || sf > newestCedSf) newestCedSf = sf
+                        }
+                    }
+                    if (newestCedSf == null || oldestRsSf > newestCedSf) {
+                        recovered = decodeAndRecover(buf, minSubframe = oldestRsSf)
+                    }
                 }
             }
-            buf.preFullIodRsMask = 0
-            buf.firstUpdateGst = buf.oldestRetainedGst()
         }
         return recovered
     }
@@ -440,9 +466,16 @@ internal class ReedSolomonCedStore {
         val recoveredIod8Msb = Bits.readInt(decodedGal, 8, 8)
         val recoveredFullIod = (recoveredIod8Msb shl 2) or recoveredIod2
 
-        // IOD sanity checks before mutating buffer
+        // IOD sanity checks before mutating buffer. A fully validated parity-only group (all 4
+        // RS words, no CED words) may establish a new fullIod sharing the same 2-LSB iod2.
         if (recoveredIod2 != iod2Lsb) return emptyList()
-        if (buf.fullIod != null && buf.fullIod != recoveredFullIod) return emptyList()
+        val anyCedIncluded = includeCed.any { it }
+        val allRsIncluded = includeRs.all { it }
+        val parityOnlyEpochSwitch = !anyCedIncluded && allRsIncluded &&
+            buf.fullIod != null && buf.fullIod != recoveredFullIod
+        if (buf.fullIod != null && buf.fullIod != recoveredFullIod && !parityOnlyEpochSwitch) {
+            return emptyList()
+        }
 
         val decodedCedWords = Array(4) { ByteArray(WORD_BYTES) }
         // WT 1
@@ -477,6 +510,21 @@ internal class ReedSolomonCedStore {
             if (includeRs[i] && !buf.rsWords[i]!!.contentEquals(decodedRsWords[i])) {
                 return emptyList()
             }
+        }
+
+        // When a validated parity-only group transitions to a new epoch sharing iod2, drop stale
+        // retained words from the prior epoch before recording the new fullIod and emitting WT 1-4.
+        if (parityOnlyEpochSwitch) {
+            buf.cedWords.fill(null)
+            buf.cedGst.fill(null)
+            buf.cedFreshSubframe.fill(null)
+            for (i in 0 until 4) {
+                if (!includeRs[i]) {
+                    buf.rsWords[i] = null
+                    buf.rsGst[i] = null
+                }
+            }
+            buf.firstUpdateGst = buf.oldestRetainedGst()
         }
 
         // Record epoch IOD and emit newly recovered or refreshed CED words without writing decoded
