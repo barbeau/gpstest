@@ -279,6 +279,10 @@ OSNMA messages page by page instead of waiting for complete 30 s subframes:
   verified whenever page 1 and the flexible Tag-Info pages arrive even if page 0 is missing;
   without it, flexible tags are skipped. Fixed tags are checked against the MAC look-up table as
   usual.
+- **Last versions of the data side by side.** When a satellite changes to new orbit data, tags for
+  the previous data still arrive for more than 5 minutes (Slow MAC). What's verified is kept for
+  each of the last 3 versions, so these tags don't undo what's verified of the new one. In a log
+  of a Pixel 10 Pro XL, satellites count as verified for 15 % longer.
 - **Warm start.** The last verified TESLA key is saved. On the next start, new keys are verified
   by hashing back to it, so authentication can start within about a minute, without waiting for
   the root key. This works for up to a year after the saved key, as long as the same chain is in

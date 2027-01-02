@@ -95,8 +95,8 @@ class OsnmaEngine internal constructor(
         set(value) {
             if (value.ordinal > field.ordinal) {
                 satellites.values.forEach { s ->
-                    s.timing = null
-                    if (value == TimeSync.NONE) s.ced = null
+                    s.timing.clear()
+                    if (value == TimeSync.NONE) s.ced.clear()
                 }
             }
             field = value
@@ -171,19 +171,14 @@ class OsnmaEngine internal constructor(
     private val stats = OsnmaStatistics()
     private val optStats = OsnmaOptimizationStats()
 
-    /** Verified tag bits for one version of a satellite's data, and who sent the tags */
-    private class AuthRecord(val data: ByteArray, var bits: Int, var lastGst: Gst) {
-        val by = sortedSetOf<Int>()
-    }
-
     private class SatTracking {
         var lastPageGst: Gst? = null
         /** Time of the satellite's latest page placed with certainty (see [confirmedTime]) */
         var lastCertainGst: Gst? = null
         var transmitsOsnma = false
         var lastOsnmaGst: Gst? = null
-        var ced: AuthRecord? = null
-        var timing: AuthRecord? = null
+        val ced = AuthRecords()
+        val timing = AuthRecords()
         var tagsOk = 0
         var tagsFailed = 0
         var lastFailureGst: Gst? = null
@@ -1344,15 +1339,8 @@ class OsnmaEngine internal constructor(
             sat.tagsOk++
             // Only an operational or test NMA status lets the tag count towards authentication
             if (nmaStatus == NmaStatus.OPERATIONAL || nmaStatus == NmaStatus.TEST) {
-                val rec = if (isTiming) sat.timing else sat.ced
-                if (rec != null && rec.data.contentEquals(nav.bits)) {
-                    rec.bits += tagLength
-                    rec.by += prna
-                    if (gstTag > rec.lastGst) rec.lastGst = gstTag
-                } else {
-                    val fresh = AuthRecord(nav.bits, tagLength, gstTag).also { it.by += prna }
-                    if (isTiming) sat.timing = fresh else sat.ced = fresh
-                }
+                (if (isTiming) sat.timing else sat.ced)
+                    .add(nav.bits, tagLength, gstTag, prna)
             }
         } else {
             stats.tagsFailed++
@@ -1404,16 +1392,18 @@ class OsnmaEngine internal constructor(
         val current = currentKey()
         val sats = satellites.entries.sortedBy { it.key }.map { (svn, s) ->
             val latestCed = now?.let { navData.cedAndStatus(svn, it.subframe()) }
+            val currentCed = latestCed?.let { s.ced.of(it.bits) }
+            val ced = s.ced.toShow(latestCed?.bits)
+            val timing = s.timing.toShow(now?.let { navData.timing(svn, it.subframe()) }?.bits)
             SatelliteAuthStatus(
                 svn = svn,
                 transmitsOsnma = s.transmitsOsnma && s.lastOsnmaGst.recent(now, 120),
-                cedAuthBits = s.ced?.bits ?: 0,
-                cedAuthGst = s.ced?.lastGst,
-                cedCurrent = s.ced != null && latestCed != null &&
-                    s.ced!!.data.contentEquals(latestCed.bits),
-                cedAuthenticatedBy = s.ced?.by?.toList().orEmpty(),
-                timingAuthBits = s.timing?.bits ?: 0,
-                timingAuthGst = s.timing?.lastGst,
+                cedAuthBits = ced?.bits ?: 0,
+                cedAuthGst = ced?.lastGst,
+                cedCurrent = currentCed != null,
+                cedAuthenticatedBy = ced?.by?.toList().orEmpty(),
+                timingAuthBits = timing?.bits ?: 0,
+                timingAuthGst = timing?.lastGst,
                 tagsOk = s.tagsOk,
                 tagsFailed = s.tagsFailed,
                 lastFailureGst = s.lastFailureGst,
