@@ -16,7 +16,10 @@
 package com.android.gpstest.ui.status
 
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.location.Location
 import android.os.Build
 import android.os.SystemClock
@@ -51,6 +54,7 @@ import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,7 +80,9 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.gpstest.Application
 import com.android.gpstest.Application.Companion.app
@@ -108,6 +114,7 @@ import com.android.gpstest.library.util.PreferenceUtils.gnssFilter
 import com.android.gpstest.library.util.SatelliteUtil.isVerticalAccuracySupported
 import com.android.gpstest.ui.components.LinkifyText
 import java.text.SimpleDateFormat
+import java.util.TimeZone
 import kotlinx.coroutines.delay
 
 @Preview
@@ -321,6 +328,35 @@ fun Time(location: Location) {
 }
 
 @Composable
+private fun rememberCurrentTimeZone(): TimeZone {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var timeZone by remember { mutableStateOf(TimeZone.getDefault()) }
+    DisposableEffect(context, lifecycleOwner) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                timeZone = TimeZone.getDefault()
+            }
+        }
+        ContextCompat.registerReceiver(
+            context, receiver, IntentFilter(Intent.ACTION_TIMEZONE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) timeZone = TimeZone.getDefault()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        timeZone = TimeZone.getDefault()
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            context.unregisterReceiver(receiver)
+        }
+    }
+    val current = TimeZone.getDefault()
+    return if (timeZone == current) timeZone else current
+}
+
+@Composable
 private fun formatTime(time: Long) {
     // SimpleDateFormat can only do 3 digits of fractional seconds (.SSS)
     val SDF_TIME_24_HOUR = "HH:mm:ss.SSS"
@@ -328,19 +364,23 @@ private fun formatTime(time: Long) {
     val SDF_DATE_24_HOUR = "HH:mm:ss.SSS MMM d, yyyy z"
     val SDF_DATE_12_HOUR = "hh:mm:ss.SSS a MMM d, yyyy z"
 
+    val context = LocalContext.current
+    val is24Hour = DateFormat.is24HourFormat(context)
+    val timeZone = rememberCurrentTimeZone()
+
     // See #117
     @SuppressLint("SimpleDateFormat")
-    val timeFormat = remember {
-        SimpleDateFormat(
-            if (DateFormat.is24HourFormat(Application.app.applicationContext)) SDF_TIME_24_HOUR else SDF_TIME_12_HOUR
-        )
+    val timeFormat = remember(is24Hour, timeZone) {
+        SimpleDateFormat(if (is24Hour) SDF_TIME_24_HOUR else SDF_TIME_12_HOUR).apply {
+            this.timeZone = timeZone
+        }
     }
 
     @SuppressLint("SimpleDateFormat")
-    val timeAndDateFormat = remember {
-        SimpleDateFormat(
-            if (DateFormat.is24HourFormat(Application.app.applicationContext)) SDF_DATE_24_HOUR else SDF_DATE_12_HOUR
-        )
+    val timeAndDateFormat = remember(is24Hour, timeZone) {
+        SimpleDateFormat(if (is24Hour) SDF_DATE_24_HOUR else SDF_DATE_12_HOUR).apply {
+            this.timeZone = timeZone
+        }
     }
 
     if (LocalConfiguration.current.screenWidthDp > 450 || !DateTimeUtils.isTimeValid(time)) { // 450dp is a little larger than the width of a Samsung Galaxy S8+
@@ -533,14 +573,14 @@ fun ErrorTime(timeText: String, timeMs: Long) {
     }
 
     // Alert Dialog
-    val format = remember {
-        SimpleDateFormat.getDateTimeInstance(
-            java.text.DateFormat.LONG,
-            java.text.DateFormat.LONG
-        )
-    }
-
     if (openDialog.value) {
+        val timeZone = rememberCurrentTimeZone()
+        val format = remember(timeZone) {
+            SimpleDateFormat.getDateTimeInstance(
+                java.text.DateFormat.LONG,
+                java.text.DateFormat.LONG
+            ).apply { this.timeZone = timeZone }
+        }
         AlertDialog(
             onDismissRequest = {
                 openDialog.value = false
